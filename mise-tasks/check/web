@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+#MISE description="Gate step web: npm ci, npm audit signatures, Prettier, ESLint, svelte-check, the SPA build and Vitest"
+set -euo pipefail
+reports="${SUPPLY_CHAIN_REPORT_DIR:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/supply-chain-check}"
+cd "$(dirname "${BASH_SOURCE[0]}")/../../web"
+mkdir -p "$reports"
+# A step that fails before Vitest writes its report must not leave an old report behind.
+rm -f "$reports/web-unit.xml"
+
+npm ci --no-audit --no-fund
+# R11: every installed package has a valid registry signature (and provenance where published).
+npm audit signatures
+npm run lint
+npm run check
+npm run build
+npx --no -- vitest run --reporter=default --reporter=junit --outputFile.junit="$reports/web-unit.xml"

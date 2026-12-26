@@ -1,0 +1,57 @@
+# Builds both images with okteto build on a push to develop or main; only main publishes them to GHCR by digest,
+# and only after ci-gate, codeql, cluster and e2e passed for the same commit.
+# Each job installs mise and runs one task (D14). Chart publication is Epic 10.
+name: build
+
+on:
+  push:
+    # The only branches that the ARC runner group accepts (SD-23).
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # ARC scale set label, declared in .github/actionlint.yaml.
+    runs-on: veltide-arc
+    outputs:
+      control_plane_image: ${{ steps.build.outputs.control_plane_image }}
+      agent_image: ${{ steps.build.outputs.agent_image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Not mise-action: its one shared binary on the cache volume breaks parallel jobs (ci:mise-binary).
+      - run: mise-tasks/ci/mise-binary
+      # ARC runners keep tools in MISE_DATA_DIR on the shared cache volume (GitOps devops/arc).
+      - run: mise install --locked
+        env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+      - id: build
+        run: mise run ci:build
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: veltide-arc
+    permissions:
+      # checks: read lets ci:publish wait for the ci-gate and codeql check runs of the same commit.
+      checks: read
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Not mise-action: its one shared binary on the cache volume breaks parallel jobs (ci:mise-binary).
+      - run: mise-tasks/ci/mise-binary
+      # ARC runners keep tools in MISE_DATA_DIR on the shared cache volume (GitOps devops/arc).
+      - run: mise install --locked
+        env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+      - run: mise run ci:publish
+        env:
+          SUPPLY_CHAIN_CONTROL_PLANE_IMAGE: ${{ needs.build.outputs.control_plane_image }}
+          SUPPLY_CHAIN_AGENT_IMAGE: ${{ needs.build.outputs.agent_image }}
+          GITHUB_TOKEN: ${{ github.token }}

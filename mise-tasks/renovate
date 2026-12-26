@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="Renovate: a dry run over this working tree (no token, no branches or pull requests); the Mend Renovate app opens the real pull requests"
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+# The local platform reads this working tree only; without tokens it cannot write to GitHub.
+exec env -u GITHUB_TOKEN -u GH_TOKEN -u RENOVATE_TOKEN -u GITHUB_COM_TOKEN \
+  LOG_LEVEL="${LOG_LEVEL:-debug}" renovate --platform=local --dry-run=lookup

@@ -1,0 +1,3 @@
+# The control plane is a private admin console; nothing here is for crawlers.
+User-agent: *
+Disallow: /

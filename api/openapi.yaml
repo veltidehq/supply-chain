@@ -1,0 +1,4626 @@
+openapi: 3.0.3
+info:
+  title: Supply Chain API
+  description: The REST contract between the Supply Chain web app and the control plane.
+  version: 0.1.0
+  license:
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+# Every operation needs the session cookie unless it sets `security: []` (public).
+# RBAC: each operation declares `x-supply-chain-role`; `x-supply-chain-role-setting` and `x-supply-chain-ci-token`
+# are optional. The rules are in `control-plane/src/auth/rbac.rs`.
+security:
+  - session: []
+paths:
+  /api/v1/healthz:
+    get:
+      operationId: getHealthz
+      x-supply-chain-role: auditor
+      security: []
+      tags:
+        - health
+      summary: Report that the control plane is serving requests
+      responses:
+        '200':
+          description: The control plane is serving requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /api/v1/readyz:
+    get:
+      operationId: getReadyz
+      x-supply-chain-role: auditor
+      security: []
+      tags:
+        - health
+      summary: Report whether the database, its schema version and the bucket are ready
+      responses:
+        '200':
+          description: The database answers, the schema is current and the bucket exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+        '503':
+          description: >-
+            A dependency is not ready; the message names it. Code `database_unavailable` when the
+            database does not answer, else `not_ready`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/health:
+    get:
+      operationId: getHealth
+      x-supply-chain-role: auditor
+      tags:
+        - health
+      summary: Report the storage health of the evidence ledger, its history and the database volume
+      responses:
+        '200':
+          description: The storage sizes, the volume headroom when it is known, and any warnings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorageHealth'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/evidence/entries:
+    get:
+      operationId: listAuditEntries
+      x-supply-chain-role: auditor
+      tags:
+        - evidence
+      summary: List the evidence ledger entries of the whole fleet or of one subject, newest first
+      description: The filters all apply together. Entries are only read; no operation edits or removes one.
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          description: The `next_cursor` of the previous page.
+          schema:
+            type: string
+            maxLength: 256
+        - name: limit
+          in: query
+          required: false
+          description: Entries per page; 25 when omitted.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+        - name: entry_type
+          in: query
+          required: false
+          description: Only the entries of this recorded type, for example `scan.completed`.
+          schema:
+            type: string
+            maxLength: 200
+        - name: subject_kind
+          in: query
+          required: false
+          description: Only the entries about this kind of subject.
+          schema:
+            $ref: '#/components/schemas/AuditSubjectKind'
+        - name: subject
+          in: query
+          required: false
+          description: >-
+            Only the entries about this exact subject. For `finding:<id>` of a finding in scope, also
+            the decisions that apply to it and were made under an earlier vulnerability ID.
+          schema:
+            type: string
+            maxLength: 1024
+        - name: from
+          in: query
+          required: false
+          description: Only the entries recorded at this time or later.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          description: Only the entries recorded before this time.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: One page of the ledger, newest first; the total counts what the filters match.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEntryList'
+        '400':
+          description: The cursor, the limit or a filter is not valid, or `from` is after `to` (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/evidence/entries/{id}:
+    get:
+      operationId: getAuditEntry
+      x-supply-chain-role: auditor
+      tags:
+        - evidence
+      summary: Read one evidence ledger entry with what it recorded
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The entry and its content.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEntryDetail'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: The ledger has no entry with this ID (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/evidence/verification:
+    get:
+      operationId: getEvidenceVerification
+      x-supply-chain-role: auditor
+      tags:
+        - evidence
+      summary: Recompute the ledger's hash chain, check its signed checkpoints, and report it intact or its first broken entry
+      description: The checkpoints are checked in the ledger and outside the database (the object store); when the object store cannot be read, the answer is an error and never `intact`.
+      responses:
+        '200':
+          description: The result of the recomputation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvidenceVerification'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/instance:
+    get:
+      operationId: getInstance
+      x-supply-chain-role: auditor
+      security: []
+      tags:
+        - instance
+      summary: Report the deployment configuration of this instance (read-only)
+      responses:
+        '200':
+          description: The deployment configuration.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Instance'
+  /api/v1/sessions:
+    post:
+      operationId: createSession
+      x-supply-chain-role: auditor
+      security: []
+      tags:
+        - auth
+      summary: Sign in with a username and password and receive a session cookie
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignIn'
+      responses:
+        '201':
+          description: Signed in; the session cookie is set.
+          headers:
+            Set-Cookie:
+              description: The `supply_chain_session` cookie (HttpOnly, Secure, SameSite=Strict).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          description: The body is not a valid sign-in request (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The username or password is wrong (code `invalid_credentials`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many sign-in attempts for the username or the address (code `too_many_attempts`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/sessions/current:
+    delete:
+      operationId: deleteCurrentSession
+      x-supply-chain-role: auditor
+      tags:
+        - auth
+      summary: Sign out; the session ends and the cookie is cleared
+      responses:
+        '204':
+          description: Signed out; the cookie is cleared.
+          headers:
+            Set-Cookie:
+              description: The `supply_chain_session` cookie with `Max-Age=0`.
+              schema:
+                type: string
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/me:
+    get:
+      operationId: getMe
+      x-supply-chain-role: auditor
+      tags:
+        - auth
+      summary: Report the signed-in user
+      responses:
+        '200':
+          description: The signed-in user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/me/preferences:
+    get:
+      operationId: getMyPreferences
+      x-supply-chain-role: auditor
+      tags:
+        - preferences
+      summary: Report the preferences of the signed-in user (defaults when none are saved)
+      responses:
+        '200':
+          description: The preferences; a user who never saved any gets Light and shortcuts on.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      operationId: updateMyPreferences
+      x-supply-chain-role: auditor
+      tags:
+        - preferences
+      summary: Replace the preferences of the signed-in user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Preferences'
+      responses:
+        '200':
+          description: The stored preferences.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
+        '400':
+          description: The body is not a valid preferences object (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/auth/config:
+    get:
+      operationId: getAuthConfig
+      x-supply-chain-role: auditor
+      tags:
+        - auth
+      summary: Report the resolved auth configuration (read-only; Helm values change it)
+      responses:
+        '200':
+          description: The auth configuration; it never holds a secret value.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthConfig'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/auth/oidc/authorize:
+    get:
+      operationId: startOidcSignIn
+      security: []
+      x-supply-chain-role: auditor
+      tags:
+        - auth
+      summary: Start an OIDC sign-in; redirects the browser to the IdP
+      responses:
+        '303':
+          description: >-
+            To the IdP with PKCE, `state` and `nonce`, and the flow cookie set; or to
+            `/sign-in?error=idp_unavailable` when the IdP does not answer.
+          headers:
+            Location:
+              description: The IdP authorization URL, or the sign-in page with the error.
+              schema:
+                type: string
+            Set-Cookie:
+              description: The `__Host-supply-chain-oidc` flow cookie (HttpOnly, Secure, SameSite=Lax, 10 minutes).
+              schema:
+                type: string
+        '404':
+          description: OIDC sign-in is off (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many sign-in attempts from the address (code `too_many_attempts`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/auth/oidc/callback:
+    get:
+      operationId: finishOidcSignIn
+      security: []
+      x-supply-chain-role: auditor
+      tags:
+        - auth
+      summary: Finish an OIDC sign-in; the IdP redirects the browser here
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 4096
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 1024
+        - name: error
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 1024
+      responses:
+        '303':
+          description: >-
+            Signed in: to `/` with the session cookie. Refused: to `/sign-in?error=<code>` with
+            `no_role`, `idp_unavailable` or `oidc_failed`. Each answer clears the flow cookie.
+          headers:
+            Location:
+              description: '`/` or `/sign-in?error=<code>`.'
+              schema:
+                type: string
+            Set-Cookie:
+              description: The `supply_chain_session` cookie after a sign-in, and the cleared flow cookie.
+              schema:
+                type: string
+        '404':
+          description: OIDC sign-in is off (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/connections:
+    get:
+      operationId: listConnections
+      x-supply-chain-role: auditor
+      tags:
+        - connections
+      summary: List the registry connections with their enumeration status
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          description: The `next_cursor` of the previous page.
+          schema:
+            type: string
+            maxLength: 256
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: One page of connections, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionList'
+        '400':
+          description: The cursor or limit is not valid (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: createConnection
+      x-supply-chain-role: admin
+      tags:
+        - connections
+      summary: Test a registry connection, then save it and start its enumeration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectionInput'
+      responses:
+        '201':
+          description: The saved connection; its enumeration is queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Connection'
+        '400':
+          description: The body is not a valid connection (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: >-
+            The connection test failed and nothing is saved (code `connection_test_failed`);
+            `error.details.test` holds the `ConnectionTestResult`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/connections/test:
+    post:
+      operationId: testConnection
+      x-supply-chain-role: admin
+      tags:
+        - connections
+      summary: Test a registry connection without saving it
+      parameters:
+        - name: connection_id
+          in: query
+          required: false
+          description: Use the stored credentials of this connection when the body has none (an edit).
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectionInput'
+      responses:
+        '200':
+          description: The test result; `ok` is false when the registry refused or did not answer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionTestResult'
+        '400':
+          description: The body is not a valid connection (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No connection has the `connection_id` (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/connections/{id}:
+    put:
+      operationId: updateConnection
+      x-supply-chain-role: admin
+      tags:
+        - connections
+      summary: Test and replace a connection; omitted credentials keep the stored ones
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectionInput'
+      responses:
+        '200':
+          description: The saved connection; its enumeration runs now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Connection'
+        '400':
+          description: The body is not a valid connection (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No connection has this ID (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: >-
+            The connection test failed and nothing is changed (code `connection_test_failed`);
+            `error.details.test` holds the `ConnectionTestResult`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      operationId: deleteConnection
+      x-supply-chain-role: admin
+      tags:
+        - connections
+      summary: Delete a connection; its artifacts stay without a connection
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No connection has this ID (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/posture:
+    get:
+      operationId: getPosture
+      x-supply-chain-role: auditor
+      tags:
+        - posture
+      summary: Report what is checked, what is not and why, and how old the data is
+      responses:
+        '200':
+          description: The fleet counts, the checking state, the coverage gaps and their provenance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Posture'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/feeds:
+    get:
+      operationId: listFeeds
+      x-supply-chain-role: auditor
+      # Not `posture`: a settings status, not an answer about the fleet, so it carries no provenance.
+      tags:
+        - sources
+      summary: List each feed's newest versions, last success and last failure (Settings → Sources)
+      responses:
+        '200':
+          description: Each feed in the strip's order; read-only, no URL, secret or package name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedList'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/findings:
+    get:
+      operationId: listFindings
+      x-supply-chain-role: auditor
+      tags:
+        - findings
+      summary: List the finding groups of the software in scope, with fleet-wide counts
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          description: The `next_cursor` of the previous page.
+          schema:
+            type: string
+            maxLength: 2048
+        - name: limit
+          in: query
+          required: false
+          description: Finding groups per page; 25 when omitted.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+        - name: needs_attention
+          in: query
+          required: false
+          description: True returns only the finding groups that need attention, in the same order.
+          schema:
+            type: boolean
+        - name: artifact_id
+          in: query
+          required: false
+          description: >-
+            Only the finding groups with a place on this artifact; `page.total` and `page.matching` count them,
+            `page.counts` stays fleet-wide. Each one then has `artifact_status`, which `status` and
+            `page.matching` read.
+          schema:
+            type: string
+            format: uuid
+        - name: kind
+          in: query
+          required: false
+          description: Only the vulnerabilities, or only the licence finding groups.
+          schema:
+            $ref: '#/components/schemas/FindingKind'
+        - name: status
+          in: query
+          required: false
+          description: >-
+            Only the finding groups with this review status at any place; with `artifact_id`, at that
+            artifact.
+          schema:
+            $ref: '#/components/schemas/TriageStatus'
+        - name: group
+          in: query
+          required: false
+          description: Only the finding groups of this severity group.
+          schema:
+            $ref: '#/components/schemas/SeverityGroup'
+        - name: q
+          in: query
+          required: false
+          description: >-
+            A literal part, in upper or lower case, of the package name with its version
+            (`name version` or `name@version`) or of any alias at any place; blank is no filter.
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        '200':
+          description: >-
+            One page of finding groups: by group (Licences, Critical to Negligible, Not rated yet), actively
+            exploited first (in Licences, violations first), the highest EPSS value, finding groups without
+            one after every finding group with one, the most places, then key ID, package name, version and
+            type byte by byte.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FindingGroupList'
+        '400':
+          description: The list parameters are not valid (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/findings/{id}:
+    get:
+      operationId: getFinding
+      x-supply-chain-role: auditor
+      tags:
+        - findings
+      summary: One finding group of the software in scope, and why it has its place in the order
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The `id` that the findings list gave.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The finding group and why it has its place in the order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FindingDetail'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No finding group in scope has this ID (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/findings/{id}/places:
+    get:
+      operationId: listFindingPlaces
+      x-supply-chain-role: auditor
+      tags:
+        - triage
+      summary: List the places of a finding group, each with the review status that applies there
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The `id` that the findings list gave.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Every place, by name and version (the fleet at most, so no pages).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FindingPlaceReviewList'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No finding group in scope has this ID (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/findings/{id}/decisions:
+    post:
+      operationId: recordDecision
+      x-supply-chain-role: analyst
+      tags:
+        - triage
+      summary: Record how a finding group is handled; the decision supersedes the last one of its scope
+      description: >-
+        Insert-only: no operation changes or deletes a decision. The signed-in user is its author. It
+        applies to the vulnerability in this package version: on every piece of software that has it,
+        also software found later, or with the scope `artifact` on one piece of software, where it
+        overrides every `all_places` decision, also a later one.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The `id` that the findings list gave.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TriageDecisionInput'
+      responses:
+        '201':
+          description: The decision as recorded, together with its evidence ledger entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordedDecision'
+        '400':
+          description: The body is not JSON (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No finding group in scope has this ID (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            Another decision of the same scope applies than the one that `supersedes` names (code
+            `decision_changed`). Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: The body is not `application/json` (code `unsupported_media_type`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: >-
+            The status or scope is not one that can be recorded, the status needs a justification, the
+            justification or `supersedes` is not valid, `artifact_id` does not go with the scope or
+            names software without the finding, or the body has another field (code
+            `invalid_decision`). Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/vex:
+    get:
+      operationId: exportVex
+      x-supply-chain-role: auditor
+      tags:
+        - vex
+      summary: Export the review decisions of the fleet or of one piece of software as a VEX document
+      description: >-
+        One statement for each reviewed vulnerability finding in each piece of software in scope, with
+        the decision that applies there now: the software's own, else the one for all places. A finding
+        that is not reviewed yet is not in the document. In OpenVEX, the copies of one
+        product (one registry behind two connections, or two feeds with equal contents) share one statement.
+        Each request makes a new document; nothing is stored.
+      parameters:
+        - name: format
+          in: query
+          required: false
+          description: The format of the document; `openvex` when omitted.
+          schema:
+            $ref: '#/components/schemas/VexFormat'
+        - name: artifact_id
+          in: query
+          required: false
+          description: Only the statements about this piece of software; the whole fleet when omitted.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The document, OpenVEX 0.2.0 or CycloneDX 1.6 JSON as its published schema describes it.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: The format or the ID is not valid (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No software in scope has this ID (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: No finding in the scope is reviewed, so there is no document (code `no_decisions`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/vex-documents:
+    get:
+      operationId: listVexDocuments
+      x-supply-chain-role: auditor
+      tags:
+        - vex
+      summary: List the imported vendor VEX documents, the newest import first
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          description: The `next_cursor` of the previous page.
+          schema:
+            type: string
+            maxLength: 256
+        - name: limit
+          in: query
+          required: false
+          description: Documents per page; 25 when omitted.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: One page of documents; a replaced one stays in the list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VexDocumentList'
+        '400':
+          description: The cursor or limit is not valid (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: importVexDocument
+      x-supply-chain-role: analyst
+      tags:
+        - vex
+      summary: Import a vendor's VEX document; its statements show beside the findings that they match
+      description: >-
+        The body is the document itself, at most 10 MiB and 50,000 statements and products: OpenVEX 0.2.0, or CycloneDX 1.4, 1.5 or 1.6 as
+        JSON. It is taken whole or refused whole, and its bytes are stored unchanged. A statement is
+        display-only: it never sets a review status, a count or a filter match. A document with the same
+        vendor and the same ID replaces the earlier version, which stays in the list.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: The document as stored, together with its evidence ledger entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VexDocumentImport'
+        '400':
+          description: The upload stopped before its end (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            The document is not newer than the stored one with its vendor and ID, or its bytes are stored
+            already (code `vex_not_newer`). Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: The document is larger than 10 MiB (code `payload_too_large`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: The body is not `application/json` (code `unsupported_media_type`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: >-
+            The document is not valid (code `invalid_vex`); the message gives the reason. Nothing is
+            stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/vex-documents/{id}/statements:
+    get:
+      operationId: listVexStatements
+      x-supply-chain-role: auditor
+      tags:
+        - vex
+      summary: List the statements of one vendor VEX document and what they match in the fleet now
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          required: false
+          description: The `next_cursor` of the previous page.
+          schema:
+            type: string
+            maxLength: 256
+        - name: limit
+          in: query
+          required: false
+          description: Statements per page; 25 when omitted.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: One page of statements, in the order of the document.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VexStatementList'
+        '400':
+          description: The cursor or limit is not valid (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No document has this ID (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/artifacts:
+    get:
+      operationId: listArtifacts
+      x-supply-chain-role: auditor
+      tags:
+        - artifacts
+      summary: List the software in scope with its state, step and finding group count
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          description: The `next_cursor` of the previous page.
+          schema:
+            type: string
+            maxLength: 2048
+        - name: limit
+          in: query
+          required: false
+          description: Software per page; 25 when omitted.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: >-
+            One page of software, by name, version and ID; after any cluster agent has reported,
+            deployed software comes first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactList'
+        '400':
+          description: >-
+            The cursor or limit is not valid (code `invalid_request`); a cursor from before Story 3.5
+            carries no `deployed` and is refused.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/artifacts/{id}:
+    get:
+      operationId: getArtifact
+      x-supply-chain-role: auditor
+      tags:
+        - software
+      summary: One piece of software with its packages, failure, trend and provenance
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The software and how its answer was made.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactDetail'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No software in scope has this ID (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/artifacts/{id}/packages:
+    get:
+      operationId: listArtifactPackages
+      x-supply-chain-role: auditor
+      tags:
+        - artifacts
+      summary: List the packages of one piece of software's SBOM
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          required: false
+          description: The `next_cursor` of the previous page.
+          schema:
+            type: string
+            maxLength: 8192
+        - name: limit
+          in: query
+          required: false
+          description: Packages per page; 25 when omitted.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: One page of distinct packages, by name, version, type and purl.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactPackageList'
+        '400':
+          description: The cursor or limit is not valid (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No software in scope has this ID (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/artifacts/{id}/audit-trail:
+    get:
+      operationId: listArtifactAuditTrail
+      x-supply-chain-role: auditor
+      tags:
+        - artifacts
+      summary: List the evidence ledger entries of one piece of software, newest first
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          required: false
+          description: The `next_cursor` of the previous page.
+          schema:
+            type: string
+            maxLength: 256
+        - name: limit
+          in: query
+          required: false
+          description: Entries per page; 25 when omitted.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: One page of ledger entries, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEntryList'
+        '400':
+          description: The cursor or limit is not valid (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No software in scope has this ID (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/artifacts/{id}/checks:
+    post:
+      operationId: checkArtifact
+      x-supply-chain-role: analyst
+      tags:
+        - artifacts
+      summary: Check one piece of software again through the same SBOM and scan jobs
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '202':
+          description: >-
+            Queued. A new SBOM run is queued, its waiting SBOM and scan jobs are due now, and
+            `artifact.check_requested` names who asked.
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No software in scope has this ID (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/connections/{id}/retries:
+    post:
+      operationId: retryConnection
+      x-supply-chain-role: analyst
+      tags:
+        - connections
+      summary: Enumerate a connection again now, after a failure
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '202':
+          description: Queued. The connection's enumeration is due now.
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No connection has this ID (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/signature-policy:
+    get:
+      operationId: getSignaturePolicy
+      x-supply-chain-role: auditor
+      tags:
+        - signatures
+      summary: The fleet-wide signature policy, the signers whose signatures Supply Chain trusts
+      responses:
+        '200':
+          description: The current policy; version 0 with no signer until one is set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignaturePolicy'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      operationId: updateSignaturePolicy
+      x-supply-chain-role: admin
+      tags:
+        - signatures
+      summary: Replace the signer list; a change is the next version and checks every artifact again
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignaturePolicyInput'
+      responses:
+        '200':
+          description: >-
+            The current policy. A list that changes nothing writes nothing; a change is the next
+            version, a `signature.policy.changed` entry, and a check of every artifact in scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignaturePolicy'
+        '400':
+          description: >-
+            A signer is not valid (code `invalid_request`): a key that is no ECDSA P-256 PEM public
+            key, an empty issuer or subject, or the same signer twice. Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            `version` is not the current one (code `policy_changed`), or the policy comes from the
+            Helm values (code `policy_from_helm`). Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/clusters:
+    get:
+      operationId: listClusters
+      x-supply-chain-role: auditor
+      tags:
+        - clusters
+      summary: List the clusters whose agents enrol, with their state; never a token
+      responses:
+        '200':
+          description: Every cluster, oldest first (ten at most at the scale anchor, so no pages).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClusterList'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: createCluster
+      x-supply-chain-role: admin
+      tags:
+        - clusters
+      summary: Add a pending cluster and issue its first enrollment token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClusterInput'
+      responses:
+        '201':
+          description: The pending cluster and its token; this is the only answer that shows the token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClusterEnrollment'
+        '400':
+          description: The name is blank or not valid (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Another cluster has this name (code `name_in_use`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/clusters/{id}/enrollments:
+    post:
+      operationId: createClusterEnrollment
+      x-supply-chain-role: admin
+      tags:
+        - clusters
+      summary: Issue a new enrollment token for a cluster; it replaces an unused one
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: >-
+            The cluster and its new token. Enrolling with it keeps the cluster's ID and ends every
+            earlier certificate, also after a revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClusterEnrollment'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No cluster has this ID (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/clusters/{id}/revocations:
+    post:
+      operationId: revokeCluster
+      x-supply-chain-role: admin
+      tags:
+        - clusters
+      summary: Revoke a cluster; its agent is refused at once and the cluster keeps its row and data
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The revoked cluster with its revocation time.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cluster'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No cluster has this ID (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/feed-bundles:
+    post:
+      operationId: importFeedBundle
+      x-supply-chain-role: admin
+      tags:
+        - feeds
+      summary: Import a signed offline feed bundle; all its components activate together or none
+      description: >-
+        The body is the bundle tar (`supply-chain bundle create`), streamed, at most 8 GiB. Its signature
+        must verify with a key of the chart value `control-plane.feeds.bundle.trustedPublicKeys`, and
+        every component checksum and schema must be valid; then the newer components activate in one
+        step. One import runs at a time.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: The bundle is active; each component is `activated` or `unchanged`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedBundleImport'
+        '400':
+          description: >-
+            The bundle is rejected as a whole (code `bundle_rejected`; the message gives the reason:
+            unsigned, untrusted, corrupt, partial, or a CVE List delta on another base), or the upload
+            stopped early (code `invalid_request`). The active feeds stay; a rejected bundle also marks
+            them stale with the reason.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            The bundle is not newer than the active feeds (code `bundle_not_newer`, message "This bundle
+            is not newer than the active feeds"; `details.older` and `details.unchanged` name the
+            components), or another import is running (code `import_running`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: The bundle is larger than 8 GiB (code `payload_too_large`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: The body is not `application/octet-stream` (code `unsupported_media_type`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/clusters/{id}/containers:
+    get:
+      operationId: listClusterContainers
+      x-supply-chain-role: auditor
+      tags:
+        - clusters
+      summary: List the containers that run in a cluster, as its agent reports them; never a secret
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: namespace
+          in: query
+          required: false
+          description: Only the containers of this Kubernetes namespace.
+          schema:
+            type: string
+            maxLength: 253
+        - name: cursor
+          in: query
+          required: false
+          description: The `next_cursor` of the previous page.
+          schema:
+            type: string
+            maxLength: 2048
+        - name: limit
+          in: query
+          required: false
+          description: Containers per page; 100 when omitted.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 500
+      responses:
+        '200':
+          description: >-
+            One page of the running containers, by namespace, pod and container, with the time of the
+            agent's last heartbeat. A revoked cluster keeps its rows, stale as of its revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunningContainerList'
+        '400':
+          description: The cursor or limit is not valid (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No cluster has this ID (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: supply_chain_session
+  schemas:
+    SignIn:
+      type: object
+      required:
+        - username
+        - password
+      properties:
+        username:
+          type: string
+          maxLength: 256
+        password:
+          type: string
+          maxLength: 1024
+    Session:
+      description: The session that a sign-in created.
+      type: object
+      required:
+        - username
+        - role
+      properties:
+        username:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+    User:
+      description: The signed-in user.
+      type: object
+      required:
+        - username
+        - role
+      properties:
+        username:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+    Role:
+      type: string
+      enum:
+        - admin
+        - analyst
+        - auditor
+    Theme:
+      type: string
+      enum:
+        - light
+        - dark
+    Preferences:
+      description: The per-user preferences; each user reads and writes only their own.
+      type: object
+      required:
+        - theme
+        - single_key_shortcuts
+      properties:
+        theme:
+          $ref: '#/components/schemas/Theme'
+        single_key_shortcuts:
+          description: True when single-key shortcuts work outside text fields.
+          type: boolean
+    Health:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+    Readiness:
+      type: object
+      required:
+        - status
+        - schema_version
+      properties:
+        status:
+          type: string
+          enum:
+            - ready
+        schema_version:
+          description: The highest applied database migration.
+          type: integer
+          format: int64
+    StorageHealth:
+      description: Storage health of the shared Postgres (R9); `healthz` stays the liveness probe.
+      type: object
+      required:
+        - status
+        - warnings
+        - storage
+      properties:
+        status:
+          description: '`warning` when `warnings` is not empty.'
+          type: string
+          enum:
+            - ok
+            - warning
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthWarning'
+        storage:
+          $ref: '#/components/schemas/StorageSizes'
+    HealthWarning:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          description: '`headroom` (the database uses its warning share of the capacity), `partitions` (less than one month of partitions remains) or `checkpoint` (the last ledger checkpoint attempt failed; the previous checkpoint stays in force).'
+          type: string
+        message:
+          type: string
+    StorageSizes:
+      type: object
+      required:
+        - ledger_bytes
+        - history_bytes
+        - database_bytes
+      properties:
+        ledger_bytes:
+          type: integer
+          format: int64
+        history_bytes:
+          description: All history tables together.
+          type: integer
+          format: int64
+        database_bytes:
+          description: '`pg_database_size` of the Supply Chain database.'
+          type: integer
+          format: int64
+        capacity_bytes:
+          description: The bundled database volume, or the external budget; absent when unknown.
+          type: integer
+          format: int64
+        used_percent:
+          description: '`database_bytes` as a percentage of `capacity_bytes`; absent when the capacity is unknown.'
+          type: number
+          format: double
+        note:
+          description: Why the headroom is unknown, for example `no budget set — headroom unknown`.
+          type: string
+    EvidenceVerification:
+      type: object
+      required:
+        - status
+        - entries
+        - uncovered_entries
+      properties:
+        status:
+          type: string
+          enum:
+            - intact
+            - broken
+        entries:
+          description: The number of entries in the ledger.
+          type: integer
+          format: int64
+        first_broken:
+          $ref: '#/components/schemas/BrokenEntry'
+        uncovered_entries:
+          description: The entries above the head (`head_seq`) of the latest signed checkpoint that verified, without that checkpoint entry (all entries when none did); a change to them is not detected until the next checkpoint.
+          type: integer
+          format: int64
+        latest_checkpoint:
+          $ref: '#/components/schemas/LatestCheckpoint'
+    LatestCheckpoint:
+      description: The latest `ledger.checkpoint_signed` entry that verified; absent when none did.
+      type: object
+      required:
+        - id
+        - seq
+        - head_seq
+        - made_at
+        - object_key
+      properties:
+        id:
+          description: The checkpoint entry.
+          type: string
+        seq:
+          type: integer
+          format: int64
+        head_seq:
+          description: The entry that the checkpoint seals, the newest it covers.
+          type: integer
+          format: int64
+        made_at:
+          type: string
+          format: date-time
+        object_key:
+          description: The statement in the object store; its signature is this key with `.sigstore.json` after it.
+          type: string
+    BrokenEntry:
+      description: The first entry whose sequence, previous hash or own hash does not verify, a checkpoint that does not hold, the head of the newest checkpoint kept outside the database that the ledger lacks, or the ledger copy of a newest outside checkpoint that does not verify.
+      type: object
+      required:
+        - id
+        - seq
+        - reason
+      properties:
+        id:
+          type: string
+        seq:
+          type: integer
+          format: int64
+        reason:
+          type: string
+    Instance:
+      type: object
+      required:
+        - air_gapped
+        - oidc_sign_in
+        - agent_address
+      properties:
+        air_gapped:
+          description: True when the deployment allows no outbound connections (Helm value `airGapped`).
+          type: boolean
+        oidc_sign_in:
+          description: True when OIDC sign-in is configured (Helm value `global.auth.oidc.issuer`).
+          type: boolean
+        agent_address:
+          description: >-
+            The `host:port` of the agent port that the agent install one-liner dials (Helm value
+            `control-plane.agentPort.address`, else `<host>:443` of the agent Ingress, else the in-cluster
+            Service address).
+          type: string
+    AuthConfig:
+      description: The resolved auth configuration from the Helm values; it never holds a secret value.
+      type: object
+      required:
+        - bootstrap_admin
+        - session
+        - sign_in_limits
+        - oidc
+      properties:
+        bootstrap_admin:
+          $ref: '#/components/schemas/BootstrapAdminConfig'
+        session:
+          $ref: '#/components/schemas/SessionConfig'
+        sign_in_limits:
+          $ref: '#/components/schemas/SignInLimitsConfig'
+        oidc:
+          description: The OIDC settings, or null when OIDC sign-in is off.
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/OidcConfig'
+    BootstrapAdminConfig:
+      description: The bootstrap admin; the password is never part of an answer.
+      type: object
+      required:
+        - username
+      properties:
+        username:
+          type: string
+    SessionConfig:
+      type: object
+      required:
+        - idle_timeout_seconds
+        - max_lifetime_seconds
+      properties:
+        idle_timeout_seconds:
+          type: integer
+          format: int64
+        max_lifetime_seconds:
+          type: integer
+          format: int64
+    SignInLimitsConfig:
+      type: object
+      required:
+        - username_failures
+        - username_window_seconds
+        - username_block_seconds
+        - address_attempts
+        - address_window_seconds
+      properties:
+        username_failures:
+          type: integer
+          format: int64
+        username_window_seconds:
+          type: integer
+          format: int64
+        username_block_seconds:
+          type: integer
+          format: int64
+        address_attempts:
+          type: integer
+          format: int64
+        address_window_seconds:
+          type: integer
+          format: int64
+    OidcConfig:
+      type: object
+      required:
+        - issuer
+        - client_id
+        - redirect_url
+        - scopes
+        - username_claim
+        - role_claim
+        - roles
+      properties:
+        issuer:
+          type: string
+        client_id:
+          type: string
+        client_secret:
+          description: '`redacted` for a confidential client; absent for a public client (PKCE only).'
+          type: string
+        redirect_url:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        username_claim:
+          type: string
+        role_claim:
+          type: string
+        roles:
+          $ref: '#/components/schemas/OidcRoleMapping'
+    OidcRoleMapping:
+      description: The claim values that map to each role; the highest mapped role wins.
+      type: object
+      required:
+        - admin
+        - analyst
+        - auditor
+      properties:
+        admin:
+          type: array
+          items:
+            type: string
+        analyst:
+          type: array
+          items:
+            type: string
+        auditor:
+          type: array
+          items:
+            type: string
+    Page:
+      description: The cursor page of a list; `next_cursor` is absent on the last page.
+      type: object
+      required:
+        - total
+      properties:
+        next_cursor:
+          type: string
+        total:
+          description: All items of the list, on every page.
+          type: integer
+          format: int64
+    AuthType:
+      description: >-
+        `basic` (user name and password or token), `aws` (ECR access key), `google` (Artifact
+        Registry service-account key). A package feed takes `anonymous` or `basic`.
+      type: string
+      enum:
+        - anonymous
+        - basic
+        - aws
+        - google
+    ConnectionKind:
+      description: >-
+        What the connection reads: a container `registry`, or an `npm`, `pypi`, `maven`, `cargo` or
+        `go` package feed. It never changes after the first save.
+      type: string
+      enum:
+        - registry
+        - npm
+        - pypi
+        - maven
+        - cargo
+        - go
+    DiscoveryMode:
+      description: >-
+        How enumeration finds repositories; `provider` needs an ECR, Artifact Registry or Docker Hub
+        URL. A package feed takes `repository_list` only.
+      type: string
+      enum:
+        - catalog
+        - provider
+        - repository_list
+    Provider:
+      description: The registry provider that the URL host names.
+      type: string
+      enum:
+        - ecr
+        - artifact_registry
+        - docker_hub
+    ConnectionStatus:
+      type: string
+      enum:
+        - pending
+        - ok
+        - failing
+    FailureCode:
+      description: Why a test or an enumeration failed; the UI maps each code to its own words.
+      type: string
+      enum:
+        - unreachable
+        - unauthorized
+        - no_catalog
+        - not_found
+        - provider_error
+        - credentials_unreadable
+        - invalid_response
+    Credentials:
+      description: >-
+        Read-only registry credentials; write-only, never in an answer. `basic`: `username` and
+        `password`; `aws`: `access_key_id` and `secret_access_key`; `google`: `service_account_key` (JSON).
+      type: object
+      writeOnly: true
+      properties:
+        username:
+          type: string
+          maxLength: 256
+        password:
+          type: string
+          maxLength: 4096
+        access_key_id:
+          type: string
+          maxLength: 128
+        secret_access_key:
+          type: string
+          maxLength: 256
+        service_account_key:
+          type: string
+          maxLength: 16384
+    ConnectionInput:
+      type: object
+      required:
+        - url
+        - auth_type
+        - discovery_mode
+      properties:
+        kind:
+          description: The connection kind; `registry` when omitted.
+          allOf:
+            - $ref: '#/components/schemas/ConnectionKind'
+        url:
+          description: >-
+            The registry URL (http or https); Artifact Registry and Docker Hub include the repository
+            or namespace path. A feed: npm the registry URL, PyPI the simple index URL (pip
+            `index-url`), Maven the repository root, Cargo the sparse index root (its `config.json`),
+            Go the `GOPROXY` root; each may have a path. There is no default.
+          type: string
+          maxLength: 2048
+        auth_type:
+          $ref: '#/components/schemas/AuthType'
+        discovery_mode:
+          $ref: '#/components/schemas/DiscoveryMode'
+        repositories:
+          description: >-
+            Repository list mode only; a name, or a prefix that ends with `/`. A feed's package
+            filter (1 to 1000 entries): npm a package name or a scope `@team/`; PyPI a project name;
+            Maven `groupId:artifactId`, or a `groupId` for every artifact the repository lists in that
+            group; Cargo a crate name (stored lower case); Go one module path (no prefix).
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+            maxLength: 255
+        credentials:
+          $ref: '#/components/schemas/Credentials'
+    Connection:
+      description: A registry or package feed connection; it never holds a credential.
+      type: object
+      required:
+        - id
+        - kind
+        - url
+        - auth_type
+        - discovery_mode
+        - repositories
+        - status
+        - images_found
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/ConnectionKind'
+        url:
+          type: string
+        auth_type:
+          $ref: '#/components/schemas/AuthType'
+        discovery_mode:
+          $ref: '#/components/schemas/DiscoveryMode'
+        provider:
+          $ref: '#/components/schemas/Provider'
+        repositories:
+          type: array
+          items:
+            type: string
+        status:
+          $ref: '#/components/schemas/ConnectionStatus'
+        last_success_at:
+          type: string
+          format: date-time
+        last_error:
+          $ref: '#/components/schemas/ConnectionError'
+        next_retry_at:
+          type: string
+          format: date-time
+        images_found:
+          description: >-
+            Images (a repository and a manifest digest) found under this connection and still listed
+            by the registry; a digest that no tag points at any more is not counted. A feed counts
+            its present package versions.
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+    ConnectionError:
+      description: The last enumeration failure, kept until an enumeration finishes.
+      type: object
+      required:
+        - code
+        - message
+        - at
+      properties:
+        code:
+          $ref: '#/components/schemas/FailureCode'
+        message:
+          type: string
+        at:
+          type: string
+          format: date-time
+    ConnectionList:
+      type: object
+      required:
+        - items
+        - page
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Connection'
+        page:
+          $ref: '#/components/schemas/Page'
+    ConnectionTestResult:
+      type: object
+      required:
+        - ok
+        - catalog
+      properties:
+        ok:
+          type: boolean
+        code:
+          $ref: '#/components/schemas/FailureCode'
+        message:
+          description: The registry's own words, for the details line; the UI words come from `code`.
+          type: string
+        catalog:
+          description: True when the registry answers `/v2/_catalog`.
+          type: boolean
+        suggested_mode:
+          $ref: '#/components/schemas/DiscoveryMode'
+    Error:
+      description: The error envelope of every failed request.
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorBody'
+    ErrorBody:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          description: A stable machine-readable code, for example `not_ready`.
+          type: string
+        message:
+          description: A plain-language message for people.
+          type: string
+        details:
+          description: Optional structured context.
+          type: object
+          additionalProperties: true
+    Posture:
+      description: >-
+        The Home summary (FR16). In scope: every artifact still present under a connection; each is
+        in one state, first match wins: checked (scan done), failed (SBOM or scan failed),
+        unsupported (Syft cannot catalogue its type), no_database (no vulnerability DB), else waiting.
+      type: object
+      required:
+        - as_of
+        - connections
+        - checking
+        - gaps
+        - issues_trend
+        - provenance
+      properties:
+        as_of:
+          description: The server time of this answer; every age is measured from it.
+          type: string
+          format: date-time
+        connections:
+          description: Registry and package feed connections.
+          type: integer
+          format: int64
+        last_checked_at:
+          description: The latest finished scan of a checked artifact; absent before the first.
+          type: string
+          format: date-time
+        checking:
+          $ref: '#/components/schemas/Checking'
+        gaps:
+          description: >-
+            One per kind with a count above 0, one `feed_missing` per never-loaded feed and one
+            `unreachable` per failing connection, in the order waiting, failed, unsupported,
+            no_database, feed_missing, unreachable.
+          type: array
+          items:
+            $ref: '#/components/schemas/PostureGap'
+        issues_trend:
+          description: >-
+            Open finding groups once a day from `as_of` minus 30 days to `as_of`, oldest first, counted from
+            the findings and their history on the software in scope at each point. Points before the
+            first recorded finding are left out; the last point is `as_of`.
+          type: array
+          items:
+            $ref: '#/components/schemas/TrendPoint'
+        provenance:
+          $ref: '#/components/schemas/Provenance'
+    Checking:
+      description: >-
+        The pipeline's work while artifacts wait their turn, or while a re-evaluation against a new
+        vulnerability database waits for its rescans.
+      type: object
+      required:
+        - active
+      properties:
+        active:
+          description: >-
+            True while any artifact in scope is waiting (`provenance.coverage.waiting` above 0) or a
+            re-evaluation run waits (`reevaluating` present).
+          type: boolean
+        estimate_seconds:
+          description: The pipeline estimate of `scan.backlog()`; absent when idle or unknown.
+          type: integer
+          format: int64
+        reevaluating:
+          description: >-
+            While a re-evaluation run waits: the software it selected that is not yet checked against
+            its database (0 while the run finishes). Absent when no run waits.
+          type: integer
+          format: int64
+    GapKind:
+      description: >-
+        Why software is not checked: `waiting` its turn, `failed` (SBOM or scan), `unsupported` (a type
+        Syft cannot catalogue), `no_database` (no vulnerability DB), `unreachable` (a failing connection).
+        `feed_missing`: a feed that was never loaded (`feed` names it; `count` is 0); no
+        `vulnerability_db` one while `no_database` is present, and air-gapped before the first bundle
+        import only `bundle`. After any cluster agent has reported: `not_reporting` (an enrolled
+        cluster that is `stale` or `disconnected`) and `unmatched` (running image digests that match
+        no image in scope).
+      type: string
+      enum:
+        - waiting
+        - failed
+        - unsupported
+        - no_database
+        - feed_missing
+        - unreachable
+        - not_reporting
+        - unmatched
+    PostureGap:
+      description: A coverage gap; its software is counted but its finding groups are unknown, not absent.
+      type: object
+      required:
+        - kind
+        - count
+      properties:
+        kind:
+          $ref: '#/components/schemas/GapKind'
+        count:
+          description: >-
+            The artifacts in scope with this gap; `not_reporting`: the cluster's running containers
+            (copies); `unmatched`: the distinct running digests that match no image in scope.
+          type: integer
+          format: int64
+        source:
+          $ref: '#/components/schemas/GapSource'
+        cluster:
+          $ref: '#/components/schemas/GapCluster'
+        media_types:
+          description: '`unsupported` only: up to 3 media types, the most common first.'
+          type: array
+          items:
+            type: string
+        feed:
+          $ref: '#/components/schemas/FeedName'
+        since:
+          description: >-
+            `unreachable`: the connection's last failure. `not_reporting`: the cluster's last
+            heartbeat, absent before the first.
+          type: string
+          format: date-time
+    GapCluster:
+      description: '`not_reporting` only: the cluster that is not reporting.'
+      type: object
+      required:
+        - cluster_id
+        - name
+      properties:
+        cluster_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    GapSource:
+      description: 'The connection with most of the gap''s artifacts (`unreachable`: the failing connection).'
+      type: object
+      required:
+        - connection_id
+        - url
+        - count
+      properties:
+        connection_id:
+          type: string
+          format: uuid
+        url:
+          type: string
+        count:
+          description: The gap's artifacts under this connection.
+          type: integer
+          format: int64
+    Provenance:
+      description: >-
+        How an answer was made (ARCH14): every answer-bearing response carries it. `caveats` is
+        empty when the answer is complete.
+      type: object
+      required:
+        - sources
+        - coverage
+        - freshness
+        - caveats
+      properties:
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProvenanceSource'
+        coverage:
+          $ref: '#/components/schemas/Coverage'
+        freshness:
+          type: array
+          items:
+            $ref: '#/components/schemas/FreshnessFeed'
+        caveats:
+          description: Plain technical sentences on what the answer does not cover.
+          type: array
+          items:
+            type: string
+    ProvenanceSource:
+      description: >-
+        One tool or feed version behind the checked artifacts. `at` is the latest SBOM (syft) or scan
+        (grype) with it, or when the DB (grype_db) or the newest enrichment snapshot (kev, epss, cve_list,
+        osv, end_of_life) was retrieved. In the posture answer, the enrichment sources are listed for every
+        checked artifact, whose finding groups join their snapshots and records at read time. `end_of_life`
+        (endoflife.date) is listed only by Software detail, whose packages join it at read time; its
+        `count` is 1 when the artifact has a stored SBOM.
+      type: object
+      required:
+        - name
+        - version
+        - count
+      properties:
+        name:
+          type: string
+          enum:
+            - syft
+            - grype
+            - grype_db
+            - kev
+            - epss
+            - cve_list
+            - osv
+            - end_of_life
+        version:
+          type: string
+        count:
+          description: The checked artifacts made with this version.
+          type: integer
+          format: int64
+        at:
+          type: string
+          format: date-time
+        current:
+          description: '`grype_db` only: true for the DB that new scans use.'
+          type: boolean
+    Coverage:
+      description: >-
+        The artifacts in scope by state; `sbomd` counts those with a stored SBOM. `runtime` is present
+        after any cluster agent has reported.
+      type: object
+      required:
+        - in_scope
+        - sbomd
+        - scanned
+        - failed
+        - unsupported
+        - no_database
+        - waiting
+      properties:
+        in_scope:
+          type: integer
+          format: int64
+        sbomd:
+          type: integer
+          format: int64
+        scanned:
+          type: integer
+          format: int64
+        failed:
+          type: integer
+          format: int64
+        unsupported:
+          type: integer
+          format: int64
+        no_database:
+          type: integer
+          format: int64
+        waiting:
+          type: integer
+          format: int64
+        runtime:
+          $ref: '#/components/schemas/RuntimeCoverage'
+    RuntimeCoverage:
+      description: >-
+        How complete the running inventory is. `reporting`, `stale` and `disconnected` count the
+        enrolled clusters by connection (pending and revoked ones are not counted). `running`,
+        `matched` and `unmatched` count distinct running image digests (`running` = `matched` +
+        `unmatched`) among the running containers of clusters that are not revoked; `unresolved`
+        counts those running containers without a digest.
+      type: object
+      required:
+        - reporting
+        - stale
+        - disconnected
+        - running
+        - matched
+        - unmatched
+        - unresolved
+      properties:
+        reporting:
+          type: integer
+          format: int64
+        stale:
+          type: integer
+          format: int64
+        disconnected:
+          type: integer
+          format: int64
+        running:
+          type: integer
+          format: int64
+        matched:
+          type: integer
+          format: int64
+        unmatched:
+          type: integer
+          format: int64
+        unresolved:
+          type: integer
+          format: int64
+    FreshnessFeed:
+      description: >-
+        The age of one source. `vulnerability_db`: the current DB's build time, stale after its
+        threshold, when there is none, or when its last update failed. `sbom_index`: the oldest
+        connection's last enumeration, stale after 4 re-enumeration intervals. `kev`, `epss`, `cve_list`,
+        `osv` and `end_of_life`: the last successful check of the source (else its newest snapshot's
+        retrieval), stale after its threshold, when there is no snapshot, or when its last fetch or
+        validation failed; `end_of_life` is listed only by Software detail.
+        `bundle` (air-gapped only, listed last): the newest imported offline bundle's creation time,
+        stale after the bundle threshold, when none was imported, or when the last import failed.
+        Thresholds are chart values: each daily feed 48 h by default (`control-plane.freshness.staleAfter`);
+        air-gapped, every feed uses the bundle threshold, 7 days by default
+        (`control-plane.freshness.bundleStaleAfter`).
+      type: object
+      required:
+        - feed
+        - stale
+      properties:
+        feed:
+          type: string
+          enum:
+            - vulnerability_db
+            - sbom_index
+            - kev
+            - epss
+            - cve_list
+            - osv
+            - end_of_life
+            - bundle
+        as_of:
+          description: Absent when the source has no data yet.
+          type: string
+          format: date-time
+        stale:
+          type: boolean
+        reason:
+          description: >-
+            Why the last update of the source failed; absent when it succeeded or has not run. The
+            current data stays in use.
+          type: string
+        caveat:
+          description: >-
+            A stale source's plain-words caveat, the same string as its entry in
+            `provenance.caveats`. Absent when fresh, for a never-loaded feed (a `feed_missing` gap
+            names it) and, air-gapped, for each feed while the bundle is stale (its caveat speaks for
+            them). Never on `sbom_index`.
+          type: string
+    FeedName:
+      description: >-
+        A feed that Settings → Sources lists; `end_of_life` is endoflife.date, `bundle` the offline feed
+        bundle (air-gapped only).
+      type: string
+      enum:
+        - vulnerability_db
+        - kev
+        - epss
+        - cve_list
+        - osv
+        - end_of_life
+        - bundle
+    FeedList:
+      description: >-
+        Each feed's status for Settings → Sources, in the strip's order; `bundle` only when
+        air-gapped. Last success and last failure are this process's: a restart forgets them.
+      type: object
+      required:
+        - as_of
+        - air_gapped
+        - osv_mode
+        - feeds
+      properties:
+        as_of:
+          description: The server time of this answer.
+          type: string
+          format: date-time
+        air_gapped:
+          type: boolean
+        osv_mode:
+          $ref: '#/components/schemas/OsvMode'
+        feeds:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeedStatus'
+    OsvMode:
+      description: >-
+        The instance's own OSV mode (`SUPPLY_CHAIN_OSV_MODE`, never an imported bundle's). `ids` asks OSV
+        only about the vulnerabilities that Grype found, so OSV adds no findings of its own; `fleet` and
+        `full` also make findings for OSV records that Grype misses in npm, PyPI, Go, crates.io, Maven,
+        NuGet, RubyGems and Packagist packages.
+      type: string
+      enum:
+        - ids
+        - fleet
+        - full
+    FeedStatus:
+      description: One feed's newest versions and its last success and failure in this process.
+      type: object
+      required:
+        - feed
+        - versions
+      properties:
+        feed:
+          $ref: '#/components/schemas/FeedName'
+        versions:
+          description: >-
+            At most the 10 newest, newest first: Grype DB versions by activation, KEV, EPSS, CVE List,
+            OSV and end-of-life snapshots by activation order, bundles by import (`version` is the
+            manifest digest, `as_of` its creation time).
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/FeedVersion'
+        last_success:
+          description: The last successful update or import since the start; absent before one.
+          type: string
+          format: date-time
+        last_failure:
+          $ref: '#/components/schemas/FeedFailure'
+    FeedVersion:
+      type: object
+      required:
+        - version
+        - as_of
+      properties:
+        version:
+          type: string
+        as_of:
+          type: string
+          format: date-time
+    FeedFailure:
+      description: The last failed update or import since the start, kept after a later success.
+      type: object
+      required:
+        - at
+        - reason
+      properties:
+        at:
+          type: string
+          format: date-time
+        reason:
+          type: string
+    FeedBundleImport:
+      description: >-
+        One imported offline bundle: `sha256:<hex>` of its `manifest.json`, its creation time and each
+        component in manifest order.
+      type: object
+      required:
+        - manifest_digest
+        - created_at
+        - components
+      properties:
+        manifest_digest:
+          description: '`sha256:<hex>` of the bundle''s `manifest.json` bytes.'
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        components:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeedBundleComponent'
+    FeedBundleComponent:
+      description: >-
+        One component of an import: `activated` when it was newer and is now active, `unchanged` when
+        it equals the active one and was not written.
+      type: object
+      required:
+        - name
+        - version
+        - outcome
+      properties:
+        name:
+          type: string
+          enum:
+            - grype_db
+            - kev
+            - epss
+            - cve_list
+            - osv
+            - end_of_life
+        version:
+          type: string
+        outcome:
+          type: string
+          enum:
+            - activated
+            - unchanged
+    TrendPoint:
+      description: The open finding groups at one point in time.
+      type: object
+      required:
+        - at
+        - open
+      properties:
+        at:
+          type: string
+          format: date-time
+        open:
+          description: The finding groups open at `at`.
+          type: integer
+          format: int64
+    SeverityGroup:
+      description: >-
+        The severity group of a finding group: `licence`, or the highest severity among its places; `negligible` is Grype's
+        Negligible and `unrated` Grype's Unknown or no severity (UI "Not rated yet").
+      type: string
+      enum:
+        - licence
+        - critical
+        - high
+        - medium
+        - low
+        - negligible
+        - unrated
+    TriageStatus:
+      description: A review status; `untriaged` until a person records a decision.
+      type: string
+      enum:
+        - untriaged
+        - not_affected
+        - mitigated
+        - accepted
+        - fix_planned
+    DecisionStatus:
+      description: A status that a person can record; `untriaged` is derived and never recorded.
+      type: string
+      enum:
+        - not_affected
+        - mitigated
+        - accepted
+        - fix_planned
+    DecisionScope:
+      description: >-
+        What a decision covers. `all_places`: this vulnerability in this package version on every
+        piece of software that has it, also software found later. `artifact`: the same on one piece of
+        software only (one digest or package version), where it overrides the `all_places` one.
+      type: string
+      enum:
+        - all_places
+        - artifact
+    VexFormat:
+      description: The VEX formats that Supply Chain writes and reads.
+      type: string
+      enum:
+        - openvex
+        - cyclonedx
+    VendorStatus:
+      description: >-
+        What a vendor says about a vulnerability in its product. It is never a review status: only a
+        person's decision is.
+      type: string
+      enum:
+        - not_affected
+        - affected
+        - fixed
+        - under_investigation
+    VexMatchRule:
+      description: >-
+        How a vendor's product was matched, by exact identifiers only, the most specific rule first.
+      type: string
+      enum:
+        - image_digest
+        - purl_with_version
+        - purl_without_version
+    VexDocument:
+      description: One imported vendor VEX document; it never changes.
+      type: object
+      required:
+        - id
+        - vendor
+        - format
+        - version
+        - digest
+        - statements
+        - imported_at
+        - imported_by
+      properties:
+        id:
+          type: string
+          format: uuid
+        vendor:
+          description: The author that the document names; Supply Chain does not check a signature.
+          type: string
+        format:
+          $ref: '#/components/schemas/VexFormat'
+        document_id:
+          description: >-
+            The document's own ID (OpenVEX `@id`, CycloneDX `serialNumber`); absent when it has none.
+          type: string
+        version:
+          description: The document's own version.
+          type: integer
+          format: int64
+        issued_at:
+          description: The document's own time; absent when it names none.
+          type: string
+          format: date-time
+        digest:
+          description: '`sha256:<hex>` of the document as it was sent.'
+          type: string
+        statements:
+          type: integer
+          format: int64
+        imported_at:
+          type: string
+          format: date-time
+        imported_by:
+          description: The user name of the person who imported it.
+          type: string
+        replaced_by:
+          description: The document that replaced this one; absent while its statements are current.
+          type: string
+          format: uuid
+    VexDocumentList:
+      type: object
+      required:
+        - items
+        - page
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/VexDocument'
+        page:
+          $ref: '#/components/schemas/Page'
+    VexDocumentImport:
+      description: The stored document and how many of its statements match the fleet now.
+      type: object
+      required:
+        - document
+        - matched
+      properties:
+        document:
+          $ref: '#/components/schemas/VexDocument'
+        matched:
+          description: The statements that match a piece of software in scope or a package in one.
+          type: integer
+          format: int64
+    VexStatement:
+      description: One statement of a vendor's document, and what it matches in the fleet now.
+      type: object
+      required:
+        - vulnerability_id
+        - aliases
+        - status
+        - stated_status
+        - stated_at
+        - products
+        - product_count
+        - matches
+      properties:
+        vulnerability_id:
+          description: The ID that the vendor names first.
+          type: string
+        aliases:
+          description: The other IDs that the statement names.
+          type: array
+          items:
+            type: string
+        status:
+          $ref: '#/components/schemas/VendorStatus'
+        stated_status:
+          description: The vendor's own word, for example `false_positive` or `exploitable`.
+          type: string
+        justification:
+          description: The format's code for the reason, for example `vulnerable_code_not_present`.
+          type: string
+        text:
+          description: The vendor's own text, unchanged.
+          type: string
+        stated_at:
+          description: >-
+            The statement's own time, else the document's; the import's without one, or when it is
+            later than the import.
+          type: string
+          format: date-time
+        products:
+          description: The first 10 products, as the vendor names them.
+          type: array
+          items:
+            $ref: '#/components/schemas/VexProduct'
+        product_count:
+          description: All products of the statement; each named component of a product counts.
+          type: integer
+          format: int64
+        matches:
+          description: >-
+            The pieces of software that it matches, by rule; empty: no fleet match. Software that two
+            rules match counts under the more specific one.
+          type: array
+          items:
+            $ref: '#/components/schemas/VexMatch'
+    VexProduct:
+      description: What a statement is about, as the vendor names it.
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+        component:
+          description: The component of the product that the statement is about; absent for the whole product.
+          type: string
+    VexMatch:
+      type: object
+      required:
+        - rule
+        - software
+      properties:
+        rule:
+          $ref: '#/components/schemas/VexMatchRule'
+        software:
+          description: The pieces of software in scope that this rule matched.
+          type: integer
+          format: int64
+    VexStatementList:
+      type: object
+      required:
+        - items
+        - page
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/VexStatement'
+        page:
+          $ref: '#/components/schemas/Page'
+    VendorClaim:
+      description: >-
+        What a vendor says now about a finding group, at the places that the statement covers. Display-only: it
+        never sets a status, a count, a filter match or Needs attention.
+      type: object
+      required:
+        - vendor
+        - status
+        - stated_status
+        - vulnerability_id
+        - stated_at
+        - document
+        - rule
+        - places
+      properties:
+        vendor:
+          type: string
+        status:
+          $ref: '#/components/schemas/VendorStatus'
+        stated_status:
+          description: The vendor's own word, for example `false_positive` or `exploitable`.
+          type: string
+        justification:
+          description: The format's code for the reason, for example `vulnerable_code_not_present`.
+          type: string
+        text:
+          description: The vendor's own text, unchanged.
+          type: string
+        vulnerability_id:
+          description: The ID that the vendor names; it can be another alias than the key ID.
+          type: string
+        stated_at:
+          description: >-
+            The statement's own time, else the document's; the import's without one, or when it is
+            later than the import.
+          type: string
+          format: date-time
+        document:
+          $ref: '#/components/schemas/VexDocument'
+        rule:
+          $ref: '#/components/schemas/VexMatchRule'
+        places:
+          description: The places of the finding group that this claim covers.
+          type: integer
+          format: int64
+    TriageDecisionInput:
+      description: A decision to record; another field refuses it.
+      type: object
+      additionalProperties: false
+      required:
+        - status
+      properties:
+        status:
+          $ref: '#/components/schemas/DecisionStatus'
+        justification:
+          description: >-
+            Why; required for `not_affected`, `mitigated` and `accepted`. Stored as written, without
+            the outer whitespace, which the limit does not count; null or blank is none.
+          type: string
+          maxLength: 4000
+        scope:
+          description: '`all_places` when omitted.'
+          allOf:
+            - $ref: '#/components/schemas/DecisionScope'
+        artifact_id:
+          description: >-
+            The piece of software that the decision covers; it must have the finding now. Required for
+            the scope `artifact`, refused for any other.
+          type: string
+          format: uuid
+        supersedes:
+          description: >-
+            The ID of the decision of the same scope that the author saw (`decision` of the finding group,
+            or for `artifact` that of the place), or null when there was none. When another one applies by
+            then, nothing is stored (409). Absent: no check.
+          type: string
+          format: uuid
+          nullable: true
+    TriageDecision:
+      description: One recorded decision; it never changes.
+      type: object
+      required:
+        - id
+        - status
+        - scope
+        - vulnerability_id
+        - author
+        - decided_at
+      properties:
+        id:
+          description: A UUIDv7, the ID of the decision's evidence ledger entry.
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/DecisionStatus'
+        justification:
+          description: As the author wrote it; absent when a `fix_planned` decision has none.
+          type: string
+        scope:
+          $ref: '#/components/schemas/DecisionScope'
+        artifact_id:
+          description: The software that the decision covers; `artifact` only.
+          type: string
+          format: uuid
+        software:
+          description: The name and version that this software has now; `artifact` only.
+          allOf:
+            - $ref: '#/components/schemas/FindingPlace'
+        vulnerability_id:
+          description: >-
+            The key ID that the decision was made on; it stays attached to the finding group when the key ID
+            changes.
+          type: string
+        author:
+          description: The user name of the person who recorded it.
+          type: string
+        decided_at:
+          type: string
+          format: date-time
+    RecordedDecision:
+      description: A decision as stored, and the review state of its finding group after it.
+      type: object
+      required:
+        - decision
+        - finding
+      properties:
+        decision:
+          $ref: '#/components/schemas/TriageDecision'
+        finding:
+          $ref: '#/components/schemas/FindingReview'
+    FindingReview:
+      description: The review state of a finding group over all its places.
+      type: object
+      required:
+        - triage_status
+        - places
+        - mixed
+        - own_decisions
+        - reviewed
+      properties:
+        triage_status:
+          description: The finding-wide status, that of the latest `all_places` decision.
+          allOf:
+            - $ref: '#/components/schemas/TriageStatus'
+        places:
+          type: integer
+          format: int64
+        mixed:
+          description: The places whose own decision has another status than `triage_status`.
+          type: integer
+          format: int64
+        own_decisions:
+          description: The places with their own decision, whatever its status.
+          type: integer
+          format: int64
+        reviewed:
+          description: Whether no place is Not reviewed yet.
+          type: boolean
+    FindingPlaceReview:
+      description: One place of a finding group and the review status that applies there.
+      type: object
+      required:
+        - artifact_id
+        - name
+        - digest
+        - triage_status
+      properties:
+        artifact_id:
+          type: string
+          format: uuid
+        name:
+          description: The repository or package name.
+          type: string
+        version:
+          description: The package version, else the lowest tag; absent when there is neither.
+          type: string
+        digest:
+          type: string
+        triage_status:
+          description: That of its own decision, else the finding-wide one.
+          allOf:
+            - $ref: '#/components/schemas/TriageStatus'
+        decision:
+          description: Its own decision; absent when the finding-wide status applies.
+          allOf:
+            - $ref: '#/components/schemas/TriageDecision'
+    FindingPlaceReviewList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FindingPlaceReview'
+    FindingPackage:
+      description: The package version of a finding group; purl qualifiers (arch, distro) never split a finding group.
+      type: object
+      required:
+        - name
+        - version
+        - type
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+        type:
+          description: The package type that Syft reports, for example `java-archive` or `npm`.
+          type: string
+        purl:
+          description: The package URL without qualifiers; absent when Syft gave none.
+          type: string
+    FindingPlace:
+      description: One piece of software, as people name it.
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          description: The repository or package name.
+          type: string
+        version:
+          description: The package version, else the lowest tag; absent when there is neither.
+          type: string
+    IssueSentence:
+      description: >-
+        The first sentence of a description, unchanged: up to and including the first `.`, `!` or `?`
+        that whitespace or the end follows, else the whole description. The source is the first that
+        has one (Q2 precedence): the CNA description of the CVE List record (`cve_list`), the Grype DB
+        record (`grype_db`), then the OSV record's `summary`, else its `details` (`osv`).
+      type: object
+      required:
+        - text
+        - source
+        - retrieved_at
+      properties:
+        text:
+          type: string
+        source:
+          type: string
+          enum:
+            - cve_list
+            - grype_db
+            - osv
+        retrieved_at:
+          description: >-
+            When the source was retrieved: the Grype DB's `activated_at`, or the `retrieved_at` of the
+            enrichment snapshot that wrote the record.
+          type: string
+          format: date-time
+    IssueDetails:
+      description: >-
+        The technical details of a finding group, each datum with its source and retrieval time. `kev` and
+        `epss` join the current snapshots on any alias of any place (the earliest KEV `dateAdded`, the
+        highest EPSS value); `cvss` is the representative place's, absent when it was scanned before
+        CVSS was recorded. `cna` and `osv` are the CVE List and OSV records that join on any alias; each
+        source keeps its own values, and none replaces another. EPSS is a raw value, never a rating.
+      type: object
+      required:
+        - aliases
+      properties:
+        aliases:
+          description: The key ID and every related ID of every place, sorted.
+          type: array
+          items:
+            type: string
+        kev:
+          $ref: '#/components/schemas/KevDetail'
+        epss:
+          $ref: '#/components/schemas/EpssDetail'
+        cvss:
+          type: array
+          items:
+            $ref: '#/components/schemas/CvssDetail'
+        cna:
+          $ref: '#/components/schemas/CnaDetail'
+        osv:
+          $ref: '#/components/schemas/OsvDetail'
+    CnaDetail:
+      description: >-
+        The CVE List v5 record that joins the finding group: the `PUBLISHED` record of the key ID, else of the
+        first other CVE alias, with its CNA's CVSS.
+      type: object
+      required:
+        - cve_id
+        - assigner
+        - cvss
+        - version
+        - retrieved_at
+      properties:
+        cve_id:
+          type: string
+        assigner:
+          description: The CNA's short name, else its organisation ID; empty when the record names neither.
+          type: string
+        cvss:
+          description: Each CNA `cvssV*` metric; empty when the CNA scored none.
+          type: array
+          items:
+            $ref: '#/components/schemas/CnaCvss'
+        version:
+          description: The CVE List version (YYYY-MM-DD) of the snapshot that wrote the record.
+          type: string
+        retrieved_at:
+          type: string
+          format: date-time
+    CnaCvss:
+      description: One CVSS metric of a CNA container.
+      type: object
+      required:
+        - version
+        - vector
+        - base_score
+      properties:
+        version:
+          type: string
+        vector:
+          type: string
+        base_score:
+          type: number
+          format: double
+    OsvDetail:
+      description: >-
+        The OSV record that joins the finding group on its ID, `aliases` or `upstream`: one whose ID is an alias
+        of the finding group first, an NVD-derived `CVE-` record last.
+      type: object
+      required:
+        - id
+        - severity
+        - version
+        - retrieved_at
+      properties:
+        id:
+          type: string
+        severity:
+          description: >-
+            Each `severity[]` entry as OSV gives it, then the word of its `database_specific.severity`;
+            empty when it has neither.
+          type: array
+          items:
+            $ref: '#/components/schemas/OsvSeverity'
+        version:
+          description: The newest `modified` of the OSV snapshot that wrote the record.
+          type: string
+        retrieved_at:
+          type: string
+          format: date-time
+    OsvSeverity:
+      description: One `severity[]` entry of an OSV record, or its `database_specific` severity word.
+      type: object
+      required:
+        - type
+        - score
+      properties:
+        type:
+          description: >-
+            The score's type (`CVSS_V3`, `CVSS_V4`, `Ubuntu`, ...); `database_specific` for the severity word
+            of the record's `database_specific`.
+          type: string
+        score:
+          description: The vector or value as OSV gives it.
+          type: string
+    KevDetail:
+      description: The KEV entry of the finding group in the current KEV snapshot.
+      type: object
+      required:
+        - added
+        - version
+        - retrieved_at
+      properties:
+        added:
+          description: The entry's `dateAdded` (YYYY-MM-DD).
+          type: string
+        version:
+          description: The catalogue's `catalogVersion`.
+          type: string
+        retrieved_at:
+          type: string
+          format: date-time
+    EpssDetail:
+      description: The EPSS score of the finding group in the current EPSS snapshot.
+      type: object
+      required:
+        - value
+        - vulnerability_id
+        - version
+        - retrieved_at
+      properties:
+        value:
+          description: The raw EPSS probability, from 0 to 1.
+          type: number
+          format: double
+        vulnerability_id:
+          description: The alias (a CVE ID) that the score is for.
+          type: string
+        version:
+          description: The score date of the snapshot (YYYY-MM-DD).
+          type: string
+        retrieved_at:
+          type: string
+          format: date-time
+    CvssDetail:
+      description: >-
+        One CVSS entry of a vulnerability record of the finding group: a Grype record, or for a finding group that
+        OSV found an OSV record (`source` `osv`, Story 4.13).
+      type: object
+      required:
+        - record
+        - version
+        - vector
+        - base_score
+        - retrieved_at
+      properties:
+        record:
+          description: The ID of the Grype or OSV record that carries it.
+          type: string
+        source:
+          description: >-
+            Who scored it, as a Grype record names it; `osv` for a vector from an OSV record; absent
+            when the record names nobody.
+          type: string
+        version:
+          type: string
+        vector:
+          type: string
+        base_score:
+          type: number
+          format: double
+        retrieved_at:
+          description: >-
+            When the Grype DB that gave the record was retrieved (`activated_at`); for source `osv`,
+            the `retrieved_at` of the OSV snapshot of the record that the finding group joins.
+          type: string
+          format: date-time
+    FindingFix:
+      description: >-
+        The fix from the vulnerability record: `state` as Grype reports it (`fixed`, `not-fixed`,
+        `wont-fix` or `unknown`), or for an OSV-found finding group `fixed` when a range that holds the
+        version has a `fixed` event, else `unknown`; and the fixed versions.
+      type: object
+      required:
+        - state
+        - versions
+      properties:
+        state:
+          type: string
+        versions:
+          type: array
+          items:
+            type: string
+    FindingGroup:
+      description: >-
+        A finding group: one vulnerability (its key ID) in one package version, across all its places (the
+        artifacts in scope with it). Severity, sentence and fix come from one representative place:
+        the highest severity, then the latest scan, then the artifact ID.
+      type: object
+      required:
+        - id
+        - vulnerability_id
+        - package
+        - group
+        - kev
+        - places
+        - first_place
+        - triage_status
+        - mixed
+        - own_decisions
+        - needs_attention
+        - fix
+        - sources
+      properties:
+        id:
+          description: Opaque and stable while the key ID and package version stay the same.
+          type: string
+        vulnerability_id:
+          description: The key ID (the CVE ID when the vulnerability has one, else the original ID).
+          type: string
+        package:
+          $ref: '#/components/schemas/FindingPackage'
+        group:
+          $ref: '#/components/schemas/SeverityGroup'
+        kev:
+          description: >-
+            Actively exploited: the current KEV snapshot lists any alias of the vulnerability at any
+            place; false while there is no KEV snapshot.
+          type: boolean
+        places:
+          description: The artifacts in scope that have this finding group.
+          type: integer
+          format: int64
+        first_place:
+          $ref: '#/components/schemas/FindingPlace'
+        triage_status:
+          description: The finding-wide status, that of the latest `all_places` decision.
+          allOf:
+            - $ref: '#/components/schemas/TriageStatus'
+        mixed:
+          description: The places whose own decision has another status than `triage_status`.
+          type: integer
+          format: int64
+        own_decisions:
+          description: The places with their own decision, whatever its status.
+          type: integer
+          format: int64
+        artifact_status:
+          description: The status that applies at the software of the `artifact_id` filter; absent without it.
+          allOf:
+            - $ref: '#/components/schemas/TriageStatus'
+        needs_attention:
+          description: >-
+            Any place Not reviewed yet AND (actively exploited OR critical); or a licence violation
+            with any place Not reviewed yet.
+          type: boolean
+        decision:
+          description: The decision that gives `triage_status`; absent while it is `untriaged`.
+          allOf:
+            - $ref: '#/components/schemas/TriageDecision'
+        sentence:
+          $ref: '#/components/schemas/IssueSentence'
+        fix:
+          $ref: '#/components/schemas/FindingFix'
+        sources:
+          description: >-
+            What found the finding group: the distinct sources of its places, sorted. `osv` is a local
+            evaluation of an OSV record that Grype does not match (Story 4.13).
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/FindingSource'
+        details:
+          $ref: '#/components/schemas/IssueDetails'
+    FindingDetail:
+      description: >-
+        One finding group as the list gives it, with its order explanation, its decisions and what vendors say.
+      type: object
+      required:
+        - issue
+        - order
+        - decisions
+        - checked_at
+        - vendor_claims
+      properties:
+        issue:
+          $ref: '#/components/schemas/FindingGroup'
+        order:
+          $ref: '#/components/schemas/FindingOrder'
+        decisions:
+          description: >-
+            Every decision on this finding group, of both scopes, the newest first. The first
+            `all_places` one gives its `decision`; the first `artifact` one of a place is that place's own.
+          type: array
+          items:
+            $ref: '#/components/schemas/TriageDecision'
+        checked_at:
+          description: >-
+            When the place of this finding group that was checked longest ago was checked, so it is true for
+            every place.
+          type: string
+          format: date-time
+        vendor_claims:
+          description: >-
+            The current claims of vendors, by vendor and then the newest first: for each place and vendor
+            the latest statement that covers it. Equal claims about several places are one item.
+          type: array
+          items:
+            $ref: '#/components/schemas/VendorClaim'
+    FindingOrder:
+      description: >-
+        Why a finding group has its place: its group, its position over all the finding groups in scope (no filter)
+        and each input of the order. An explanation, never a rating.
+      type: object
+      required:
+        - group
+        - position
+        - group_size
+        - inputs
+        - words
+      properties:
+        group:
+          $ref: '#/components/schemas/SeverityGroup'
+        position:
+          description: The place in the group; 1 is the first.
+          type: integer
+          format: int64
+        group_size:
+          description: The finding groups in the group.
+          type: integer
+          format: int64
+        inputs:
+          description: The severity, the KEV status and the EPSS value, in the order they apply.
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderInput'
+        words:
+          description: The position and the rule of the group, in words.
+          type: string
+    OrderInput:
+      description: >-
+        One input of the order, from the snapshot that was read. Without `value` the source has none
+        for the finding group; without `version` too, no data of the source is loaded.
+      type: object
+      required:
+        - input
+        - source
+        - words
+      properties:
+        input:
+          $ref: '#/components/schemas/OrderInputName'
+        value:
+          description: >-
+            The severity, the KEV `dateAdded` (YYYY-MM-DD) or the raw EPSS value as an exact decimal.
+          type: string
+        source:
+          $ref: '#/components/schemas/OrderInputSource'
+        record:
+          description: The ID in the source that the value is for.
+          type: string
+        version:
+          description: The version of the Grype DB or of the source's snapshot.
+          type: string
+        retrieved_at:
+          description: When that version was retrieved.
+          type: string
+          format: date-time
+        words:
+          description: The input in words.
+          type: string
+    OrderInputName:
+      description: What the order reads.
+      type: string
+      enum:
+        - severity
+        - exploited
+        - epss
+    OrderInputSource:
+      description: >-
+        Where an input comes from; a severity is from the Grype DB, or from the OSV record of a finding group
+        that OSV found.
+      type: string
+      enum:
+        - grype_db
+        - osv
+        - kev
+        - epss
+    FindingSource:
+      description: What made a finding; `grype_db` a Grype scan, `osv` the OSV range evaluation.
+      type: string
+      enum:
+        - grype_db
+        - osv
+    SeverityGroupCounts:
+      description: The finding groups in each group.
+      type: object
+      required:
+        - licence
+        - critical
+        - high
+        - medium
+        - low
+        - negligible
+        - unrated
+      properties:
+        licence:
+          type: integer
+          format: int64
+        critical:
+          type: integer
+          format: int64
+        high:
+          type: integer
+          format: int64
+        medium:
+          type: integer
+          format: int64
+        low:
+          type: integer
+          format: int64
+        negligible:
+          type: integer
+          format: int64
+        unrated:
+          type: integer
+          format: int64
+    TriageStatusCounts:
+      description: >-
+        The finding groups with any place in each status, so one can count in more than one status. With
+        `artifact_id`, `page.matching` counts each one time, by its status at that artifact.
+      type: object
+      required:
+        - untriaged
+        - not_affected
+        - mitigated
+        - accepted
+        - fix_planned
+      properties:
+        untriaged:
+          type: integer
+          format: int64
+        not_affected:
+          type: integer
+          format: int64
+        mitigated:
+          type: integer
+          format: int64
+        accepted:
+          type: integer
+          format: int64
+        fix_planned:
+          type: integer
+          format: int64
+    FindingCounts:
+      description: Fleet-wide finding group counts; no filter changes them.
+      type: object
+      required:
+        - groups
+        - exploited
+        - statuses
+        - open
+        - reviewed
+        - decided
+        - needs_attention
+      properties:
+        groups:
+          $ref: '#/components/schemas/SeverityGroupCounts'
+        exploited:
+          description: The critical finding groups that are actively exploited.
+          type: integer
+          format: int64
+        statuses:
+          $ref: '#/components/schemas/TriageStatusCounts'
+        open:
+          description: All finding groups.
+          type: integer
+          format: int64
+        reviewed:
+          description: The finding groups with no place Not reviewed yet.
+          type: integer
+          format: int64
+        decided:
+          description: The finding groups with a decision at any place, which a VEX export covers.
+          type: integer
+          format: int64
+        needs_attention:
+          type: integer
+          format: int64
+    FindingKind:
+      description: What a finding group is; `licence` holds the licence violations and warnings.
+      type: string
+      enum:
+        - vulnerability
+        - licence
+    FindingKindCounts:
+      description: The finding groups of each kind.
+      type: object
+      required:
+        - all
+        - vulnerability
+        - licence
+      properties:
+        all:
+          type: integer
+          format: int64
+        vulnerability:
+          type: integer
+          format: int64
+        licence:
+          type: integer
+          format: int64
+    MatchingCounts:
+      description: The finding group counts beside the filters, each over the filters it names.
+      type: object
+      required:
+        - groups
+        - kinds
+        - statuses
+        - decided
+      properties:
+        groups:
+          description: Over every filter except `group`.
+          allOf:
+            - $ref: '#/components/schemas/SeverityGroupCounts'
+        kinds:
+          description: Over `q` and `artifact_id`.
+          allOf:
+            - $ref: '#/components/schemas/FindingKindCounts'
+        statuses:
+          description: Over `kind`, `q` and `artifact_id`.
+          allOf:
+            - $ref: '#/components/schemas/TriageStatusCounts'
+        decided:
+          description: >-
+            The finding groups with a decision at any place, or with `artifact_id` at that artifact; over
+            `kind`, `q` and `artifact_id`.
+          type: integer
+          format: int64
+    FindingGroupPage:
+      description: The cursor page of the finding groups, with the fleet-wide counts and those of the filters.
+      type: object
+      required:
+        - total
+        - counts
+        - matching
+      properties:
+        next_cursor:
+          type: string
+        total:
+          description: The finding groups of the list as filtered, on every page.
+          type: integer
+          format: int64
+        counts:
+          $ref: '#/components/schemas/FindingCounts'
+        matching:
+          $ref: '#/components/schemas/MatchingCounts'
+    FindingGroupList:
+      type: object
+      required:
+        - items
+        - page
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FindingGroup'
+        page:
+          $ref: '#/components/schemas/FindingGroupPage'
+    ArtifactType:
+      description: What a piece of software is; a package carries its version.
+      type: string
+      enum:
+        - image
+        - package
+        - oci_artifact
+        - filesystem
+    ArtifactState:
+      description: >-
+        As posture decides it, first match wins: `checked` (scan done), `failed` (SBOM or scan
+        failed), `unsupported` (a type Syft cannot catalogue), `no_database` (no vulnerability DB),
+        else `waiting`.
+      type: string
+      enum:
+        - checked
+        - waiting
+        - failed
+        - unsupported
+        - no_database
+    ArtifactStep:
+      description: >-
+        The open job of the software: `reading_packages` (its SBOM runs), `checking_issues` (its scan
+        runs) or `waiting` (a job waits its turn); absent with no open job, or only one that retries.
+      type: string
+      enum:
+        - reading_packages
+        - checking_issues
+        - waiting
+    ArtifactSource:
+      description: The connection the software came from.
+      type: object
+      required:
+        - kind
+        - connection_id
+        - host
+      properties:
+        kind:
+          $ref: '#/components/schemas/ConnectionKind'
+        connection_id:
+          type: string
+          format: uuid
+        host:
+          description: The host of the connection URL.
+          type: string
+    Artifact:
+      description: One piece of software in scope (present under a connection).
+      type: object
+      required:
+        - id
+        - name
+        - type
+        - source
+        - state
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          description: The repository or package name.
+          type: string
+        version:
+          description: The package version, else the lowest tag, else the short digest.
+          type: string
+        type:
+          $ref: '#/components/schemas/ArtifactType'
+        source:
+          $ref: '#/components/schemas/ArtifactSource'
+        state:
+          $ref: '#/components/schemas/ArtifactState'
+        step:
+          $ref: '#/components/schemas/ArtifactStep'
+        issues:
+          description: '`checked` only: the finding groups (key ID and package version) among its findings.'
+          type: integer
+          format: int64
+        package_count:
+          description: The packages in its stored SBOM; absent before one is stored.
+          type: integer
+          format: int64
+        deployment:
+          $ref: '#/components/schemas/ArtifactDeployment'
+    ArtifactDeployment:
+      description: >-
+        Where an image runs, linked by digest (never by tag); only an `image` can run. Present after
+        any cluster agent has reported. A copy is a running container in a cluster that is not
+        revoked; stale and disconnected clusters still count.
+      type: object
+      required:
+        - copies
+        - clusters
+      properties:
+        copies:
+          type: integer
+          format: int64
+        clusters:
+          description: The clusters where it has copies.
+          type: integer
+          format: int64
+        cluster:
+          description: The first of those clusters by name; absent without copies.
+          type: string
+        last_deployed_at:
+          description: >-
+            Without copies: when its last copy ended (a revoked cluster's at its revocation);
+            absent when it never ran.
+          type: string
+          format: date-time
+        as_of:
+          description: >-
+            With copies in a `stale` or `disconnected` cluster: the earliest last heartbeat among those
+            clusters. Its copies still count; they read as of this time.
+          type: string
+          format: date-time
+    DeploymentCounts:
+      description: The software in scope by whether it runs in a connected cluster.
+      type: object
+      required:
+        - deployed
+        - not_deployed
+      properties:
+        deployed:
+          type: integer
+          format: int64
+        not_deployed:
+          type: integer
+          format: int64
+    ArtifactList:
+      description: >-
+        One page of software; after any cluster agent has reported, deployed software comes first
+        and `deployment` holds the fleet counts.
+      type: object
+      required:
+        - items
+        - page
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Artifact'
+        page:
+          $ref: '#/components/schemas/Page'
+        deployment:
+          $ref: '#/components/schemas/DeploymentCounts'
+    RunningLocation:
+      description: >-
+        One workload where an image runs or ran. While it has copies `last_seen_at` is the
+        cluster's last heartbeat (before the first one, its newest copy's first sighting) and
+        `ended_at` is absent; after, both are when its last copy ended.
+      type: object
+      required:
+        - cluster_id
+        - cluster
+        - namespace
+        - workload_kind
+        - workload_name
+        - copies
+        - first_seen_at
+        - last_seen_at
+      properties:
+        cluster_id:
+          type: string
+          format: uuid
+        cluster:
+          type: string
+        namespace:
+          type: string
+        workload_kind:
+          type: string
+        workload_name:
+          type: string
+        copies:
+          type: integer
+          format: int64
+        first_seen_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
+        as_of:
+          description: >-
+            While it has copies in a `stale` or `disconnected` cluster: that cluster's last heartbeat.
+            The copies still count; they read as of this time.
+          type: string
+          format: date-time
+    ArtifactPackageCounts:
+      description: >-
+        The packages of the stored SBOM; `direct` are those no other package depends on, absent when
+        the SBOM records no dependency (or was made before Supply Chain read them). `past_end_of_life` and
+        `no_end_of_life_data` count the distinct packages (as the packages list) whose end-of-life
+        status is `past` or `unknown`; both are absent without a stored SBOM or an end-of-life snapshot.
+      type: object
+      required:
+        - count
+      properties:
+        count:
+          type: integer
+          format: int64
+        direct:
+          type: integer
+          format: int64
+        indirect:
+          type: integer
+          format: int64
+        past_end_of_life:
+          type: integer
+          format: int64
+        no_end_of_life_data:
+          type: integer
+          format: int64
+    ArtifactFailure:
+      description: Why the SBOM or scan failed, and when its job runs again.
+      type: object
+      required:
+        - stage
+        - reason
+        - at
+      properties:
+        stage:
+          type: string
+          enum:
+            - sbom
+            - scan
+        reason:
+          type: string
+        at:
+          description: When this reason first showed.
+          type: string
+          format: date-time
+        attempt:
+          description: The attempts so far, while the job retries.
+          type: integer
+          format: int64
+        next_attempt_at:
+          type: string
+          format: date-time
+    ArtifactDetail:
+      description: >-
+        One piece of software: the list fields, its fingerprint, tags, packages, failure, its own
+        finding group trend (as posture's, restricted to it) and provenance (its coverage, the SBOM caveats).
+      type: object
+      required:
+        - id
+        - name
+        - type
+        - source
+        - state
+        - digest
+        - tags
+        - packages
+        - issues_trend
+        - provenance
+        - signature
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        version:
+          type: string
+        type:
+          $ref: '#/components/schemas/ArtifactType'
+        source:
+          $ref: '#/components/schemas/ArtifactSource'
+        state:
+          $ref: '#/components/schemas/ArtifactState'
+        step:
+          $ref: '#/components/schemas/ArtifactStep'
+        issues:
+          type: integer
+          format: int64
+        package_count:
+          type: integer
+          format: int64
+        digest:
+          description: The manifest digest, or a package archive's checksum.
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        built_at:
+          description: The image config `created` time; absent when unknown.
+          type: string
+          format: date-time
+        last_checked_at:
+          description: When its last scan finished; absent before one.
+          type: string
+          format: date-time
+        packages:
+          $ref: '#/components/schemas/ArtifactPackageCounts'
+        failure:
+          $ref: '#/components/schemas/ArtifactFailure'
+        issues_trend:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrendPoint'
+        provenance:
+          $ref: '#/components/schemas/Provenance'
+        deployment:
+          $ref: '#/components/schemas/ArtifactDeployment'
+        locations:
+          description: >-
+            With `deployment`: where it runs, then where it ran by the latest end; at most 100.
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/RunningLocation'
+        signature:
+          $ref: '#/components/schemas/ArtifactSignature'
+    ArtifactSignature:
+      description: >-
+        The signature check of this software under the current signature policy (FR32). `verified`:
+        a trusted signer's signature verifies; `not_signed`: no signature; `untrusted`: signed, but
+        by no trusted signer or not for this digest; `failed`: the check could not run (`reason`);
+        `not_checked`: a type that is not checked; `no_policy`: no trusted signer is set; `pending`:
+        no result for the current policy version yet. The other fields come with a check (`verified`,
+        `not_signed`, `untrusted`, `failed`). Shown only: never a finding group or a Needs attention count.
+      type: object
+      required:
+        - state
+      properties:
+        state:
+          type: string
+          enum:
+            - verified
+            - not_signed
+            - untrusted
+            - failed
+            - not_checked
+            - no_policy
+            - pending
+        signer:
+          description: With `verified`, the key's `sha256:` fingerprint, or `<subject> (<issuer>)`.
+          type: string
+        policy_version:
+          type: integer
+          format: int64
+        cosign_version:
+          type: string
+        checked_at:
+          type: string
+          format: date-time
+        reason:
+          description: With `failed`, why the check could not run.
+          type: string
+    SignaturePolicy:
+      description: >-
+        The fleet-wide signature policy: the signers whose signatures Supply Chain trusts. `source` is
+        `helm` when the Helm list `control-plane.signatures.trustedSigners` sets it (read-only), else
+        `settings`. Version 0 has no signer: nothing is checked.
+      type: object
+      required:
+        - version
+        - source
+        - signers
+      properties:
+        version:
+          type: integer
+          format: int64
+        source:
+          type: string
+          enum:
+            - settings
+            - helm
+        signers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Signer'
+        changed_at:
+          type: string
+          format: date-time
+        changed_by:
+          description: The user name of the admin who saved it; absent for a Helm version.
+          type: string
+    SignaturePolicyInput:
+      description: The full signer list that replaces the policy `version`, the current one.
+      type: object
+      required:
+        - version
+        - signers
+      properties:
+        version:
+          type: integer
+          format: int64
+        signers:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Signer'
+    Signer:
+      description: >-
+        A trusted signer: `key`, an ECDSA P-256 PEM public key (`public_key`; the answer adds its
+        `sha256:` `fingerprint`), or `keyless`, an exact OIDC `issuer` and certificate `subject`.
+      type: object
+      required:
+        - kind
+      properties:
+        kind:
+          type: string
+          enum:
+            - key
+            - keyless
+        public_key:
+          type: string
+        fingerprint:
+          type: string
+        issuer:
+          type: string
+        subject:
+          type: string
+    ArtifactPackage:
+      description: One package of a stored SBOM, with its end-of-life status at read time.
+      type: object
+      required:
+        - name
+        - version
+        - type
+        - end_of_life
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+        type:
+          description: The package type that Syft reports, for example `apk` or `npm`.
+          type: string
+        purl:
+          type: string
+        end_of_life:
+          $ref: '#/components/schemas/PackageEndOfLife'
+    PackageEndOfLife:
+      description: >-
+        A package's end of life by the current endoflife.date snapshot, matched on its exact purl
+        (type, namespace and name) and the longest release cycle that its version starts with.
+        `past`: the cycle's end of life is on or before today (UTC). `supported`: any other matched
+        cycle. `unknown`: no purl, no product with that purl, no matching cycle, or no snapshot; never
+        `supported`. `date` is the cycle's end of life when announced; `release` is
+        `<product> <cycle>` when matched; `version` and `retrieved_at` are the snapshot's, absent
+        without one. Shown only: it makes no finding group and no Needs attention count.
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - past
+            - supported
+            - unknown
+        date:
+          type: string
+          format: date
+        release:
+          type: string
+        version:
+          type: string
+        retrieved_at:
+          type: string
+          format: date-time
+    ArtifactPackageList:
+      type: object
+      required:
+        - items
+        - page
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArtifactPackage'
+        page:
+          $ref: '#/components/schemas/Page'
+    AuditSubjectKind:
+      description: >-
+        What an entry is about. `vulnerability_data`: a Grype DB, an enrichment snapshot or a feed
+        bundle; `vendor_vex`: an imported vendor VEX document; `audit_trail`: a checkpoint or a signing
+        key; `other`: a subject of no known kind.
+      type: string
+      enum:
+        - software
+        - finding
+        - connection
+        - cluster
+        - vulnerability_data
+        - vendor_vex
+        - signature_policy
+        - audit_trail
+        - other
+    AuditEntry:
+      description: One evidence ledger entry; entries are never edited or removed.
+      type: object
+      required:
+        - id
+        - seq
+        - recorded_at
+        - entry_type
+        - subject
+        - subject_kind
+        - actor
+        - tool_versions
+        - superseded_by
+      properties:
+        id:
+          type: string
+          format: uuid
+        seq:
+          description: The place of the entry in the ledger; the first is 1.
+          type: integer
+          format: int64
+        recorded_at:
+          type: string
+          format: date-time
+        entry_type:
+          description: For example `sbom.generated`, `scan.completed` or `artifact.check_requested`.
+          type: string
+        subject:
+          description: The technical ID of what the entry is about, as recorded, for example `artifact:<id>`.
+          type: string
+        subject_kind:
+          $ref: '#/components/schemas/AuditSubjectKind'
+        subject_name:
+          description: The subject in words, for example `payments-api 3.4.1`; absent when no name is known any more.
+          type: string
+        actor:
+          description: The name of the user who acted (the user ID when no name was recorded), `supply-chain-agent`, else `supply-chain`.
+          type: string
+        tool_versions:
+          type: object
+          additionalProperties:
+            type: string
+        feed_version:
+          description: 'The version of the feed that an `enrichment.*.activated` entry made current.'
+          type: string
+        finding_count:
+          description: '`scan.completed` only.'
+          type: integer
+          format: int64
+        decision:
+          $ref: '#/components/schemas/AuditDecision'
+        supersedes:
+          description: The entry that this one replaces; that entry stays.
+          type: string
+          format: uuid
+        superseded_by:
+          description: >-
+            The entries that replace this one, the oldest first: more than one when it was a decision
+            that applied to several findings.
+          type: array
+          items:
+            type: string
+            format: uuid
+    AuditDecision:
+      description: What a `triage.decision_recorded` entry decided.
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          $ref: '#/components/schemas/DecisionStatus'
+        reason:
+          type: string
+        software:
+          description: The one piece of software that it covers, as recorded; absent for all places.
+          allOf:
+            - $ref: '#/components/schemas/FindingPlace'
+    AuditEntryDetail:
+      type: object
+      required:
+        - entry
+      properties:
+        entry:
+          $ref: '#/components/schemas/AuditEntry'
+        content:
+          description: What was recorded, as indented JSON text, so that no number changes; absent when only a digest was recorded.
+          type: string
+        content_digest:
+          description: '`sha256:<hex>` of the content that is kept outside the ledger, for example an SBOM.'
+          type: string
+    AuditEntryList:
+      type: object
+      required:
+        - items
+        - page
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEntry'
+        page:
+          $ref: '#/components/schemas/Page'
+    ClusterState:
+      description: >-
+        `pending` (no agent has enrolled with a token yet), `enrolled` (an agent holds a valid
+        certificate) or `revoked` (every certificate of the cluster is refused).
+      type: string
+      enum:
+        - pending
+        - enrolled
+        - revoked
+    ConnectionState:
+      description: >-
+        An enrolled cluster's connection, from the age of its last heartbeat at query time:
+        `reporting`, `stale` (older than `control-plane.agentPort.staleAfter`, 5 min by default) or
+        `disconnected` (older than `disconnectedAfter`, 60 min by default, or no heartbeat yet).
+      type: string
+      enum:
+        - reporting
+        - stale
+        - disconnected
+    AgentTransport:
+      description: >-
+        How the agent's last heartbeat reached the agent port: `grpc` (the gRPC report stream) or
+        `long_poll` (the HTTPS long-poll fallback, where HTTP/2 cannot pass).
+      type: string
+      enum:
+        - grpc
+        - long_poll
+    Cluster:
+      description: A cluster whose agent enrols at the agent port; it never holds a token or a key.
+      type: object
+      required:
+        - id
+        - name
+        - state
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        state:
+          $ref: '#/components/schemas/ClusterState'
+        created_at:
+          type: string
+          format: date-time
+        revoked_at:
+          description: Present only while the cluster is `revoked`.
+          type: string
+          format: date-time
+        connection:
+          description: Present only while the cluster is `enrolled`.
+          allOf:
+            - $ref: '#/components/schemas/ConnectionState'
+        last_seen_at:
+          description: The arrival time of the agent's last heartbeat; absent before the first.
+          type: string
+          format: date-time
+        transport:
+          description: The transport of the agent's last heartbeat; present with `last_seen_at`.
+          allOf:
+            - $ref: '#/components/schemas/AgentTransport'
+    ClusterList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Cluster'
+    RunningContainer:
+      description: >-
+        One container that runs now, where it runs and the digest that runs. Without a digest it is
+        `unresolved` and keeps its image reference.
+      type: object
+      required:
+        - namespace
+        - workload_kind
+        - workload_name
+        - pod
+        - container
+        - image
+        - unresolved
+        - match
+        - first_seen_at
+      properties:
+        namespace:
+          type: string
+        workload_kind:
+          description: The kind at the top of the pod's owner chain, for example `Deployment`; `Pod` for a bare pod.
+          type: string
+        workload_name:
+          type: string
+        pod:
+          type: string
+        container:
+          type: string
+        image:
+          description: The image reference of the pod spec.
+          type: string
+        digest:
+          description: The running image digest, `sha256:<64 hex>`; absent when `unresolved`.
+          type: string
+        unresolved:
+          description: True when the container runtime reported no digest.
+          type: boolean
+        match:
+          $ref: '#/components/schemas/RunningMatch'
+        first_seen_at:
+          type: string
+          format: date-time
+    RunningMatch:
+      description: >-
+        `matched` when its digest is the digest of an `image` in scope (never by tag), `unmatched`
+        when no such image has it, `unresolved` without a digest.
+      type: string
+      enum:
+        - matched
+        - unmatched
+        - unresolved
+    RunningContainerPage:
+      description: The cursor page of the running containers; `next_cursor` is absent on the last page.
+      type: object
+      properties:
+        next_cursor:
+          type: string
+    RunningContainerList:
+      type: object
+      required:
+        - items
+        - page
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunningContainer'
+        page:
+          $ref: '#/components/schemas/RunningContainerPage'
+        last_heartbeat_at:
+          description: The arrival time of the agent's last heartbeat; absent before the first.
+          type: string
+          format: date-time
+        stale_as_of:
+          description: >-
+            Present when the rows are no longer current: the revocation time of a revoked cluster,
+            or the last heartbeat of an enrolled cluster that is `stale` or `disconnected`. The rows
+            stay; they read as of this time.
+          type: string
+          format: date-time
+    ClusterInput:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          description: Unique, for example `prod-eu-west`; outer spaces are removed.
+          type: string
+          maxLength: 63
+    ClusterEnrollment:
+      description: A cluster with a single-use enrollment token; shown one time.
+      type: object
+      required:
+        - cluster
+        - token
+        - expires_at
+      properties:
+        cluster:
+          $ref: '#/components/schemas/Cluster'
+        token:
+          description: >-
+            `supply-chain-enroll-v1.<32 random bytes>.<SHA-256 of the CA public key>`, both base64url
+            without padding. Only its hash is stored, so no later answer shows it.
+          type: string
+        expires_at:
+          type: string
+          format: date-time

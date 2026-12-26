@@ -1,0 +1,29 @@
+!_bmad
+# Track the project's Pi extensions (.pi-recipe loads them) despite a global `.pi` ignore.
+!/.pi/
+/.pi/*
+!/.pi/extensions/
+!/.pi/readiness.rules.json
+!/.pi/mcp.json
+# The project pi-lens config (generated-code ignore) despite a global `.pi-lens.json` ignore.
+!/.pi-lens.json
+__pycache__/
+**/_bmad/config.user.toml
+**/_bmad/custom/config.user.toml
+**/_bmad/render/
+
+# The plans stay private: the Veltide repository keeps a copy in plans/supply-chain/.
+/_bmad-output/
+
+# Site values (mise.local.toml.example is the committed template)
+mise.local.toml
+
+# Build output
+target/
+web/node_modules/
+web/.svelte-kit/
+web/build/
+web/test-results/
+web/playwright-report/
+web/blob-report/
+.DS_Store

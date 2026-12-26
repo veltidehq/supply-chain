@@ -1,0 +1,398 @@
+[
+  {
+    "method": "GET",
+    "path": "/api/v1/healthz",
+    "operation_id": "getHealthz",
+    "role": "auditor",
+    "public": true,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/readyz",
+    "operation_id": "getReadyz",
+    "role": "auditor",
+    "public": true,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/health",
+    "operation_id": "getHealth",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/evidence/entries",
+    "operation_id": "listAuditEntries",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/evidence/entries/{id}",
+    "operation_id": "getAuditEntry",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/evidence/verification",
+    "operation_id": "getEvidenceVerification",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/instance",
+    "operation_id": "getInstance",
+    "role": "auditor",
+    "public": true,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sessions",
+    "operation_id": "createSession",
+    "role": "auditor",
+    "public": true,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/sessions/current",
+    "operation_id": "deleteCurrentSession",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me",
+    "operation_id": "getMe",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/preferences",
+    "operation_id": "getMyPreferences",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/me/preferences",
+    "operation_id": "updateMyPreferences",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/config",
+    "operation_id": "getAuthConfig",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/oidc/authorize",
+    "operation_id": "startOidcSignIn",
+    "role": "auditor",
+    "public": true,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/oidc/callback",
+    "operation_id": "finishOidcSignIn",
+    "role": "auditor",
+    "public": true,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/connections",
+    "operation_id": "listConnections",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/connections",
+    "operation_id": "createConnection",
+    "role": "admin",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/connections/test",
+    "operation_id": "testConnection",
+    "role": "admin",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/connections/{id}",
+    "operation_id": "updateConnection",
+    "role": "admin",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/connections/{id}",
+    "operation_id": "deleteConnection",
+    "role": "admin",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/posture",
+    "operation_id": "getPosture",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/feeds",
+    "operation_id": "listFeeds",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/findings",
+    "operation_id": "listFindings",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/findings/{id}",
+    "operation_id": "getFinding",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/findings/{id}/places",
+    "operation_id": "listFindingPlaces",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/findings/{id}/decisions",
+    "operation_id": "recordDecision",
+    "role": "analyst",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/vex",
+    "operation_id": "exportVex",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/vex-documents",
+    "operation_id": "listVexDocuments",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/vex-documents",
+    "operation_id": "importVexDocument",
+    "role": "analyst",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/vex-documents/{id}/statements",
+    "operation_id": "listVexStatements",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/artifacts",
+    "operation_id": "listArtifacts",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/artifacts/{id}",
+    "operation_id": "getArtifact",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/artifacts/{id}/packages",
+    "operation_id": "listArtifactPackages",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/artifacts/{id}/audit-trail",
+    "operation_id": "listArtifactAuditTrail",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/artifacts/{id}/checks",
+    "operation_id": "checkArtifact",
+    "role": "analyst",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/connections/{id}/retries",
+    "operation_id": "retryConnection",
+    "role": "analyst",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/signature-policy",
+    "operation_id": "getSignaturePolicy",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/signature-policy",
+    "operation_id": "updateSignaturePolicy",
+    "role": "admin",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/clusters",
+    "operation_id": "listClusters",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/clusters",
+    "operation_id": "createCluster",
+    "role": "admin",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/clusters/{id}/enrollments",
+    "operation_id": "createClusterEnrollment",
+    "role": "admin",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/clusters/{id}/revocations",
+    "operation_id": "revokeCluster",
+    "role": "admin",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/feed-bundles",
+    "operation_id": "importFeedBundle",
+    "role": "admin",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/clusters/{id}/containers",
+    "operation_id": "listClusterContainers",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  }
+]

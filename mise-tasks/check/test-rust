@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+#MISE description="Gate step test-rust: cargo nextest without the database tests"
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+reports="${SUPPLY_CHAIN_REPORT_DIR:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/supply-chain-check}"
+cd "$root"
+mkdir -p "$reports"
+# NOTE: Cargo never deletes an old build unit, so a local run keeps only the latest build above the limit (CI jobs share one folder).
+[ -n "${CI:-}" ] || "$root/mise-tasks/clean" --if-above "${SUPPLY_CHAIN_TARGET_LIMIT_GIB:-12}" || echo "test-rust: could not prune the build folder; run mise run clean" >&2
+
+junit="$root/target/nextest/ci/junit.xml" # [store] dir in .config/nextest.toml
+# A run that fails before nextest writes its report must not leave an old report behind.
+rm -f "$junit" "$reports/rust.xml"
+status=0
+cargo nextest run --profile ci --workspace --locked || status=$?
+if [ -f "$junit" ]; then cp "$junit" "$reports/rust.xml"; fi
+exit "$status"

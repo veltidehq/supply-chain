@@ -1,0 +1,156 @@
+# Values for the control plane (web app and API); the umbrella chart or `okteto.yaml` sets image.ref.
+image:
+  # Required: `repository@sha256:<digest>` (or `repository:tag@sha256:<digest>`).
+  ref: ""
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8080
+
+# The separate port where cluster agents connect (mTLS, ended by the control plane itself).
+agentPort:
+  port: 8443
+  # `host:port` that agents dial, shown in the install one-liner. Empty: `<ingress.host>:443` when
+  # the Ingress below is enabled, else the in-cluster Service address
+  # `<release>-agent-port.<namespace>.svc:<port>`, for an agent in the same cluster.
+  address: ""
+  # Lifetime of an agent's client certificate (`1h` to `2160h`); the agent renews at half of it.
+  certificateLifetime: 720h
+  # Lifetime of a single-use enrollment token (above `0s`, at most `24h`).
+  tokenLifetime: 1h
+  # A cluster whose last heartbeat is older reads stale (`1m` to `24h`), then disconnected (above
+  # staleAfter, at most `720h`); its running data stays, marked stale as of that heartbeat.
+  staleAfter: 5m
+  disconnectedAfter: 60m
+  service:
+    # LoadBalancer or NodePort; ClusterIP when the Ingress below is enabled.
+    type: LoadBalancer
+    # Fixed node port for type NodePort; empty lets Kubernetes choose.
+    nodePort: ""
+    annotations: {}
+  # TLS passthrough only: an Ingress that ends TLS breaks the agents' mTLS.
+  ingress:
+    enabled: false
+    className: ""
+    host: ""
+    annotations: {}
+  tls:
+    # A `kubernetes.io/tls` Secret (for example from cert-manager) with the server certificate from
+    # your own CA, for the host that agents dial: the port presents its `tls.crt` chain instead of
+    # the built-in one. Agents then need that CA in `agent.controlPlane.caBundle`. Client
+    # certificates still come from the built-in CA. Read at the start: a renewed Secret needs a restart.
+    secretName: ""
+
+# Continuous onboarding (Story 2.5).
+enumeration:
+  # How often every connection is enumerated again (`30s`, `15m`, `1h`); zero refuses the start.
+  interval: 15m
+
+# Central SBOM generation with Syft (Story 2.3).
+sbom:
+  # Concurrent Syft runs. Empty: the CPU limit of the Pod (resources.limits.cpu), at least 2.
+  workers: ""
+  # How long one Syft run may take (`30s`, `20m`). Empty: 20 minutes. Zero refuses the start.
+  timeout: ""
+  # The `/tmp` emptyDir where Syft downloads image layers; the root file system stays read-only. A
+  # feed bundle import also uses it: about twice the bundle's size while it runs (Story 4.6).
+  scratchSizeLimit: 20Gi
+
+# Vulnerability scanning with Grype (Story 2.4).
+scan:
+  # Concurrent Grype runs (scan jobs, re-evaluation rescans included). Empty: the CPU limit of the
+  # Pod (resources.limits.cpu), at least 2. One run uses one CPU, so more workers than CPUs do not help.
+  workers: ""
+
+# The Grype vulnerability DB (Stories 2.4, 4.1), at /var/lib/supply-chain/feeds.
+feeds:
+  # The emptyDir of the DB folders: the current and previous v6 DBs (about 3.5 GB each unpacked)
+  # and a staging import with its archive (about 3.7 GB).
+  sizeLimit: 14Gi
+  # How often a connected control plane checks the Grype DB listing for a newer DB (`30m`, `6h`);
+  # it also checks at start. Zero refuses the start. Air-gapped: never.
+  updateInterval: 6h
+  # Offline feed bundle import (Story 4.6).
+  bundle:
+    # PEM public keys (cosign ECDSA P-256) whose signature an imported bundle may carry. Empty:
+    # every import is refused. Remove a key to stop trusting it. A bad key refuses the start.
+    # Apart from `signing.previousPublicKeys`, which verify ledger checkpoints only.
+    trustedPublicKeys: []
+
+# KEV, EPSS, CVE List v5, OSV and end-of-life (endoflife.date) enrichment (Stories 4.3, 4.4, 4.9).
+enrichment:
+  # How often a connected control plane fetches KEV, EPSS, the CVE List daily deltas, OSV and the
+  # end-of-life data (`30m`, `6h`); it also fetches at start. Zero refuses the start. Air-gapped:
+  # never.
+  updateInterval: 6h
+  osv:
+    # `ids`: the OSV API, by the aliases of findings only; no package name leaves. `fleet`: also
+    # the packages in stored SBOMs, except `exclude`. `full`: every OSV record (`all.zip`, about
+    # 3.3 GB, written to the scratch folder each check). Another value refuses the start.
+    mode: ids
+    # `fleet` only: purl prefixes never sent to OSV or written to a bundle scope, matched decoded
+    # and in any case, such as `pkg:npm/@acme/` or `pkg:golang/git.corp.internal/`. An entry that
+    # is not `pkg:<type>/...` refuses the start.
+    exclude: []
+
+# When a feed reads stale on Home, in the posture caveats and in Settings → Sources (Story 4.7).
+# Each is a time like `48h`; zero, no unit or an unreadable value refuses the start.
+freshness:
+  # Connected: each daily feed is stale this long after its last update (the Grype DB after its build).
+  staleAfter:
+    vulnerabilityDb: 48h
+    kev: 48h
+    epss: 48h
+    cveList: 48h
+    osv: 48h
+    endOfLife: 48h
+  # Air-gapped: the active bundle, and every feed it brought, is stale this long after its creation.
+  bundleStaleAfter: 168h
+
+# Signed ledger checkpoints (Story 4.11).
+evidence:
+  # How often the head of the evidence ledger is signed and kept outside the database (`30m`,
+  # `24h`); also at start when none exists or one is overdue. Zero refuses the start. Air-gapped too.
+  checkpointInterval: 24h
+
+# The key that signs the ledger checkpoints (cosign `key` mode).
+signing:
+  # A Secret in cosign's `k8s://` layout (`cosign.key`, `cosign.password`), for example from
+  # `cosign generate-key-pair k8s://<namespace>/<name>`. Empty: the chart generates a P-256 key at
+  # the first install in `<release>-signing-key` and keeps it on upgrade and uninstall. GitOps tools
+  # without `lookup` must set this.
+  existingSecret: ""
+  # PEM public keys of earlier signing keys, so their checkpoints still verify after a rotation:
+  # add the old public key here, replace the Secret, then restart the control plane (it loads the
+  # key at start).
+  previousPublicKeys: []
+
+# Artifact signature checks (Story 4.10): cosign verifies each registry image and OCI artifact
+# against the trusted signers; a result is shown only, never a finding group.
+signatures:
+  # The trusted signers: `{kind: key, publicKey: <PEM, ECDSA P-256>}` or `{kind: keyless, issuer:
+  # <OIDC issuer>, subject: <certificate subject>}`, exact strings. Not empty: this list is the
+  # policy and Settings → Policy is read-only; a changed list is a new version at start. Empty:
+  # admins set it in Settings → Policy, and until then nothing is checked; a list emptied later is
+  # withdrawn by an empty version at start. A bad entry refuses the start.
+  trustedSigners: []
+  # A Sigstore `trusted_root.json` (the document's text, `--set-file`) that replaces the built-in
+  # public-good root, for a private Sigstore or a newer root. Empty: the built-in root. Not a
+  # Sigstore trusted root (JSON with its `mediaType`): the start is refused.
+  trustedRoot: ""
+
+# Syft and Grype run in this container and share its memory: a large image needs about 1 GiB per
+# Syft run and a Grype run about 200 MB, so 5Gi fits the default workers and the server.
+# Each new Grype DB checks every stored SBOM again: 8 CPU and 10Gi are the size for about 3,000 images
+# (README "Vulnerability scanning", "Size").
+# NOTE: `ephemeral-storage` holds two Grype DBs and a staging import (about 11 GB). Without it the
+# scheduler ignores the emptyDirs, and the kubelet evicts this Pod first on a full node (DW-202).
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+    ephemeral-storage: 12Gi
+  limits:
+    cpu: "4"
+    memory: 5Gi

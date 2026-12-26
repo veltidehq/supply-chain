@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+#MISE description="CI tier e2e: deploy to a fresh supply-chain-ci-* namespace, run the e2e specs with okteto test, redeploy air-gapped and run the air-gap spec, clean up"
+set -euo pipefail
+: "${VELTIDE_OKTETO_CONTEXT:?is not set; copy mise.local.toml.example to mise.local.toml}"
+: "${VELTIDE_KUBE_CONTEXT:?is not set; copy mise.local.toml.example to mise.local.toml}"
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+reports="${SUPPLY_CHAIN_REPORT_DIR:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/supply-chain-check}"
+okteto_flags=(--context "$VELTIDE_OKTETO_CONTEXT" --file okteto.yaml)
+# NOTE: the dev vCluster serves DNS on backend port 1053 from Pods that the chart's default DNS rule
+# does not select (ATDD probe P2), so the air-gapped redeploy adds this rule through extraEgress.
+default_egress='[{"to":[{"namespaceSelector":{}}],"ports":[{"protocol":"UDP","port":1053},{"protocol":"TCP","port":1053}]}]'
+extra_egress="${SUPPLY_CHAIN_E2E_EXTRA_EGRESS:-$default_egress}"
+namespace=""
+created=""
+
+# Prints why a Pod restarted or lost readiness, before a redeploy or the cleanup removes it (DW-202).
+pod_state() {
+  local kube=(--context "$VELTIDE_KUBE_CONTEXT" --namespace "$namespace" --request-timeout=30s)
+  echo "ci:e2e: Pod state of $namespace after the failure"
+  kubectl get pods "${kube[@]}" || true
+  kubectl describe pods "${kube[@]}" --selector app.kubernetes.io/name=supply-chain-control-plane || true
+  kubectl get events "${kube[@]}" --sort-by=.lastTimestamp || true
+  echo "ci:e2e: log of the previous control-plane container, if it restarted"
+  kubectl logs deployment/supply-chain-control-plane "${kube[@]}" --previous --tail=200 || true
+  echo "ci:e2e: log of the control plane"
+  kubectl logs deployment/supply-chain-control-plane "${kube[@]}" --timestamps --tail=400 || true
+}
+
+# Deletes only the namespace this run created (AC-14), also on failure and interrupt.
+cleanup() {
+  local status=$?
+  trap - EXIT INT TERM
+  if [ -n "$created" ]; then
+    echo "ci:e2e: deleting namespace $namespace"
+    OKTETO_CONTEXT="$VELTIDE_OKTETO_CONTEXT" okteto namespace delete "$namespace" ||
+      echo "ci:e2e: could not delete namespace $namespace; delete it by hand" >&2
+  fi
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+cd "$root"
+# Remove only this task's stale reports, before a deploy can fail: the rest of web/test-results is local Playwright output.
+rm -f web/test-results/e2e.xml web/test-results/e2e-durability.xml web/test-results/e2e-airgap.xml "$reports/e2e.xml"
+namespace="supply-chain-ci-$(date +%Y%m%d%H%M%S)-$$-$RANDOM"
+echo "ci:e2e: creating namespace $namespace"
+# Set first: an interrupt during the create must still delete the namespace.
+created=1
+OKTETO_CONTEXT="$VELTIDE_OKTETO_CONTEXT" okteto namespace create "$namespace" --use=false
+okteto deploy "${okteto_flags[@]}" --namespace "$namespace" --wait --timeout 20m
+
+echo "ci:e2e: namespace $namespace"
+echo "ci:e2e: base URL http://supply-chain-control-plane.$namespace.svc.cluster.local:8080"
+status=0
+okteto test e2e "${okteto_flags[@]}" --namespace "$namespace" --timeout 30m || { status=$?; pod_state; }
+
+# The same namespace again with airGapped: true, then the air-gap spec under the egress policy.
+echo "ci:e2e: redeploying $namespace with airGapped=true"
+# NOTE: `--wait` accepts the old ready Pod while the new one is Pending, so wait for the rollout too.
+# The lab has no room for two Pods of 12Gi storage: here the new Pod replaces the old one.
+kube=(--context "$VELTIDE_KUBE_CONTEXT" --namespace "$namespace")
+if kubectl patch deployment/supply-chain-control-plane "${kube[@]}" \
+  --patch '{"spec":{"strategy":{"type":"Recreate","rollingUpdate":null}}}' &&
+  okteto deploy "${okteto_flags[@]}" --namespace "$namespace" --var SUPPLY_CHAIN_AIR_GAPPED=true \
+    --var "SUPPLY_CHAIN_EXTRA_EGRESS=$extra_egress" --wait --timeout 20m &&
+  kubectl rollout status deployment/supply-chain-control-plane "${kube[@]}" --timeout=10m; then
+  okteto test e2e-airgap "${okteto_flags[@]}" --namespace "$namespace" --timeout 20m || { status=$?; pod_state; }
+else
+  status=1
+  echo "ci:e2e: the air-gapped redeploy failed; the air-gap spec did not run" >&2
+  pod_state
+fi
+
+# okteto test returns each report into the workspace; one e2e.xml outside it holds both runs.
+mkdir -p "$reports"
+node -e '
+const fs = require("fs");
+const [out, ...inputs] = process.argv.slice(1);
+const found = inputs.filter((file) => fs.existsSync(file)).map((file) => fs.readFileSync(file, "utf8"));
+if (found.length === 0) process.exit(0);
+const open = /^[\s\S]*?<testsuites[^>]*>/;
+const body = (xml) => xml.replace(open, "").replace(/<\/testsuites>\s*$/, "");
+// A root without totals: the inputs count only their own run.
+fs.writeFileSync(out, `<?xml version="1.0" encoding="UTF-8"?>\n<testsuites>${found.map(body).join("")}</testsuites>\n`);
+' "$reports/e2e.xml" web/test-results/e2e.xml web/test-results/e2e-durability.xml web/test-results/e2e-airgap.xml
+rm -f web/test-results/e2e.xml web/test-results/e2e-durability.xml web/test-results/e2e-airgap.xml
+exit "$status"

@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+#MISE description="Gate step rust: rustfmt check, clippy -D warnings (the generated server crate is excluded) and cargo deny (R11)"
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$root"
+# NOTE: Cargo never deletes an old build unit, so a local run keeps only the latest build above the limit (CI jobs share one folder).
+[ -n "${CI:-}" ] || "$root/mise-tasks/clean" --if-above "${SUPPLY_CHAIN_TARGET_LIMIT_GIB:-12}" || echo "rust: could not prune the build folder; run mise run clean" >&2
+
+# supply-chain-httpapi is generator output (`mise run gen:api`); the `api` step guards it instead.
+cargo fmt --check --package supply-chain --package supply-chain-agent --package agent-proto
+cargo clippy --workspace --exclude supply-chain-httpapi --all-targets --locked -- -D warnings
+# RustSec advisories, licences, bans and sources for every crate, the generated one included (deny.toml).
+cargo deny --locked check

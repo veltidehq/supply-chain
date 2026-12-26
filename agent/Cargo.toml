@@ -1,0 +1,54 @@
+[package]
+name = "supply-chain-agent"
+version = "0.1.0"
+description = "Supply Chain cluster agent: a read-only Kubernetes watcher that reports to the control plane."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "supply-chain-agent"
+path = "src/main.rs"
+
+[dependencies]
+agent-proto.workspace = true
+anyhow.workspace = true
+base64.workspace = true
+futures.workspace = true
+getrandom.workspace = true
+hex.workspace = true
+hyper-util.workspace = true
+k8s-openapi.workspace = true
+kube.workspace = true
+percent-encoding.workspace = true
+prost.workspace = true
+rcgen.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+serde.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["sync", "time", "io-util"] }
+tokio-rustls.workspace = true
+tokio-stream.workspace = true
+tonic = { workspace = true, features = ["channel"] }
+tower.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+x509-parser.workspace = true
+
+[dev-dependencies]
+# The fake Kubernetes API and agent port of `tests/locked_down`.
+axum.workspace = true
+http.workspace = true
+prost-reflect.workspace = true
+protox.workspace = true
+# Signs the agent's CSR, as enrolment does.
+rcgen = { workspace = true, features = ["x509-parser"] }
+serde_json.workspace = true
+time.workspace = true
+tokio = { workspace = true, features = ["io-util", "test-util"] }
+
+[lints]
+workspace = true

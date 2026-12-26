@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+#MISE description="Gate step chart: helm lint and a local render of charts/supply-chain (no cluster)"
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+
+# The chart requires images by digest; a probe digest lets lint and render run locally.
+probe="sha256:0000000000000000000000000000000000000000000000000000000000000000"
+control_plane="registry.invalid/supply-chain-control-plane@$probe"
+agent="registry.invalid/supply-chain-agent@$probe"
+images=(--set "control-plane.image.ref=$control_plane" --set "agent.image.ref=$agent")
+helm lint charts/supply-chain --strict "${images[@]}"
+helm template supply-chain charts/supply-chain "${images[@]}" >/dev/null
+
+# AC-2: a tag-only image ref must not render.
+for ref in "control-plane.image.ref=registry.invalid/supply-chain-control-plane:0.1.0 --set agent.image.ref=$agent" \
+  "agent.image.ref=registry.invalid/supply-chain-agent:0.1.0 --set control-plane.image.ref=$control_plane"; do
+  # shellcheck disable=SC2086 # $ref holds two --set arguments on purpose.
+  if helm template supply-chain charts/supply-chain --set $ref >/dev/null 2>&1; then
+    echo "chart: a tag-only image rendered (${ref%% *}); the digest guard in _helpers.tpl is missing" >&2
+    exit 1
+  fi
+done
+
+# `okteto up` owns the replica count of the dev container; a chart value makes the next deploy conflict.
+# Render first: a failed render inside the `if` pipeline would pass the check silently.
+deployment="$(helm template supply-chain charts/supply-chain "${images[@]}" --show-only charts/control-plane/templates/deployment.yaml)"
+if grep -q '^ *replicas:' <<<"$deployment"; then
+  echo "chart: the control-plane Deployment sets replicas; okteto up restarts then fail in helm upgrade" >&2
+  exit 1
+fi
+echo "chart: digest guard and dev-mode replicas checked"

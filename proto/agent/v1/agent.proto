@@ -1,0 +1,123 @@
+// Agent to control-plane protocol (FR3/FR4). Enrol and renew are HTTPS POST bodies on the agent
+// port (Story 3.1); running workloads stream over gRPC on the same port (Story 3.2), or go as one
+// HTTPS POST each where HTTP/2 cannot pass (Story 3.4).
+syntax = "proto3";
+
+package supply_chain.agent.v1;
+
+// One message of the report stream. The cluster comes from the client certificate, never from here.
+message Report {
+  oneof kind {
+    // The first message of each stream: every running container the agent sees.
+    Snapshot snapshot = 1;
+    // A change after the snapshot.
+    Delta delta = 2;
+    // Sent every 30 s; the control plane checks the certificate again at each one.
+    Heartbeat heartbeat = 3;
+  }
+}
+
+// Every running pod; a stored pod that is missing here has stopped.
+message Snapshot {
+  repeated PodContainers pods = 1;
+}
+
+// Pods whose running containers changed, and pods that are gone.
+message Delta {
+  repeated PodContainers upserted = 1;
+  repeated string removed_pod_uids = 2;
+}
+
+// A liveness report; the control plane records its arrival time.
+message Heartbeat {
+  // The Story 3.1 placeholder field; never reuse it.
+  reserved 1;
+  reserved "agent_id";
+}
+
+// One pod's running containers, at the workload that its owner chain resolves to.
+message PodContainers {
+  string pod_uid = 1;
+  string namespace = 2;
+  string pod = 3;
+  // `Deployment`, `CronJob`, `StatefulSet`, ... or `Pod` for a bare pod.
+  string workload_kind = 4;
+  string workload_name = 5;
+  repeated Container containers = 6;
+}
+
+// A running container: its image reference and the digest that runs, never anything derived from it.
+message Container {
+  string name = 1;
+  string image = 2;
+  // `sha256:<64 hex>`; empty when `unresolved`.
+  string digest = 3;
+  // True when the runtime reported no digest: the row keeps the image reference only.
+  bool unresolved = 4;
+}
+
+// The answer at the end of a stream.
+message ReportReceipt {}
+
+// Body of `POST /agent/v1/reports`, the long-poll fallback: one report of a session, over a
+// connection with the client certificate. The reports of a session are those of one gRPC stream.
+message ReportRequest {
+  // The session of the last answer; empty with the snapshot that opens a new session.
+  string session = 1;
+  Report report = 2;
+}
+
+// The answer (200) to a long-poll report: it is stored.
+message ReportResponse {
+  // The session to send the next report in.
+  string session = 1;
+}
+
+// Body of `POST /agent/v1/enroll`, the one call without a client certificate.
+message EnrollRequest {
+  // `supply-chain-enroll-v1.<random>.<CA fingerprint>`; single use.
+  string token = 1;
+  // PKCS #10 request for the agent's own key; only its public key is used.
+  bytes csr_der = 2;
+}
+
+// Body of `POST /agent/v1/renew`, over a connection with the current client certificate.
+message RenewRequest {
+  // PKCS #10 request for a new key of the agent.
+  bytes csr_der = 1;
+}
+
+// The answer (200) to enrol and renew.
+message IdentityResponse {
+  // The client certificate: `urn:supply-chain:cluster:<uuid>:<generation>`, client authentication only.
+  bytes certificate_der = 1;
+  // The CA certificate that signs the client and server certificates.
+  bytes ca_der = 2;
+  // The end of the certificate's validity, in Unix seconds.
+  int64 not_after = 3;
+}
+
+// Why an enrol or renew gave no certificate.
+enum IdentityErrorCode {
+  IDENTITY_ERROR_CODE_UNSPECIFIED = 0;
+  // Unknown or malformed: one code for both, so a caller learns nothing.
+  IDENTITY_ERROR_CODE_TOKEN_INVALID = 1;
+  IDENTITY_ERROR_CODE_TOKEN_USED = 2;
+  IDENTITY_ERROR_CODE_TOKEN_EXPIRED = 3;
+  // A call other than enrol without a client certificate.
+  IDENTITY_ERROR_CODE_CERTIFICATE_REQUIRED = 4;
+  // The cluster is revoked, or the certificate is of an earlier generation.
+  IDENTITY_ERROR_CODE_CERTIFICATE_REFUSED = 5;
+  // The body or its CSR does not parse, or the CSR signature does not verify.
+  IDENTITY_ERROR_CODE_REQUEST_INVALID = 6;
+}
+
+// The body of every answer other than 200.
+message IdentityError {
+  IdentityErrorCode code = 1;
+}
+
+// The agent streams its reports; it always dials out, the control plane never connects to it.
+service AgentReports {
+  rpc Report(stream Report) returns (ReportReceipt);
+}

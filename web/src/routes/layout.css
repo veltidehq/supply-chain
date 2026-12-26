@@ -1,0 +1,5 @@
+/* Global styles: Tailwind v4, shadcn-svelte and the Supply Chain theme (tokens, fonts, base layer). */
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn-svelte/tailwind.css';
+@import '../lib/theme/theme.css';

@@ -1,0 +1,88 @@
+[package]
+name = "supply-chain"
+version = "0.1.0"
+description = "Supply Chain control plane: serves the web app and the REST API from one origin."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+# NOTE: one test program for each file in tests/ made a build 3.1 GiB; `check/rust-tests.test.mjs` guards the two roots.
+autotests = false
+
+[[bin]]
+name = "supply-chain"
+path = "src/main.rs"
+
+[[test]]
+name = "standalone"
+path = "tests/standalone.rs"
+
+[[test]]
+name = "database"
+path = "tests/database.rs"
+
+[dependencies]
+agent-proto.workspace = true
+anyhow.workspace = true
+argon2.workspace = true
+supply-chain-httpapi.workspace = true
+async-trait.workspace = true
+aws-lc-rs.workspace = true
+axum.workspace = true
+axum-extra.workspace = true
+base64.workspace = true
+cvss.workspace = true
+flate2.workspace = true
+futures.workspace = true
+getrandom.workspace = true
+headers.workspace = true
+hex.workspace = true
+http.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+jiff.workspace = true
+k8s-openapi.workspace = true
+kube.workspace = true
+oci-client.workspace = true
+openidconnect.workspace = true
+pep440_rs.workspace = true
+percent-encoding.workspace = true
+prost.workspace = true
+rcgen = { workspace = true, features = ["x509-parser"] }
+reqwest.workspace = true
+riverqueue.workspace = true
+riverqueue-migrate.workspace = true
+rustls.workspace = true
+rusty-s3.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_path_to_error.workspace = true
+semver.workspace = true
+sha2.workspace = true
+sqlx = { workspace = true, features = ["macros"] }
+tar.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio = { workspace = true, features = ["sync", "time", "process", "io-util"] }
+tokio-rustls.workspace = true
+tonic.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid = { workspace = true, features = ["serde"] }
+validator.workspace = true
+x509-parser.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+bytes.workspace = true
+http-body.workspace = true
+# The gRPC client of the agent report tests: HTTP/2 over the agent port.
+hyper = { workspace = true, features = ["client", "http2"] }
+jsonschema.workspace = true
+prost-reflect = { workspace = true, features = ["serde"] }
+protox.workspace = true
+tower.workspace = true
+
+[lints]
+workspace = true

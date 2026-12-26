@@ -1,0 +1,107 @@
+#!/usr/bin/env node
+//MISE description="Gate step workflows: actionlint plus R13 on the parsed YAML (read-only top-level permissions, no pull_request_target or workflow_run, ARC only for pushes to develop and main)"
+// Usage: check/workflows [root]  (default: this repository). Exit 1 names each file, line and rule.
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = process.argv[2] ?? fileURLToPath(new URL('../..', import.meta.url));
+const ARC_LABEL = 'veltide-arc';
+// SD-23: the runner group on GitHub accepts only these branches, so any other ARC job would wait for ever.
+const ON_DEVELOP = "github.event_name == 'push' && github.ref == 'refs/heads/develop'";
+const ARC_BRANCHES = ['develop', 'main'];
+// The only agreed write scopes: build.yml publish copies images to GHCR (D5, AC-11).
+const WRITE_ALLOWED = { 'build.yml': { publish: ['packages'] } };
+
+const errors = [];
+const fail = (file, line, message) => errors.push(`workflows: R13 .github/workflows/${file}:${line}: ${message}`);
+// Fork-triggered events that run with repository secrets (D13); pull_request is the safe form.
+const BANNED_EVENTS = {
+	pull_request_target: 'pull_request_target runs fork code with secrets; use pull_request (D13)',
+	workflow_run: 'workflow_run runs with secrets after a fork pull request; keep the work in the triggering workflow (D13)',
+};
+const normalise = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
+const asList = (value) => (value == null ? [] : Array.isArray(value) ? value : [value]);
+
+// SD-14: parse the YAML (yq), so indentation, flow lists and block forms cannot hide a key.
+function parse(file) {
+	const result = spawnSync('yq', ['-o=json', '.', join('.github/workflows', file)], { cwd: root, encoding: 'utf8' });
+	if (result.error || result.status !== 0) {
+		fail(file, 1, `yq could not parse the workflow: ${result.error?.message ?? result.stderr.trim()}`);
+		return null;
+	}
+	return JSON.parse(result.stdout || 'null') ?? {};
+}
+
+// The first line that defines `key:` at any indentation after `after`; 1 when not found.
+function lineOf(lines, key, after = 0) {
+	const index = lines.findIndex((line, at) => at >= after && new RegExp(`^\\s*["']?${key}["']?\\s*:`).test(line));
+	return index === -1 ? 1 : index + 1;
+}
+
+function writeScopes(permissions) {
+	if (typeof permissions === 'string') return permissions === 'write-all' ? ['write-all'] : [];
+	return Object.entries(permissions ?? {}).filter(([, access]) => access === 'write').map(([scope]) => scope);
+}
+
+function runnerLabels(runsOn) {
+	if (runsOn && typeof runsOn === 'object' && !Array.isArray(runsOn)) return [...asList(runsOn.group), ...asList(runsOn.labels)];
+	return asList(runsOn);
+}
+
+function checkWorkflow(file) {
+	const workflow = parse(file);
+	if (!workflow) return;
+	const lines = readFileSync(join(root, '.github/workflows', file), 'utf8').split('\n');
+
+	const on = workflow.on ?? workflow.true;
+	const events = typeof on === 'string' ? [on] : Array.isArray(on) ? on : Object.keys(on ?? {});
+	for (const event of events) if (BANNED_EVENTS[event]) fail(file, lineOf(lines, event), BANNED_EVENTS[event]);
+
+	if (!('permissions' in workflow)) fail(file, 1, 'declare top-level `permissions: contents: read`');
+	else if (writeScopes(workflow.permissions).length > 0) {
+		fail(file, lineOf(lines, 'permissions'), 'top-level permissions must be read-only; grant write to one job');
+	}
+
+	// AC-10: the required ci-gate job always runs and needs every other job, so a new job cannot skip it.
+	const gate = workflow.jobs?.['ci-gate'];
+	if (gate) {
+		const others = Object.keys(workflow.jobs).filter((name) => name !== 'ci-gate').sort();
+		const missing = others.filter((name) => !asList(gate.needs).includes(name));
+		const line = lineOf(lines, 'ci-gate', lineOf(lines, 'jobs'));
+		if (missing.length > 0) fail(file, line, `job ci-gate must need every other job; add ${missing.join(', ')} to its needs`);
+		if (!normalise(gate.if).includes('always()')) fail(file, line, 'job ci-gate needs `if: always()`, so a failed job cannot skip it');
+	}
+
+	const branches = asList(on?.push?.branches);
+	const onlyArcBranches = events.every((event) => event === 'push') && branches.length > 0 && branches.every((branch) => ARC_BRANCHES.includes(branch));
+	const jobsLine = lineOf(lines, 'jobs');
+	for (const [name, job] of Object.entries(workflow.jobs ?? {})) {
+		const line = lineOf(lines, name, jobsLine);
+		const onArc = runnerLabels(job?.['runs-on']).some((label) => normalise(label) === ARC_LABEL);
+		if (onArc && !onlyArcBranches && normalise(job.if) !== ON_DEVELOP) {
+			fail(file, line, `job ${name} runs on ${ARC_LABEL} outside develop; add \`if: ${ON_DEVELOP}\``);
+		}
+		const allowed = WRITE_ALLOWED[file]?.[name] ?? [];
+		for (const scope of writeScopes(job?.permissions)) {
+			if (!allowed.includes(scope)) fail(file, line, `job ${name} may not have ${scope === 'write-all' ? 'write-all' : `${scope}: write`}; agree it in docs/agent-readiness.md first`);
+		}
+	}
+}
+
+const dir = join(root, '.github/workflows');
+const files = existsSync(dir) ? readdirSync(dir).filter((name) => /\.ya?ml$/.test(name)).sort() : [];
+// Explicit config: actionlint finds it only through a .git folder, which a jj or fixture tree may lack.
+const config = existsSync(join(root, '.github/actionlint.yaml')) ? ['-config-file', '.github/actionlint.yaml'] : [];
+const lint = spawnSync('actionlint', [...config, ...files.map((name) => join('.github/workflows', name))], { cwd: root, encoding: 'utf8' });
+if (lint.error) errors.push(`workflows: actionlint did not run: ${lint.error.message}`);
+else if (lint.status !== 0) errors.push(`${lint.stdout}${lint.stderr}`.trim());
+files.forEach(checkWorkflow);
+
+if (errors.length > 0) {
+	console.error(errors.join('\n'));
+	console.error(`workflows: ${errors.length} problem(s); see docs/agent-readiness.md (R13, D13, D14)`);
+	process.exit(1);
+}
+console.log(`workflows: ${files.length} workflow(s) pass actionlint and R13`);

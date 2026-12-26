@@ -1,0 +1,59 @@
+{{- /* `supply-chain maintain` as the owner login, daily: the month partitions of the ledger and every history table 3
+months ahead (Story 9.7 adds archive and drop). Database settings only: no object store, OIDC or admin value. */ -}}
+{{- if index .Values "control-plane" "enabled" }}
+{{- $settings := include "supply-chain.settings" . | fromYaml }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ printf "%s-maintain" .Release.Name | trunc 52 | trimSuffix "-" }}
+  labels:
+    {{- include "supply-chain.labels" . | nindent 4 }}
+    app.kubernetes.io/name: supply-chain-maintain
+spec:
+  schedule: "17 3 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      # A run that hangs would block every later run (concurrencyPolicy: Forbid).
+      activeDeadlineSeconds: 900
+      template:
+        metadata:
+          labels:
+            {{- include "supply-chain.binaryPodLabels" . | nindent 12 }}
+            app.kubernetes.io/name: supply-chain-maintain
+            app.kubernetes.io/part-of: supply-chain
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: maintain
+              image: {{ include "supply-chain.controlPlaneImage" . }}
+              imagePullPolicy: IfNotPresent
+              args: [maintain]
+              env:
+                {{- range $name := list "SUPPLY_CHAIN_DB_HOST" "SUPPLY_CHAIN_DB_PORT" "SUPPLY_CHAIN_DB_NAME" "SUPPLY_CHAIN_DB_SSLMODE" }}
+                - name: {{ $name }}
+                  value: {{ index $settings $name | quote }}
+                {{- end }}
+                - name: SUPPLY_CHAIN_DB_USER
+                  value: {{ include "supply-chain.postgres.ownerUser" . | quote }}
+                - name: SUPPLY_CHAIN_DB_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "supply-chain.postgres.ownerSecret" . }}
+                      key: password
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                {{- toYaml .Values.migration.resources | nindent 16 }}
+{{- end }}

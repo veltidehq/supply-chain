@@ -1,0 +1,48 @@
+# AGE test database for the `test-db` gate step (D6). `check/test-db` renames the Pod to a
+# run-unique name, reaches it through `kubectl port-forward` (workstation) or its Pod IP (ci:cluster)
+# and deletes it on exit.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: supply-chain-test-db
+  labels:
+    app.kubernetes.io/name: supply-chain-test-db
+    app.kubernetes.io/part-of: supply-chain
+spec:
+  restartPolicy: Never
+  # Safety net: stops the Pod if a run dies without its cleanup (for example SIGKILL).
+  # NOTE: 288 tests outran 3600 s in CI runs 50644643467 and 50646725573 (DW-169); keep it above a full run.
+  activeDeadlineSeconds: 7200
+  containers:
+    - name: age
+      image: docker.io/apache/age:release_PG18_1.8.0@sha256:47a0b054c3663a3e64a25fc0c5a982f1b58348019274b326a691cdf77f78eb58
+      # Throwaway data, so durability settings are off for speed.
+      # Parallel served tests each open up to SBOM workers + 12 connections (DW-90), above the default 100.
+      args: [postgres, -c, shared_preload_libraries=age, -c, max_connections=400, -c, fsync=off, -c, synchronous_commit=off, -c, full_page_writes=off]
+      env:
+        # Holds only throwaway test data: the cluster network reaches the Pod IP (no NetworkPolicy), as ci:cluster does.
+        - name: POSTGRES_HOST_AUTH_METHOD
+          value: trust
+      ports:
+        - containerPort: 5432
+      readinessProbe:
+        exec:
+          command: [pg_isready, -h, 127.0.0.1, -U, postgres]
+        periodSeconds: 2
+      # The namespace LimitRange caps a container without a CPU limit at 2 CPUs; under CI load a
+      # 250m request made each statement take 1 to 2.5 s (DW-98, CI run 47813050011).
+      resources:
+        requests:
+          cpu: "1"
+          memory: 256Mi
+          # Above the real use, so a node that is low on disk does not evict this Pod first (DW-203).
+          ephemeral-storage: 2Gi
+        limits:
+          cpu: "4"
+          memory: 2Gi
+      volumeMounts:
+        - name: data
+          mountPath: /var/lib/postgresql
+  volumes:
+    - name: data
+      emptyDir: {}

@@ -1,0 +1,24 @@
+#!/usr/bin/env node
+//MISE description="CI gate (ci.yml ci-gate job): fail unless every needed job succeeded; only an ARC job may be skipped, and only outside develop"
+// Reads SUPPLY_CHAIN_CI_NEEDS, the `needs` context of the ci-gate job as JSON, and SUPPLY_CHAIN_CI_ON_DEVELOP.
+// The ARC jobs run only on develop (SD-23). Any value but `false` counts as develop, the strict side.
+const ARC_JOBS = ['cluster', 'e2e'];
+const onDevelop = process.env.SUPPLY_CHAIN_CI_ON_DEVELOP !== 'false';
+const raw = process.env.SUPPLY_CHAIN_CI_NEEDS;
+if (!raw) {
+	console.error('ci:gate: SUPPLY_CHAIN_CI_NEEDS is not set (pass ${{ toJSON(needs) }})');
+	process.exit(1);
+}
+const needs = Object.entries(JSON.parse(raw));
+if (needs.length === 0) {
+	console.error('ci:gate: no needed jobs to check');
+	process.exit(1);
+}
+for (const [job, { result }] of needs) console.log(`ci:gate: ${job} ${result}`);
+const maySkip = (job, result) => !onDevelop && ARC_JOBS.includes(job) && result === 'skipped';
+const failed = needs.filter(([job, { result }]) => result !== 'success' && !maySkip(job, result)).map(([job]) => job);
+if (failed.length > 0) {
+	console.error(`ci:gate: FAILED, not successful: ${failed.join(', ')}`);
+	process.exit(1);
+}
+console.log(`ci:gate: every job succeeded${onDevelop ? '' : '; the ARC jobs run after the merge to develop'}`);

@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+#MISE description="Gate step test-db: #[sqlx::test] tests against a run-unique AGE Pod in SUPPLY_CHAIN_NAMESPACE"
+set -euo pipefail
+: "${VELTIDE_KUBE_CONTEXT:?is not set; copy mise.local.toml.example to mise.local.toml}"
+: "${SUPPLY_CHAIN_NAMESPACE:?is not set; copy mise.local.toml.example to mise.local.toml}"
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+reports="${SUPPLY_CHAIN_REPORT_DIR:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/supply-chain-check}"
+kube=(--context "$VELTIDE_KUBE_CONTEXT" --namespace "$SUPPLY_CHAIN_NAMESPACE")
+pod="supply-chain-test-db-$(date +%Y%m%d%H%M%S)-$$-$RANDOM"
+work="$(mktemp -d)"
+created=""
+forward_pid=""
+
+# Deletes only the Pod this run created (AC-14), also on failure and interrupt.
+cleanup() {
+  local status=$?
+  trap - EXIT INT TERM
+  if [ -n "$forward_pid" ]; then kill "$forward_pid" 2>/dev/null || true; fi
+  if [ -n "$created" ]; then
+    kubectl delete pod "$pod" "${kube[@]}" --ignore-not-found --wait=false >/dev/null ||
+      echo "test-db: could not delete Pod $pod in $SUPPLY_CHAIN_NAMESPACE; delete it by hand" >&2
+  fi
+  rm -rf "$work"
+  exit "$status"
+}
+trap cleanup EXIT
+# dash and bash skip the EXIT trap on a signal unless the signal itself exits.
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+echo "test-db: starting Pod $pod in namespace $SUPPLY_CHAIN_NAMESPACE"
+# Set first: an interrupt during the create must still delete the Pod.
+# A file, not a pipe: a kubectl that exits without reading stdin would SIGPIPE sed under pipefail.
+sed "s/^  name: supply-chain-test-db\$/  name: $pod/" "$root/mise-tasks/check/test-db.yaml" >"$work/pod.yaml"
+created=1
+kubectl create "${kube[@]}" -f "$work/pod.yaml"
+kubectl wait "pod/$pod" "${kube[@]}" --for=condition=Ready --timeout=300s
+
+# NOTE: `pod-ip` (ci:cluster) connects to the Pod directly; a port-forward adds 1 to 2.5 s to an
+# idle API read in CI, which no timing test can subtract (DW-129). The workstation keeps the default.
+access="${SUPPLY_CHAIN_TEST_DB_ACCESS:-port-forward}"
+case "$access" in
+  pod-ip)
+    ip="$(kubectl get "pod/$pod" "${kube[@]}" -o 'jsonpath={.status.podIP}')"
+    if [ -z "$ip" ] || ! timeout 10 bash -c "exec 3<>/dev/tcp/$ip/5432" 2>/dev/null; then
+      echo "test-db: Pod $pod is not reachable at '$ip:5432' (SUPPLY_CHAIN_TEST_DB_ACCESS=pod-ip)" >&2
+      exit 1
+    fi
+    host="$ip" port=5432
+    ;;
+  port-forward)
+    kubectl port-forward "pod/$pod" "${kube[@]}" --address 127.0.0.1 :5432 >"$work/forward.log" 2>&1 &
+    forward_pid=$!
+    port=""
+    for _ in $(seq 1 300); do
+      # Check liveness before reading, so a port-forward that printed and exited is still read.
+      alive=""
+      if kill -0 "$forward_pid" 2>/dev/null; then alive=1; fi
+      port="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9][0-9]*\) -> 5432$/\1/p' "$work/forward.log" | head -n 1)"
+      if [ -n "$port" ] || [ -z "$alive" ]; then break; fi
+      sleep 0.1
+    done
+    if [ -z "$port" ]; then
+      cat "$work/forward.log" >&2
+      echo "test-db: port-forward to Pod $pod did not start" >&2
+      exit 1
+    fi
+    host=127.0.0.1
+    ;;
+  *)
+    echo "test-db: SUPPLY_CHAIN_TEST_DB_ACCESS must be port-forward or pod-ip, not '$access'" >&2
+    exit 2
+    ;;
+esac
+echo "test-db: the tests reach the database at $host:$port ($access)"
+export SUPPLY_CHAIN_TEST_DB_ACCESS="$access"
+export DATABASE_URL="postgres://postgres@$host:$port/postgres"
+cd "$root"
+mkdir -p "$reports"
+# NOTE: Cargo never deletes an old build unit, so a local run keeps only the latest build above the limit (CI jobs share one folder).
+[ -n "${CI:-}" ] || "$root/mise-tasks/clean" --if-above "${SUPPLY_CHAIN_TARGET_LIMIT_GIB:-12}" || echo "test-db: could not prune the build folder; run mise run clean" >&2
+junit="$root/target/nextest/ci-db/junit.xml" # [store] dir in .config/nextest.toml
+# A run that fails before nextest writes its report must not leave an old report behind.
+rm -f "$junit" "$reports/rust-db.xml"
+status=0
+cargo nextest run --profile ci-db --workspace --locked || status=$?
+if [ -f "$junit" ]; then cp "$junit" "$reports/rust-db.xml"; fi
+exit "$status"

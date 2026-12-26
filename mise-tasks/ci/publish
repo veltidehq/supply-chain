@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+#MISE description="CI publish (build.yml, main only): after ci-gate, codeql, cluster and e2e passed for the commit, copy both built images by digest from the Okteto Registry to GHCR with crane"
+set -euo pipefail
+: "${VELTIDE_OKTETO_CONTEXT:?is not set; copy mise.local.toml.example to mise.local.toml}"
+if [ "${GITHUB_REF:-}" != refs/heads/main ]; then
+  echo "ci:publish: only refs/heads/main publishes to GHCR (GITHUB_REF is '${GITHUB_REF:-unset}')" >&2
+  exit 1
+fi
+: "${SUPPLY_CHAIN_CONTROL_PLANE_IMAGE:?is not set; build.yml passes it from the build job}"
+: "${SUPPLY_CHAIN_AGENT_IMAGE:?is not set; build.yml passes it from the build job}"
+: "${GITHUB_REPOSITORY_OWNER:?is not set}"
+for built in "$SUPPLY_CHAIN_CONTROL_PLANE_IMAGE" "$SUPPLY_CHAIN_AGENT_IMAGE"; do
+  if ! [[ "$built" =~ ^[^@[:space:]]+@sha256:[0-9a-f]{64}$ ]]; then
+    echo "ci:publish: '$built' is not repository@sha256:<digest>" >&2
+    exit 1
+  fi
+done
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+export DOCKER_CONFIG="$work/docker"
+json_field() { node -e 'const v = JSON.parse(require("fs").readFileSync(0, "utf8"))[process.argv[1]]; if (!v) process.exit(1); process.stdout.write(String(v))' "$1"; }
+
+source_registry="${SUPPLY_CHAIN_CONTROL_PLANE_IMAGE%%/*}"
+credentials="$(printf '%s\n' "$source_registry" | OKTETO_CONTEXT="$VELTIDE_OKTETO_CONTEXT" okteto registrytoken get)"
+printf '%s' "$credentials" | json_field Secret |
+  crane auth login "$source_registry" --username "$(printf '%s' "$credentials" | json_field Username)" --password-stdin
+: "${GITHUB_TOKEN:?is not set; build.yml passes the job token (packages: write)}"
+printf '%s' "$GITHUB_TOKEN" | crane auth login ghcr.io --username "${GITHUB_ACTOR:-$GITHUB_REPOSITORY_OWNER}" --password-stdin
+
+# Publish only a commit with green check runs of these jobs from GitHub Actions (app 15368).
+# NOTE: not the ci.yml runs list: its head_sha filter missed run 46930851087 for over an hour (2026-12-02).
+: "${GITHUB_REPOSITORY:?is not set}"
+: "${GITHUB_SHA:?is not set}"
+node --input-type=module - <<'EOF'
+const { GITHUB_REPOSITORY: repo, GITHUB_SHA: sha, GITHUB_TOKEN: token } = process.env;
+const api = process.env.GITHUB_API_URL ?? 'https://api.github.com';
+const pollMs = Number(process.env.SUPPLY_CHAIN_CI_POLL_SECONDS ?? 30) * 1000;
+const deadline = Date.now() + Number(process.env.SUPPLY_CHAIN_CI_WAIT_MINUTES ?? 60) * 60_000;
+const headers = { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' };
+// NOTE: a pull request can give this commit a green ci-gate without cluster and e2e (SD-23), so each one counts.
+for (const name of ['ci-gate', 'codeql', 'cluster', 'e2e']) {
+	const url = `${api}/repos/${repo}/commits/${sha}/check-runs?check_name=${name}&app_id=15368&filter=all&per_page=100`;
+	for (;;) {
+		const response = await fetch(url, { headers });
+		if (!response.ok) {
+			console.error(`ci:publish: ${url} returned HTTP ${response.status}`);
+			process.exit(1);
+		}
+		const checks = (await response.json()).check_runs ?? [];
+		const green = checks.find((check) => check.status === 'completed' && check.conclusion === 'success');
+		if (green) {
+			console.log(`ci:publish: ${name} check run ${green.id} succeeded for ${sha}`);
+			break;
+		}
+		// A failed check run is not final: a rerun or the main push's own run can still pass.
+		const seen = checks.map((check) => `${check.status}/${check.conclusion ?? '-'}`).join(', ') || `no ${name} check run yet`;
+		if (Date.now() >= deadline) {
+			console.error(`ci:publish: no green ${name} for ${sha} in time (${seen}); nothing is published`);
+			process.exit(1);
+		}
+		console.log(`ci:publish: waiting for ${name} on ${sha} (${seen})`);
+		await new Promise((resolve) => setTimeout(resolve, pollMs));
+	}
+}
+EOF
+
+owner="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+for pair in "control-plane=$SUPPLY_CHAIN_CONTROL_PLANE_IMAGE" "agent=$SUPPLY_CHAIN_AGENT_IMAGE"; do
+  name="${pair%%=*}"
+  built="${pair#*=}"
+  digest="${built#*@}"
+  destination="ghcr.io/$owner/supply-chain-$name:sha-${GITHUB_SHA:?is not set}"
+  crane copy "$built" "$destination"
+  published="$(crane digest "$destination")"
+  if [ "$published" != "$digest" ]; then
+    echo "ci:publish: $destination has digest $published, expected $digest" >&2
+    exit 1
+  fi
+  echo "ci:publish: ghcr.io/$owner/supply-chain-$name@$digest"
+done

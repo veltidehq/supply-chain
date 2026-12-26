@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+#MISE description="Handoff gate: the fast product checks, then api. CI runs test-tasks, the cluster steps, CodeQL and e2e (ci:fast, ci:cluster, ci:codeql, ci:e2e)."
+set -uo pipefail
+steps="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+for step in pins workflows lob secrets rust test-rust web chart api; do
+  echo "==> check:$step"
+  if ! "$steps/$step"; then
+    echo "check: FAILED at step '$step' (rerun it with: mise run check:$step)" >&2
+    exit 1
+  fi
+done
+echo "check: all steps passed"

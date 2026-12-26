@@ -1,0 +1,120 @@
+# Dev loop and CI deployments on the Okteto Platform (PROC3, D4-D8). Okteto is operated outside
+# this repository; the tasks pass the context and namespace explicitly (D3).
+name: supply-chain
+
+build:
+  control-plane:
+    context: .
+    dockerfile: control-plane/Dockerfile
+  agent:
+    context: .
+    dockerfile: agent/Dockerfile
+  control-plane-dev:
+    context: .
+    dockerfile: control-plane/Dockerfile
+    target: dev
+
+# Runs remotely in the digest-pinned pipeline-runner image, which provides `helm4`.
+# The OKTETO_BUILD_<NAME>_IMAGE values are `<registry>/<namespace>/<name>@sha256:<digest>`.
+# The agent dials the in-cluster agent port and reads its own namespace only: an Okteto namespace
+# cannot create a ClusterRole (Story 3.2). `perf:minute-29` passes SUPPLY_CHAIN_AGENT_TOKEN (`okteto deploy
+# --var`) to enrol it; empty, the agent waits for a token as before (Story 3.6). Default values otherwise (no --wait: the migration hook
+# runs while the storage starts). `ci:e2e`
+# sets SUPPLY_CHAIN_AIR_GAPPED and SUPPLY_CHAIN_EXTRA_EGRESS (`okteto deploy --var`) for the air-gap run.
+# NOTE: the dev vCluster syncer rewrites `.spec.type` of the LoadBalancer agent Service, so Helm's
+# server-side apply needs --force-conflicts on every upgrade there.
+deploy:
+  image: ghcr.io/okteto/pipeline-runner:1.50.2@sha256:ab32e7e76b65dbb999cc44162cb8f9a1be6d8186d7a94c9f196e7e1ea4edb588
+  commands:
+    - name: Deploy the Supply Chain chart
+      command: >-
+        helm4 upgrade --install supply-chain charts/supply-chain
+        --namespace "${OKTETO_NAMESPACE}"
+        --force-conflicts
+        --set control-plane.image.ref="${OKTETO_BUILD_CONTROL_PLANE_IMAGE}"
+        --set agent.image.ref="${OKTETO_BUILD_AGENT_IMAGE}"
+        --set agent.controlPlane.address="supply-chain-agent-port.${OKTETO_NAMESPACE}.svc:8443"
+        --set agent.watch.scope=namespace
+        --set agent.enrollment.token="${SUPPLY_CHAIN_AGENT_TOKEN:-}"
+        --set airGapped="${SUPPLY_CHAIN_AIR_GAPPED:-false}"
+        --set-json networkPolicy.extraEgress="${SUPPLY_CHAIN_EXTRA_EGRESS:-[]}"
+
+dev:
+  control-plane:
+    selector:
+      app.kubernetes.io/name: supply-chain-control-plane
+    image: ${OKTETO_BUILD_CONTROL_PLANE_DEV_IMAGE}
+    command: ["cargo", "watch", "--why", "--watch", "control-plane", "--watch", "Cargo.toml", "--watch", "Cargo.lock", "-x", "run --locked --package supply-chain"]
+    workdir: /usr/src/supply-chain
+    # `mise run dev` rebuilds web/build on each change; the sync brings it here, so no copy is needed.
+    environment:
+      SUPPLY_CHAIN_WEB_ROOT: /usr/src/supply-chain/web/build
+    sync:
+      - .:/usr/src/supply-chain
+    # Persistent cargo registry and target dir, so a source change rebuilds only workspace crates.
+    volumes:
+      - /usr/local/cargo/registry
+      - /var/cache/supply-chain/target
+    persistentVolume:
+      size: 30Gi
+    forward:
+      - 8080:8080
+    securityContext:
+      runAsUser: 0
+      runAsNonRoot: false
+      readOnlyRootFilesystem: false
+    resources:
+      requests:
+        cpu: "1"
+        memory: 2Gi
+        # As in the chart: these resources replace the chart's (DW-202).
+        ephemeral-storage: 12Gi
+      limits:
+        memory: 6Gi
+
+# The Playwright specs and configuration of `mise run e2e`, against the in-cluster service URL.
+# `ci:e2e` runs `e2e` after the default deploy and `e2e-airgap` after the air-gapped redeploy. Each
+# Playwright run selects its spec files and writes its own JUnit file; `ci:e2e` merges them into e2e.xml.
+test:
+  e2e:
+    image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+    context: web
+    caches:
+      - /root/.npm
+    commands:
+      - npm ci --no-audit --no-fund
+      # SUPPLY_CHAIN_E2E_PROBE_IMAGE: busybox (with `nc`) by digest, for the probe Pod of the object-store spec.
+      - >-
+        CI=true
+        SUPPLY_CHAIN_E2E_DESTRUCTIVE=true
+        SUPPLY_CHAIN_E2E_PROBE_IMAGE=docker.io/library/busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+        PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/e2e.xml
+        SUPPLY_CHAIN_E2E_BASE_URL="http://supply-chain-control-plane.${OKTETO_NAMESPACE}.svc.cluster.local:8080"
+        npx playwright test e2e/smoke.spec.ts e2e/install.spec.ts e2e/sign-in.spec.ts e2e/theme.spec.ts e2e/shell.spec.ts e2e/a11y.spec.ts e2e/focus.spec.ts e2e/palette.spec.ts e2e/evidence.spec.ts e2e/object-store.spec.ts e2e/connections.spec.ts e2e/agent.spec.ts e2e/home.spec.ts e2e/issues.spec.ts e2e/review.spec.ts e2e/review-scope.spec.ts e2e/software.spec.ts e2e/policy.spec.ts
+      # Durability restarts the Pods, so it runs after the install spec has seen the fresh install.
+      # Its own --output: Playwright empties its output directory, which holds the first report.
+      - >-
+        CI=true
+        SUPPLY_CHAIN_E2E_DESTRUCTIVE=true
+        PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/e2e-durability.xml
+        SUPPLY_CHAIN_E2E_BASE_URL="http://supply-chain-control-plane.${OKTETO_NAMESPACE}.svc.cluster.local:8080"
+        npx playwright test --output test-results/durability e2e/durability.spec.ts
+    artifacts:
+      - test-results
+  e2e-airgap:
+    image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+    context: web
+    caches:
+      - /root/.npm
+    # SUPPLY_CHAIN_E2E_PROBE_IMAGE: busybox (with `nc`) by digest, for the ephemeral egress probe.
+    commands:
+      - npm ci --no-audit --no-fund
+      - >-
+        CI=true
+        SUPPLY_CHAIN_E2E_DESTRUCTIVE=true
+        SUPPLY_CHAIN_E2E_PROBE_IMAGE=docker.io/library/busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+        PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-results/e2e-airgap.xml
+        SUPPLY_CHAIN_E2E_BASE_URL="http://supply-chain-control-plane.${OKTETO_NAMESPACE}.svc.cluster.local:8080"
+        npx playwright test e2e/airgap.spec.ts
+    artifacts:
+      - test-results

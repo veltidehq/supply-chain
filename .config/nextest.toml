@@ -1,0 +1,34 @@
+# The control plane's integration tests (`control-plane/tests/`) build as two test programs.
+# `supply-chain::database` needs the database; only the `test-db` gate step runs it, against its AGE Pod.
+# `supply-chain::standalone` needs no database, so it runs with the unit tests instead.
+# A test file runs only when `tests/standalone.rs` or `tests/database.rs` declares it (`check/rust-tests.test.mjs`).
+# Reports stay here even when CARGO_TARGET_DIR points elsewhere (the CI runners use a shared cache).
+[store]
+dir = "target/nextest"
+
+[profile.default]
+default-filter = "not (package(supply-chain) & kind(test)) | binary_id(supply-chain::standalone)"
+
+[profile.ci]
+default-filter = "not (package(supply-chain) & kind(test)) | binary_id(supply-chain::standalone)"
+fail-fast = false
+
+[profile.ci.junit]
+path = "junit.xml"
+
+[profile.ci-db]
+default-filter = "binary_id(supply-chain::database)"
+fail-fast = false
+
+[profile.ci-db.junit]
+path = "junit.xml"
+
+# One at a time: each bundle import loads a 100,000-record CVE baseline (DW-174), and the API p95
+# bound of the reconnect test (DW-129; checked only with SUPPLY_CHAIN_TEST_DB_ACCESS=pod-ip) is measured
+# with none of them running.
+[test-groups]
+db-load = { max-threads = 1 }
+
+[[profile.ci-db.overrides]]
+filter = "binary_id(supply-chain::database) & (test(/^bundle_import/) | test(/^posture_bundle::/) | test(/^feed_sources::/) | test(=agent_reconnects::ten_clusters_reconnecting_at_once_keep_the_api_p95_below_1_s))"
+test-group = "db-load"

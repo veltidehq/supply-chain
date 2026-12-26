@@ -1,0 +1,86 @@
+{{- /* The cluster agent Deployment: it dials the control plane's agent port and keeps its identity in one Secret. */ -}}
+{{- /* An `agent.` value of the umbrella chart, given to this chart alone, would be ignored without a word. */ -}}
+{{- if hasKey .Values "agent" }}
+{{- fail "this chart takes its values without the agent. prefix (for example controlPlane.address, controlPlane.caBundle, proxy.url, transport); the agent. names belong to the umbrella chart" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "agent.fullname" . }}
+  labels:
+    {{- include "agent.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  # One Pod at a time: two Pods would both write the one identity Secret and both report.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "agent.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- if or .Values.enrollment.token .Values.proxy.url .Values.controlPlane.caBundle }}
+      annotations:
+        # Settings are read once at the start, so a new token, proxy or bundle restarts the Pod.
+        checksum/enrollment: {{ printf "%s\n%s\n%s" .Values.enrollment.token .Values.proxy.url .Values.controlPlane.caBundle | sha256sum | quote }}
+      {{- end }}
+      labels:
+        {{- include "agent.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "agent.fullname" . }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: agent
+          image: {{ include "agent.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: SUPPLY_CHAIN_CONTROL_PLANE_ADDRESS
+              value: {{ .Values.controlPlane.address | quote }}
+            - name: SUPPLY_CHAIN_IDENTITY_SECRET
+              value: {{ include "agent.identitySecret" . | quote }}
+            - name: SUPPLY_CHAIN_AGENT_TRANSPORT
+              value: {{ include "agent.transport" . | quote }}
+            {{- if eq (include "agent.watchScope" .) "namespace" }}
+            - name: SUPPLY_CHAIN_WATCH_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            {{- end }}
+            {{- if .Values.enrollment.token }}
+            - name: SUPPLY_CHAIN_ENROLLMENT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "agent.enrollmentSecret" . }}
+                  key: token
+            {{- end }}
+            {{- if .Values.proxy.url }}
+            - name: SUPPLY_CHAIN_PROXY_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "agent.enrollmentSecret" . }}
+                  key: proxyUrl
+            {{- end }}
+            {{- if .Values.controlPlane.caBundle }}
+            - name: SUPPLY_CHAIN_CONTROL_PLANE_CA_FILE
+              value: /etc/supply-chain/ca/ca.pem
+            {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          {{- if .Values.controlPlane.caBundle }}
+          volumeMounts:
+            - name: ca-bundle
+              mountPath: /etc/supply-chain/ca
+              readOnly: true
+          {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      {{- if .Values.controlPlane.caBundle }}
+      volumes:
+        - name: ca-bundle
+          configMap:
+            name: {{ include "agent.caBundle" . }}
+      {{- end }}

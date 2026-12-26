@@ -1,0 +1,9 @@
+{{- /* Non-secret SUPPLY_CHAIN_* settings of the control plane; the migration Job gets them inline, without SUPPLY_CHAIN_OIDC_*. */ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "supply-chain.settingsName" . }}
+  labels:
+    {{- include "supply-chain.labels" . | nindent 4 }}
+data:
+  {{- include "supply-chain.settings" . | nindent 2 }}

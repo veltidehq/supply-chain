@@ -1,0 +1,15 @@
+{{- /* The control-plane Service that the UI, API and e2e tests reach. */ -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "control-plane.fullname" . }}
+  labels:
+    {{- include "control-plane.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "control-plane.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http

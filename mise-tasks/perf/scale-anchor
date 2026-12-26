@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+#MISE description="NFR1/NFR3 scale anchor: deploy default values beside a seeded fleet registry in a fresh supply-chain-perf-* namespace, measure initial evaluation and the read p95s in-cluster, append the row to perf/scale-anchor/record.md; a miss fails (not part of check, ci or e2e)"
+set -euo pipefail
+: "${VELTIDE_OKTETO_CONTEXT:?is not set; copy mise.local.toml.example to mise.local.toml}"
+: "${VELTIDE_KUBE_CONTEXT:?is not set; copy mise.local.toml.example to mise.local.toml}"
+# No command may wait for input: a prompt beyond the documented values fails the run.
+exec </dev/null
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+fixtures="$root/perf/scale-anchor"
+record="${SUPPLY_CHAIN_SCALE_RECORD:-$fixtures/record.md}"
+repositories="${SUPPLY_CHAIN_SCALE_REPOSITORIES:-300}"
+tags="${SUPPLY_CHAIN_SCALE_TAGS:-10}"
+# NOTE: test-only overrides; the gate is a 10-minute warm-up and a 1-hour window, and a shorter one is `smoke`.
+warmup_s="${SUPPLY_CHAIN_SCALE_WARMUP_S:-600}"
+window_s="${SUPPLY_CHAIN_SCALE_WINDOW_S:-3600}"
+for value in "$repositories" "$tags" "$warmup_s" "$window_s"; do
+  [[ "$value" =~ ^[1-9][0-9]*$ ]] || { echo "perf:scale-anchor: sizes and timing must be positive integers, not '$value'" >&2; exit 2; }
+done
+bases=30
+# The driver stops 24 h after connect (D2); the task waits one hour more for it.
+wait_s=$((25 * 3600))
+okteto_flags=(--context "$VELTIDE_OKTETO_CONTEXT" --file okteto.yaml)
+namespace="supply-chain-perf-$(date +%Y%m%d%H%M%S)-$$-$RANDOM"
+kube=(--context "$VELTIDE_KUBE_CONTEXT" --namespace "$namespace")
+control_plane=(--selector app.kubernetes.io/name=supply-chain-control-plane)
+work="$(mktemp -d)"
+task=perf:scale-anchor
+# shellcheck source=SCRIPTDIR/../../perf/namespace.sh
+source "$root/perf/namespace.sh"
+
+fleet_json() {
+  printf '{"repositories":%d,"tags":%d,"bases":%d,"expected":%d}' "$repositories" "$tags" "$bases" $((repositories * tags + bases))
+}
+
+append_fail_row() {
+  local fleet
+  fleet="$(measure fleetText "$(fleet_json)" 2>/dev/null || echo "$repositories × $tags + $bases bases")"
+  printf '| %s | %s | %s | %s | - | - | - | - | - |\n' "$(date -u +%Y-%m-%dT%H:%MZ)" "$(revision)" "$fleet" "$result" >>"$record"
+  echo "perf:scale-anchor: $result (record: $record)"
+}
+trap_cleanup
+
+cd "$root"
+expected=$((repositories * tags + bases))
+echo "perf:scale-anchor: $repositories repositories x $tags tags + $bases bases ($expected images), warm-up ${warmup_s} s, window ${window_s} s"
+
+# seed: the namespace and the fleet registry; it seeds while the images build.
+current=seed
+create_namespace
+kubectl create configmap fleet-size "${kube[@]}" --from-literal=repositories="$repositories" --from-literal=tags="$tags"
+kubectl create "${kube[@]}" -f "$fixtures/fleet-registry.yaml"
+current=build
+okteto build "${okteto_flags[@]}" --namespace "$namespace"
+current=seed
+if ! kubectl wait pod/fleet-registry "${kube[@]}" --for=condition=Ready --timeout=90m; then
+  kubectl logs pod/fleet-registry -c seed --tail=50 "${kube[@]}" >&2 || true
+  echo "perf:scale-anchor: the fleet registry did not turn Ready" >&2
+  exit 1
+fi
+
+# deploy: default chart values (D3); --no-build: the images were built above.
+current=deploy
+okteto deploy "${okteto_flags[@]}" --namespace "$namespace" --no-build --wait --timeout 30m
+poll_health
+
+# logs: every control-plane line from here on, for the Syft and Grype costs (D5).
+current=logs
+stream "$work/control-plane.log" deployment/supply-chain-control-plane "${kube[@]}" &
+streams+=($!)
+
+# driver: connects the fleet and measures in-cluster until its stop rule (D2, D4).
+current=driver
+kubectl create configmap scale-driver "${kube[@]}" --from-file=driver.mjs="$fixtures/driver.mjs" --from-file=measure.mjs="$fixtures/measure.mjs"
+kubectl create configmap scale-driver-settings "${kube[@]}" --from-literal=SCALE_REPOSITORIES="$repositories" \
+  --from-literal=SCALE_TAGS="$tags" --from-literal=SCALE_BASES="$bases" --from-literal=SCALE_WARMUP_S="$warmup_s" \
+  --from-literal=SCALE_WINDOW_S="$window_s"
+kubectl create "${kube[@]}" -f "$fixtures/driver.yaml"
+# Progress only, followed once: the result is read in full when the driver ends.
+(kubectl logs -f pod/scale-driver --pod-running-timeout=10m "${kube[@]}" || true) &
+streams+=($!)
+deadline=$(($(date +%s) + wait_s))
+lookups=0
+while :; do
+  if phase="$(kubectl get pod/scale-driver "${kube[@]}" -o jsonpath='{.status.phase}')"; then
+    lookups=0
+    # Read without an error but no phase: the Pod is gone.
+    [ -n "$phase" ] || { echo "perf:scale-anchor: the driver Pod has no phase" >&2; exit 1; }
+    [ "$phase" != Succeeded ] && [ "$phase" != Failed ] || break
+  else
+    lookups=$((lookups + 1))
+    [ "$lookups" -lt 10 ] || { echo "perf:scale-anchor: the driver Pod could not be read" >&2; exit 1; }
+  fi
+  poll_health
+  [ "$(date +%s)" -lt "$deadline" ] || { echo "perf:scale-anchor: the driver did not finish within 25 h" >&2; exit 1; }
+  # In the background, so SIGTERM is handled at once rather than after the sleep.
+  sleep 30 &
+  wait $!
+done
+poll_health
+# A last full read: the stream may lag behind the container's final lines (repeated lines count once).
+kubectl logs deployment/supply-chain-control-plane "${kube[@]}" >>"$work/control-plane.log" || true
+stop_streams
+kubectl logs pod/scale-driver "${kube[@]}" >"$work/driver.log"
+sed -n 's/^RESULT //p' "$work/driver.log" | tail -n 1 >"$work/result.json"
+if [ "$phase" != Succeeded ] || [ ! -s "$work/result.json" ]; then
+  sed -n 's/^FAIL /perf:scale-anchor: the driver failed: /p' "$work/driver.log" >&2
+  exit 1
+fi
+
+current=logs
+# The control plane logs its SBOM worker count at start; without it the stream caught nothing.
+if ! node -e 'process.exit(require("fs").readFileSync(process.argv[1], "utf8").includes("SBOM generation configured") ? 0 : 1)' "$work/control-plane.log" 2>/dev/null; then
+  echo "perf:scale-anchor: the control-plane log stream caught no start line" >&2
+  exit 1
+fi
+
+# The row: the verdict, every measured number and, on a miss, the R11 evaluation (D6).
+node --input-type=module -e '
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+const [file, resultFile, logFile, healthFile, date, revision, out] = process.argv.slice(1);
+const measure = await import(file);
+const result = JSON.parse(readFileSync(resultFile, "utf8"));
+const costs = measure.toolCosts(readFileSync(logFile, "utf8").split("\n"));
+const health = existsSync(healthFile) ? JSON.parse(readFileSync(healthFile, "utf8")) : { restarts: "-", ooms: "-" };
+const { status } = measure.verdict(result, costs);
+const row = measure.row([date, revision, ...measure.rowCells(result, costs, health, status)]);
+writeFileSync(out, `${status}\n${row}\n${measure.r11Line(costs)}\n`);
+' "$fixtures/measure.mjs" "$work/result.json" "$work/control-plane.log" "$work/health.json" \
+  "$(date -u +%Y-%m-%dT%H:%MZ)" "$(revision)" "$work/row.txt"
+result="$(sed -n 1p "$work/row.txt")"
+sed -n 2p "$work/row.txt" >>"$record"
+echo "perf:scale-anchor: $result (record: $record)"
+sed -n 3p "$work/row.txt"
+finish

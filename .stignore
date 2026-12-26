@@ -1,0 +1,14 @@
+// Keep build output and local state out of the `okteto up` file sync; web/build is synced (okteto.yaml SUPPLY_CHAIN_WEB_ROOT).
+target
+web/node_modules
+web/.svelte-kit
+web/test-results
+web/playwright-report
+.git
+.jj
+.mise
+mise.local.toml
+.pi
+.agents
+_bmad
+_bmad-output

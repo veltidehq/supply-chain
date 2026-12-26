@@ -1,0 +1,177 @@
+{{- /* The control-plane Deployment: web app and REST API on port 8080, agent port 8443 (mTLS, Story 3.1). */ -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "control-plane.fullname" . }}
+  labels:
+    {{- include "control-plane.labels" . | nindent 4 }}
+spec:
+  {{- /* NOTE: no `replicas` (default 1): `okteto up` scales this to 0, and Helm must not reclaim it on redeploy. */}}
+  selector:
+    matchLabels:
+      {{- include "control-plane.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "control-plane.labels" . | nindent 8 }}
+        # The umbrella's egress policy selects this label (with the instance), as on the migration Job.
+        app.kubernetes.io/component: control-plane
+        {{ include "supply-chain.objectStoreClientLabel" . }}
+      annotations:
+        # ponytail: the settings ConfigMap is the umbrella's (airGapped is not visible here), so a hash
+        # cannot follow it; the Pod restarts on every upgrade instead. Upgrade path: settings under global.
+        supply-chain.veltide.internal/release-revision: {{ .Release.Revision | quote }}
+    spec:
+      serviceAccountName: {{ include "control-plane.fullname" . }}
+      # The token reads the one database claim (role.yaml); an external database needs no token.
+      automountServiceAccountToken: {{ include "supply-chain.postgres.bundled" . | eq "true" }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: control-plane
+          image: {{ include "control-plane.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "supply-chain.settingsName" . }}
+          env:
+            {{- include "supply-chain.secretEnv" (dict "context" . "owner" false) | nindent 12 }}
+            - name: SUPPLY_CHAIN_AGENT_LISTEN_ADDR
+              value: {{ printf "0.0.0.0:%v" .Values.agentPort.port | quote }}
+            - name: SUPPLY_CHAIN_AGENT_CERTIFICATE_LIFETIME
+              value: {{ .Values.agentPort.certificateLifetime | toString | quote }}
+            - name: SUPPLY_CHAIN_AGENT_TOKEN_LIFETIME
+              value: {{ .Values.agentPort.tokenLifetime | toString | quote }}
+            - name: SUPPLY_CHAIN_AGENT_STALE_AFTER
+              value: {{ .Values.agentPort.staleAfter | toString | quote }}
+            - name: SUPPLY_CHAIN_AGENT_DISCONNECTED_AFTER
+              value: {{ .Values.agentPort.disconnectedAfter | toString | quote }}
+            - name: SUPPLY_CHAIN_AGENT_ADDRESS
+              value: {{ include "control-plane.agentAddress" . | quote }}
+            {{- if .Values.agentPort.tls.secretName }}
+            # The operator's server chain (DW-115); only this Pod mounts its private key.
+            - name: SUPPLY_CHAIN_AGENT_TLS_CERT_FILE
+              value: /etc/supply-chain/agent-tls/tls.crt
+            - name: SUPPLY_CHAIN_AGENT_TLS_KEY_FILE
+              value: /etc/supply-chain/agent-tls/tls.key
+            {{- end }}
+            - name: SUPPLY_CHAIN_REENUMERATE_INTERVAL
+              value: {{ .Values.enumeration.interval | toString | quote }}
+            - name: SUPPLY_CHAIN_FEEDS_UPDATE_INTERVAL
+              value: {{ .Values.feeds.updateInterval | toString | quote }}
+            {{- with .Values.feeds.bundle.trustedPublicKeys }}
+            - name: SUPPLY_CHAIN_BUNDLE_TRUSTED_PUBLIC_KEYS
+              value: {{ join "\n" . | quote }}
+            {{- end }}
+            - name: SUPPLY_CHAIN_ENRICHMENT_UPDATE_INTERVAL
+              value: {{ .Values.enrichment.updateInterval | toString | quote }}
+            - name: SUPPLY_CHAIN_OSV_MODE
+              value: {{ .Values.enrichment.osv.mode | quote }}
+            - name: SUPPLY_CHAIN_OSV_EXCLUDE
+              value: {{ .Values.enrichment.osv.exclude | toJson | quote }}
+            - name: SUPPLY_CHAIN_STALE_AFTER_VULNERABILITY_DB
+              value: {{ .Values.freshness.staleAfter.vulnerabilityDb | toString | quote }}
+            - name: SUPPLY_CHAIN_STALE_AFTER_KEV
+              value: {{ .Values.freshness.staleAfter.kev | toString | quote }}
+            - name: SUPPLY_CHAIN_STALE_AFTER_EPSS
+              value: {{ .Values.freshness.staleAfter.epss | toString | quote }}
+            - name: SUPPLY_CHAIN_STALE_AFTER_CVE_LIST
+              value: {{ .Values.freshness.staleAfter.cveList | toString | quote }}
+            - name: SUPPLY_CHAIN_STALE_AFTER_OSV
+              value: {{ .Values.freshness.staleAfter.osv | toString | quote }}
+            - name: SUPPLY_CHAIN_STALE_AFTER_END_OF_LIFE
+              value: {{ .Values.freshness.staleAfter.endOfLife | toString | quote }}
+            - name: SUPPLY_CHAIN_BUNDLE_STALE_AFTER
+              value: {{ .Values.freshness.bundleStaleAfter | toString | quote }}
+            - name: SUPPLY_CHAIN_LEDGER_CHECKPOINT_INTERVAL
+              value: {{ .Values.evidence.checkpointInterval | toString | quote }}
+            # The checkpoint signing key reaches this Pod as files only: it has no right on Secrets.
+            - name: SUPPLY_CHAIN_SIGNING_KEY_DIR
+              value: /etc/supply-chain/signing
+            {{- with .Values.signing.previousPublicKeys }}
+            - name: SUPPLY_CHAIN_SIGNING_PREVIOUS_PUBLIC_KEYS
+              value: {{ join "\n" . | quote }}
+            {{- end }}
+            # The trusted signers of artifact signature checks; empty: Settings → Policy sets them.
+            - name: SUPPLY_CHAIN_SIGNATURES_TRUSTED_SIGNERS
+              value: {{ .Values.signatures.trustedSigners | default list | toJson | quote }}
+            {{- with .Values.signatures.trustedRoot }}
+            - name: SUPPLY_CHAIN_SIGNATURES_TRUSTED_ROOT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- /* not `with`: it drops 0, which the binary must see to refuse it */}}
+            {{- $workers := .Values.sbom.workers }}
+            {{- if and (not (kindIs "invalid" $workers)) (ne (toString $workers) "") }}
+            - name: SUPPLY_CHAIN_SBOM_WORKERS
+              value: {{ $workers | toString | quote }}
+            {{- end }}
+            {{- $scanWorkers := .Values.scan.workers }}
+            {{- if and (not (kindIs "invalid" $scanWorkers)) (ne (toString $scanWorkers) "") }}
+            - name: SUPPLY_CHAIN_SCAN_WORKERS
+              value: {{ $scanWorkers | toString | quote }}
+            {{- end }}
+            {{- $syftTimeout := .Values.sbom.timeout }}
+            {{- if and (not (kindIs "invalid" $syftTimeout)) (ne (toString $syftTimeout) "") }}
+            - name: SUPPLY_CHAIN_SBOM_TIMEOUT
+              value: {{ $syftTimeout | toString | quote }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: agent
+              containerPort: {{ .Values.agentPort.port }}
+          # Ready once the database answers, the schema is current and the bucket exists.
+          readinessProbe:
+            httpGet:
+              path: /api/v1/readyz
+              port: http
+            periodSeconds: 5
+            # NOTE: readyz may wait 3 s for a database connection and 5 s for S3.
+            timeoutSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/v1/healthz
+              port: http
+            initialDelaySeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: scratch
+              mountPath: /tmp
+            - name: feeds
+              mountPath: /var/lib/supply-chain/feeds
+            - name: signing-key
+              mountPath: /etc/supply-chain/signing
+              readOnly: true
+            {{- if .Values.agentPort.tls.secretName }}
+            - name: agent-tls
+              mountPath: /etc/supply-chain/agent-tls
+              readOnly: true
+            {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        # Syft's and Grype's working folders and layer downloads, one per run, removed after it.
+        - name: scratch
+          emptyDir:
+            sizeLimit: {{ .Values.sbom.scratchSizeLimit | quote }}
+        # The Grype DB, one folder per version (SUPPLY_CHAIN_FEEDS_DIR default).
+        # ponytail: a Pod restart downloads only the newest DB again, so the previous one is gone until
+        # the next update; upgrade path: a volume claim (Story 4.6).
+        - name: feeds
+          emptyDir:
+            sizeLimit: {{ .Values.feeds.sizeLimit | quote }}
+        # The ledger checkpoint signing key (Story 4.11); only this Pod mounts it.
+        - name: signing-key
+          secret:
+            secretName: {{ include "control-plane.signingSecret" . | quote }}
+        {{- with .Values.agentPort.tls.secretName }}
+        - name: agent-tls
+          secret:
+            secretName: {{ . | quote }}
+        {{- end }}

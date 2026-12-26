@@ -1,0 +1,106 @@
+{{- /* Single-instance Postgres-AGE with its data on a PersistentVolumeClaim (NFR10). */ -}}
+{{- if include "supply-chain.postgres.bundled" . }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "postgresAge.fullname" . }}
+  labels:
+    {{- include "postgresAge.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "postgresAge.fullname" . }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "supply-chain.postgresAge.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "postgresAge.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        # The `postgres` user of the image.
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: {{ .Values.image }}
+          imagePullPolicy: IfNotPresent
+          args: [postgres, -c, shared_preload_libraries=age]
+          env:
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "supply-chain.postgres.superuserSecret" . }}
+                  key: password
+            - name: SUPPLY_CHAIN_OWNER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "supply-chain.postgres.ownerSecret" . }}
+                  key: password
+            - name: SUPPLY_CHAIN_APP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "supply-chain.postgres.appSecret" . }}
+                  key: password
+          ports:
+            - name: postgres
+              containerPort: 5432
+          # NOTE: the 1 s default restarted a healthy Postgres 5 times in 2 h when the node was short of CPU (DW-111).
+          readinessProbe:
+            exec:
+              command: [pg_isready, -h, 127.0.0.1, -U, postgres]
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: [pg_isready, -h, 127.0.0.1, -U, postgres]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: init
+          configMap:
+            name: {{ include "postgresAge.fullname" . }}-init
+            defaultMode: 0555
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          {{- include "supply-chain.postgresAge.selectorLabels" . | nindent 10 }}
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size }}
+{{- end }}

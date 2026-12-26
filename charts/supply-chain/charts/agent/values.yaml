@@ -1,0 +1,51 @@
+# Values for the read-only cluster agent; the umbrella chart or `okteto.yaml` sets image.ref.
+# The umbrella chart and its README name each value with the `agent.` prefix; this chart alone (the
+# install one-liner) takes the names below without it, and an `agent.` value refuses the render.
+image:
+  # Required: `repository@sha256:<digest>` (or `repository:tag@sha256:<digest>`). An air-gapped
+  # install names its internal mirror here, for example `mirror.internal:5000/supply-chain-agent@sha256:...`.
+  ref: ""
+  pullPolicy: IfNotPresent
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+# The control plane's agent port (`control-plane.agentPort`), as `host:port`, for example
+# `agents.supply-chain.example:8443`. Empty: the agent starts and waits, with one log line.
+controlPlane:
+  address: ""
+  # PEM certificates of the CA that issued `control-plane.agentPort.tls.secretName` (for example
+  # `--set-file agent.controlPlane.caBundle=ca.pem`; `controlPlane.caBundle` for this chart alone).
+  # Set: the agent trusts that CA for the host of `address` instead of the built-in CA, and still
+  # enrols only with the CA that the token names.
+  # Put only that issuing CA here: enrolment sends the token to any server the bundle trusts.
+  caBundle: ""
+
+# How reports reach the agent port: `auto` (gRPC first at each reconnect, then HTTPS long-poll at
+# once when gRPC cannot connect or fails within 60 s), `grpc` or `long-poll` (one HTTP/1.1 POST per
+# report, for networks that block HTTP/2). Any other value refuses the render.
+transport: auto
+
+# An HTTP proxy for every call to the agent port (not to the Kubernetes API):
+# `http://[user:password@]host:port`. Percent-encode a reserved character in the user or password
+# (a comma also, as `%2C`: `--set` splits on it). The agent opens a `CONNECT` tunnel through it, so
+# TLS stays end to end. Another scheme or a path refuses the start. Empty: the agent dials directly
+# and ignores the proxy variables of its environment. The URL goes into the agent's Secret.
+proxy:
+  url: ""
+
+# The single-use enrollment token from Settings → Connections (an admin creates it; valid for
+# `control-plane.agentPort.tokenLifetime`).
+# It goes into a Secret that only the agent reads. After enrolment the agent keeps its key and
+# certificate in its identity Secret, so the token is no longer needed.
+enrollment:
+  token: ""
+
+# What the agent reads: `cluster` (a ClusterRole; every namespace) or `namespace` (a Role with the
+# same rules; only the release namespace, for a namespace that cannot create cluster objects).
+watch:
+  scope: cluster

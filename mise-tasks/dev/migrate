@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+#MISE description="Dev loop: okteto deploy into SUPPLY_CHAIN_NAMESPACE again, so the chart migration hook applies new migrations; it also recreates the mise run dev Pod, which then rebuilds"
+set -euo pipefail
+: "${VELTIDE_OKTETO_CONTEXT:?is not set; copy mise.local.toml.example to mise.local.toml}"
+: "${SUPPLY_CHAIN_NAMESPACE:?is not set; copy mise.local.toml.example to mise.local.toml}"
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+
+# The migration Job is a pre-upgrade hook: the redeploy builds the image with the new migration and runs it.
+exec okteto deploy --context "$VELTIDE_OKTETO_CONTEXT" --namespace "$SUPPLY_CHAIN_NAMESPACE" --file okteto.yaml

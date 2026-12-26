@@ -1,0 +1,13 @@
+Supply Chain {{ .Chart.AppVersion }} is installed in namespace {{ .Release.Namespace }}.
+
+The control plane reports ready after the migration Job has finished:
+  kubectl --namespace {{ .Release.Namespace }} wait --for=condition=complete --timeout=15m job/{{ printf "%s-migrate" .Release.Name | trunc 63 | trimSuffix "-" }}
+{{- if index .Values "control-plane" "enabled" }}
+
+Open the web app:
+  kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ printf "%s-control-plane" .Release.Name | trunc 63 | trimSuffix "-" }} 8080:{{ index .Values "control-plane" "service" "port" | default 8080 }}
+  then browse to http://localhost:8080
+
+Sign in as {{ .Values.global.auth.bootstrapAdmin.username | quote }}. Read the bootstrap admin password from its Secret:
+  kubectl --namespace {{ .Release.Namespace }} get secret {{ include "supply-chain.bootstrapAdmin.secret" . }} -o jsonpath='{.data.password}' | base64 -d
+{{- end }}

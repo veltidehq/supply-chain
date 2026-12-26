@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+#MISE description="Generate the Rust server types (openapi-generator in an okteto test container), the TS types and the RBAC policy table from api/openapi.yaml"
+set -euo pipefail
+: "${VELTIDE_OKTETO_CONTEXT:?is not set; copy mise.local.toml.example to mise.local.toml}"
+: "${SUPPLY_CHAIN_NAMESPACE:?is not set; copy mise.local.toml.example to mise.local.toml}"
+
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+root="$(cd "${1:-$repo}" && pwd)"
+# Generated paths, relative to the root. `check/api` compares the same paths.
+rust_out="control-plane/src/httpapi/server/generated"
+ts_out="web/src/lib/api/schema.d.ts"
+policy_out="control-plane/src/auth/generated/operations.json"
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+# Okteto runs `git` when it works inside a Git repository, so `okteto test` runs in a scratch
+# directory that holds only the spec, the generator manifest and its template (no VCS command, AC-6).
+mkdir -p "$work/api" "$work/templates"
+cp "$root/api/openapi.yaml" "$work/api/openapi.yaml"
+cp "$repo/mise-tasks/gen/okteto.yml" "$work/okteto.yml"
+cp -R "$repo/mise-tasks/gen/rust-axum" "$work/templates/rust-axum"
+(cd "$work" && okteto test generate --context "$VELTIDE_OKTETO_CONTEXT" --namespace "$SUPPLY_CHAIN_NAMESPACE" \
+  --file okteto.yml --name "supply-chain-gen-api-$$-$RANDOM" --timeout 5m)
+
+if [ ! -f "$work/out/rust/src/lib.rs" ]; then
+  echo "gen:api: okteto test returned no Rust output in out/rust" >&2
+  exit 1
+fi
+rm -rf "${root:?}/$rust_out"
+mkdir -p "$(dirname "$root/$rust_out")"
+# The generator's own manifest floats its versions; server/Cargo.toml is the one that builds.
+rm -f "$work/out/rust/Cargo.toml"
+cp -R "$work/out/rust" "$root/$rust_out"
+
+mkdir -p "$(dirname "$root/$ts_out")"
+[ -d "$repo/web/node_modules" ] || (cd "$repo/web" && npm ci --no-audit --no-fund)
+(cd "$repo/web" && npx --no -- openapi-typescript "$work/api/openapi.yaml" --output "$root/$ts_out")
+# The RBAC policy table (Story 1.4): one entry per operation, read by control-plane/src/auth/rbac.rs.
+mkdir -p "$(dirname "$root/$policy_out")"
+yq -o=json '[.paths | to_entries | .[] | .key as $path | .value | to_entries | .[]
+  | select(.key == "get" or .key == "put" or .key == "post" or .key == "delete" or .key == "options" or .key == "head" or .key == "patch" or .key == "trace")
+  | {"method": (.key | upcase), "path": $path, "operation_id": .value.operationId,
+     "role": .value["x-supply-chain-role"],
+     "public": ((.value.security | tag) == "!!seq" and (.value.security | length) == 0),
+     "role_setting": (.value["x-supply-chain-role-setting"] // null),
+     "ci_token": (.value["x-supply-chain-ci-token"] == true)}]' "$work/api/openapi.yaml" >"$root/$policy_out"
+echo "gen:api: wrote $rust_out, $ts_out and $policy_out under $root"

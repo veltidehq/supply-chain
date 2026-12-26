@@ -1,0 +1,112 @@
+# Default values install everything with no further configuration: the control plane, the agent,
+# bundled Postgres-AGE and bundled SeaweedFS. charts/supply-chain/README.md documents every value.
+# Images are referenced by digest only (`repository@sha256:<digest>`). `okteto.yaml` sets the two
+# Supply Chain images from the Okteto build; there is no floating default.
+
+# true: the control plane makes no outbound connection except to its database and object store,
+# and the egress NetworkPolicy below is on (NFR4). `GET /api/v1/instance` reports it.
+airGapped: false
+
+networkPolicy:
+  # The egress policy only; the ingress policy of the bundled object store does not depend on it.
+  # Empty: follow airGapped. true or false overrides it. Needs a CNI that enforces egress policies.
+  enabled: ""
+  # Extra egress rules, appended unchanged: external endpoints by address, or DNS when the cluster
+  # DNS Pods are not `k8s-app=kube-dns` in `kube-system` on port 53.
+  extraEgress: []
+
+global:
+  postgres:
+    # Set `host` to use an external Postgres-AGE; the bundled one is then not rendered.
+    external:
+      host: ""
+      port: 5432
+      database: supply-chain
+      # disable, allow, prefer, require, verify-ca or verify-full.
+      sslMode: require
+      ownerUser: supply_chain_owner
+      appUser: supply_chain_app
+      # Existing Secrets with the key `password`; the control plane reads only appSecret.
+      ownerSecret: ""
+      appSecret: ""
+      # The storage that the database may use, as bytes or a quantity (200Gi); the storage health
+      # warns against it. Empty: no budget, so `GET /api/v1/health` reports sizes only.
+      budget: ""
+  objectStore:
+    # Set `endpoint` to use an external S3 store; the bundled SeaweedFS is then not rendered.
+    external:
+      endpoint: ""
+      bucket: supply-chain
+      region: us-east-1
+      pathStyle: true
+      # Existing Secret with the keys `access-key-id` and `secret-access-key`.
+      secret: ""
+  credentials:
+    # Existing Secret with the key `master-key` (at least 32 characters) that encrypts the stored
+    # registry credentials, and optionally `previous-master-key` during a rotation. Empty: the chart
+    # generates and keeps `<release>-master-key`. GitOps tools that do not run `lookup` need this.
+    existingSecret: ""
+  auth:
+    bootstrapAdmin:
+      # The admin who signs in with a password; works also when OIDC is down.
+      username: admin
+      # Existing Secret with the key `password`. Empty: the chart generates and keeps one.
+      existingSecret: ""
+    # Durations: a whole number with s, m or h.
+    session:
+      idleTimeout: 8h
+      maxLifetime: 24h
+    # ponytail: kept in the control plane's memory, so one replica only and a restart resets them.
+    signInLimits:
+      # Failures for one username within usernameWindow that block it for usernameBlock.
+      usernameFailures: 5
+      usernameWindow: 15m
+      usernameBlock: 15m
+      # Attempts from one TCP peer address within addressWindow; behind a proxy, all clients share one.
+      addressAttempts: 20
+      addressWindow: 15m
+    # OIDC sign-in (authorization code flow with PKCE). Empty issuer: off, only the bootstrap admin.
+    # With the egress policy on, add the issuer to networkPolicy.extraEgress.
+    oidc:
+      issuer: ""
+      # Required with an issuer.
+      clientId: ""
+      # Existing Secret with the key `client-secret`; empty: a public client (PKCE only).
+      existingSecret: ""
+      # Required with an issuer: https://<host>/api/v1/auth/oidc/callback, registered at the IdP.
+      redirectUrl: ""
+      scopes: [openid, profile, email]
+      # The username claim; email, then sub, when it is absent.
+      usernameClaim: preferred_username
+      # One top-level ID-token claim (a string or a list of strings); the highest mapped role wins.
+      roleClaim: groups
+      # Claim values per role; a user whose values map to no role is denied.
+      roles:
+        admin: []
+        analyst: []
+        auditor: []
+
+storage:
+  # `GET /api/v1/health` warns when the database uses this share (%) of its volume or budget.
+  headroomWarningPercent: 80
+
+# The `supply-chain migrate` hook Job (post-install, pre-upgrade).
+migration:
+  # How long it retries the first database connection.
+  timeout: 10m
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+control-plane:
+  enabled: true
+  image:
+    ref: ""
+
+agent:
+  enabled: true
+  image:
+    ref: ""

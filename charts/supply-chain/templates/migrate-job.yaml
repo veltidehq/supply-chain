@@ -1,0 +1,57 @@
+{{- /* `supply-chain migrate` as the owner login: River and sqlx migrations, grants, bucket. A hook, so it runs before
+the control plane can be ready; a failed Job stays for inspection until the next hook run. */ -}}
+{{- if index .Values "control-plane" "enabled" }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-migrate" .Release.Name | trunc 63 | trimSuffix "-" }}
+  labels:
+    {{- include "supply-chain.labels" . | nindent 4 }}
+    app.kubernetes.io/name: supply-chain-migrate
+  annotations:
+    helm.sh/hook: post-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  # `migrate` retries the database itself; a Pod retry would only repeat a clear failure.
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        {{- include "supply-chain.binaryPodLabels" . | nindent 8 }}
+        app.kubernetes.io/name: supply-chain-migrate
+        app.kubernetes.io/part-of: supply-chain
+        {{ include "supply-chain.objectStoreClientLabel" . }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: {{ include "supply-chain.controlPlaneImage" . }}
+          imagePullPolicy: IfNotPresent
+          args: [migrate]
+          env:
+            {{- range $name, $value := include "supply-chain.settings" . | fromYaml }}
+            {{- if and (ne $name "SUPPLY_CHAIN_DB_USER") (not (hasPrefix "SUPPLY_CHAIN_OIDC_" $name)) }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- end }}
+            - name: SUPPLY_CHAIN_DB_USER
+              value: {{ include "supply-chain.postgres.ownerUser" . | quote }}
+            - name: SUPPLY_CHAIN_DB_APP_USER
+              value: {{ include "supply-chain.postgres.appUser" . | quote }}
+            - name: SUPPLY_CHAIN_MIGRATE_TIMEOUT
+              value: {{ .Values.migration.timeout | quote }}
+            {{- include "supply-chain.secretEnv" (dict "context" . "owner" true) | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml .Values.migration.resources | nindent 12 }}
+{{- end }}
