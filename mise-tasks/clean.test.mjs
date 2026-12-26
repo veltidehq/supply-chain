@@ -12,7 +12,7 @@ const KEPT = 'b20b19c52211495b';
 const OLD = '1a1c82dc0d886305';
 
 /** Runs a copy of the task in a small repository whose `cargo` reports the lines in CARGO_REPORT. */
-function run(t, { report, incrementalBytes = 1, args = [], usedKb } = {}) {
+function run(t, { report, incrementalBytes = 1, args = [], usedKb, targetDir } = {}) {
 	const root = mkdtempSync(join(tmpdir(), 'clean-task-'));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
 	const target = join(root, 'target');
@@ -57,7 +57,7 @@ function run(t, { report, incrementalBytes = 1, args = [], usedKb } = {}) {
 		env: {
 			...process.env,
 			PATH: `${join(root, 'bin')}${delimiter}${process.env.PATH}`,
-			CARGO_TARGET_DIR: target,
+			CARGO_TARGET_DIR: targetDir ? join(root, targetDir) : target,
 			CARGO_REPORT: join(root, 'report.jsonl'),
 			TMPDIR: join(root, 'tmp'),
 			XDG_CACHE_HOME: join(root, 'cache'),
@@ -120,3 +120,8 @@ test('clean --if-above deletes nothing at or below the limit, and cleans above i
 	assert.ok(wrong.present('target/debug/build/serde/0123456789abcdef'));
 });
 
+test('clean --if-above accepts a new clone without a build folder', (t) => {
+	const { status, output } = run(t, { args: ['--if-above', '1'], targetDir: 'no-build-yet' });
+	assert.equal(status, 0, output);
+	assert.equal(output, '');
+});

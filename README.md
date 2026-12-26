@@ -35,6 +35,8 @@ External database and object store, air-gapped mode, the agent port and every ot
 ```sh
 mise install
 cp mise.local.toml.example mise.local.toml   # then fill in the three site values
+# Linux only, once per machine: the system libraries of Chromium for `mise run e2e` (asks for sudo).
+(cd web && mise x -- npm ci && mise x -- npx --no -- playwright install-deps chromium)
 # jj has no hooks: `jj push` runs the fast checks before it pushes (once per machine).
 jj config set --user aliases.push '["util", "exec", "--", "mise", "run", "push", "--"]'
 ```

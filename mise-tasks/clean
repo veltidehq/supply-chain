@@ -8,6 +8,8 @@ target="${CARGO_TARGET_DIR:-$root/target}/debug"
 if [ "${1:-}" = "--if-above" ]; then
   limit="${2:?--if-above needs a number of GiB}"
   [[ "$limit" =~ ^[0-9]+$ ]] || { echo "clean: --if-above needs a whole number of GiB, not '$limit'" >&2; exit 2; }
+  # A new clone has no build folder yet, and `du` fails on a missing one.
+  [ -d "$(dirname "$target")" ] || exit 0
   used_kb="$(du -sk "$(dirname "$target")" 2>/dev/null | cut -f1)"
   if [ "$limit" -eq 0 ] || [ "${used_kb:-0}" -le $((limit * 1024 * 1024)) ]; then exit 0; fi
   echo "clean: the build folder holds $((used_kb / 1024 / 1024)) GiB, above the limit of $limit GiB; keeping only the latest build"
