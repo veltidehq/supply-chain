@@ -794,8 +794,12 @@ deterministic check for it at the next RV.
 - `_bmad-output/` is private and not in this repository. `web/src/lib/theme/design-tokens.md` holds the design tokens
   that the theme tests need.
 - The `github-actions` MCP server is removed, as in Fixes and Infra: agents use `gh run view`.
-- To do outside: the runner group must accept `ci.yml` and `build.yml` of this repository, the runners must
-  provide `SUPPLY_CHAIN_NAMESPACE`, and `main` needs its ruleset. The cluster tiers have no result here until then.
+- The `veltide-arc` runners set no namespace for a product, so `ci.yml` and `build.yml` name `supply-chain-gate`. The job
+  `cluster` keeps its Cargo build in its own folder on the shared cache volume.
+- Done outside: the persistent Okteto namespace `supply-chain-gate`; the runner group accepts `ci.yml` and `build.yml` on `develop`; fork approval, private vulnerability
+  reporting, secret scanning and push protection are on.
+- To do outside: the network policy of `veltide-arc` for `supply-chain-test-db`, `build.yml`
+  on `main` in the runner group, and the `main` ruleset. The cluster tiers have no result here until then.
 
 ## Open items
 

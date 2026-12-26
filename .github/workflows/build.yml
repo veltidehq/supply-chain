@@ -15,6 +15,8 @@ jobs:
   build:
     # ARC scale set label, declared in .github/actionlint.yaml.
     runs-on: veltide-arc
+    env:
+      SUPPLY_CHAIN_NAMESPACE: supply-chain-gate
     outputs:
       control_plane_image: ${{ steps.build.outputs.control_plane_image }}
       agent_image: ${{ steps.build.outputs.agent_image }}

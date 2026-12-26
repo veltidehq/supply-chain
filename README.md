@@ -88,7 +88,8 @@ pull request. `mise run renovate` previews it locally as a dry run.
 
 Repository setup (outside this repository): an ARC scale set named `veltide-arc` for the
 veltidehq organisation (GitOps `devops/arc`) whose runners provide `VELTIDE_OKTETO_CONTEXT`,
-`VELTIDE_KUBE_CONTEXT`, `SUPPLY_CHAIN_NAMESPACE` and an Okteto identity; the Mend Renovate app (Renovate Only, Interactive mode); workflow approval required for all external
+`VELTIDE_KUBE_CONTEXT` and an Okteto identity, and whose network policy permits the Pod `supply-chain-test-db`; the Okteto
+namespace `supply-chain-gate`, which the workflows name; the Mend Renovate app (Renovate Only, Interactive mode); workflow approval required for all external
 contributors on every public veltidehq repository, because any of them can use these runners.
 
 ## Licence

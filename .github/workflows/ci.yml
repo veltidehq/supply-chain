@@ -33,8 +33,12 @@ jobs:
 
   cluster:
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
-    # veltidehq ARC scale set; the runner provides the SUPPLY_CHAIN_* site values (README).
+    # veltidehq ARC scale set; the runner provides the VELTIDE_* site values (README).
     runs-on: veltide-arc
+    env:
+      SUPPLY_CHAIN_NAMESPACE: supply-chain-gate
+      # Its own folder on the shared cache volume, which other products use too.
+      CARGO_TARGET_DIR: /cache/veltide/cargo-target/supply-chain
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
