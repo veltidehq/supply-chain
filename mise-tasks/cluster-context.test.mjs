@@ -58,6 +58,8 @@ import { fileURLToPath } from 'node:url';
 const TASKS_DIR = fileURLToPath(new URL('.', import.meta.url));
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DEV_NAMESPACE = 'val-15-dev-namespace';
+// Okteto gives this Service the host `<service>-<namespace>`, and a DNS label has at most 63 characters.
+const PUBLIC_SERVICE = 'supply-chain-agent-port';
 const OWNER = 'val-15-owner';
 const DIGEST = `sha256:${'c'.repeat(64)}`;
 
@@ -267,6 +269,10 @@ function runCase(dir, bin, kase, variables, extra = {}) {
 		namespaceCreateWithoutUseFalse: clusterCalls
 			.filter(({ tool, words }) => tool === 'okteto' && words[0] === 'namespace' && words[1] === 'create' && !hasUseFalse(words))
 			.map(({ args }) => `okteto ${args}`),
+		hostNamesTooLong: clusterCalls
+			.filter(({ tool, words }) => tool === 'okteto' && words[0] === 'namespace' && words[1] === 'create')
+			.map(({ words }) => `${PUBLIC_SERVICE}-${words[2]}`)
+			.filter((host) => host.length > 63),
 		called: (tool, word) => parsed.some((call) => call.tool === tool && (word === undefined || call.words.includes(word))),
 		helmCalls: parsed.filter(({ tool }) => tool === 'helm'),
 		craneCalls: parsed.filter(({ tool }) => tool === 'crane'),
@@ -332,6 +338,7 @@ test('VAL-15 cluster tasks require and pass an explicit Okteto and kube context'
 			oktetoFlagsBeforeSubcommand: run.subcommandAfterFlag,
 			callsWithoutNamespace: run.namespaceGaps,
 			namespaceCreateWithoutUseFalse: run.namespaceCreateWithoutUseFalse,
+			hostNamesTooLong: run.hostNamesTooLong,
 			clusterHelmCalls: run.helmCalls.filter(({ words }) => !LOCAL_HELM_COMMANDS.includes(words[0])).map(({ args }) => args),
 			escapes: run.escapes,
 		};
@@ -346,6 +353,7 @@ test('VAL-15 cluster tasks require and pass an explicit Okteto and kube context'
 			oktetoFlagsBeforeSubcommand: [],
 			callsWithoutNamespace: [],
 			namespaceCreateWithoutUseFalse: [],
+			hostNamesTooLong: [],
 			clusterHelmCalls: [],
 			escapes: [],
 		})),

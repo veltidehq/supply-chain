@@ -21,7 +21,7 @@ bases=30
 # The driver stops 24 h after connect (D2); the task waits one hour more for it.
 wait_s=$((25 * 3600))
 okteto_flags=(--context "$VELTIDE_OKTETO_CONTEXT" --file okteto.yaml)
-namespace="supply-chain-perf-$(date +%Y%m%d%H%M%S)-$$-$RANDOM"
+namespace="supply-chain-perf-$(date +%y%m%d%H%M%S)-$RANDOM"
 kube=(--context "$VELTIDE_KUBE_CONTEXT" --namespace "$namespace")
 control_plane=(--selector app.kubernetes.io/name=supply-chain-control-plane)
 work="$(mktemp -d)"

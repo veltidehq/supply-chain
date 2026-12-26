@@ -30,7 +30,7 @@ wait_s=$((40 * 3600))
 # NOTE: test-only override of the 30 s poll.
 poll_s="${SUPPLY_CHAIN_REEVAL_POLL_S:-30}"
 okteto_flags=(--context "$VELTIDE_OKTETO_CONTEXT" --file okteto.yaml)
-namespace="supply-chain-perf-$(date +%Y%m%d%H%M%S)-$$-$RANDOM"
+namespace="supply-chain-perf-$(date +%y%m%d%H%M%S)-$RANDOM"
 kube=(--context "$VELTIDE_KUBE_CONTEXT" --namespace "$namespace")
 control_plane=(--selector app.kubernetes.io/name=supply-chain-control-plane)
 work="$(mktemp -d)"

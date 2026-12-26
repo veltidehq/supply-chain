@@ -11,7 +11,7 @@ record="${SUPPLY_CHAIN_MINUTE29_RECORD:-$root/perf/minute-29/record.md}"
 # NOTE: SUPPLY_CHAIN_MINUTE29_BUDGET_MS is a test-only override; the rule is 30 minutes.
 budget_ms="${SUPPLY_CHAIN_MINUTE29_BUDGET_MS:-$((30 * 60 * 1000))}"
 okteto_flags=(--context "$VELTIDE_OKTETO_CONTEXT" --file okteto.yaml)
-namespace="supply-chain-perf-$(date +%Y%m%d%H%M%S)-$$-$RANDOM"
+namespace="supply-chain-perf-$(date +%y%m%d%H%M%S)-$RANDOM"
 kube=(--context "$VELTIDE_KUBE_CONTEXT" --namespace "$namespace")
 work="$(mktemp -d)"
 created=""

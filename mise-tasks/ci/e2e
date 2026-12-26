@@ -45,7 +45,7 @@ trap 'exit 143' TERM
 cd "$root"
 # Remove only this task's stale reports, before a deploy can fail: the rest of web/test-results is local Playwright output.
 rm -f web/test-results/e2e.xml web/test-results/e2e-durability.xml web/test-results/e2e-airgap.xml "$reports/e2e.xml"
-namespace="supply-chain-ci-$(date +%Y%m%d%H%M%S)-$$-$RANDOM"
+namespace="supply-chain-ci-$(date +%y%m%d%H%M%S)-$RANDOM"
 echo "ci:e2e: creating namespace $namespace"
 # Set first: an interrupt during the create must still delete the namespace.
 created=1
