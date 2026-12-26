@@ -798,8 +798,9 @@ deterministic check for it at the next RV.
   `cluster` keeps its Cargo build in its own folder on the shared cache volume.
 - Done outside: the persistent Okteto namespace `supply-chain-gate`; the runner group accepts `ci.yml` and `build.yml` on `develop`; fork approval, private vulnerability
   reporting, secret scanning and push protection are on.
-- To do outside: the network policy of `veltide-arc` for `supply-chain-test-db`, `build.yml`
-  on `main` in the runner group, and the `main` ruleset. The cluster tiers have no result here until then.
+- GitOps `devops/arc` lets `veltide-arc` reach the Pod `supply-chain-test-db` (commit `604bf40`).
+- To do outside: `build.yml` on `main` in the runner group, and the `main` ruleset. The cluster tiers have no result
+  here until the first green run on `develop`.
 
 ## Open items
 
