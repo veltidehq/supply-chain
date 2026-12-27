@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::blackbox::{
     Settings, TestResult,
-    database::{Database, MIGRATE_LIMIT, Missing, sqlstate},
+    database::{Database, MIGRATE_LIMIT, Missing, Store, sqlstate},
     s3_stub::S3Stub,
 };
 use sqlx::{AssertSqlSafe, PgConnection, PgPool, query_scalar};
@@ -191,6 +191,36 @@ fn migrate_retries_then_names_the_host() -> TestResult {
         "the password is in the output:\n{}",
         run.output
     );
+    Ok(())
+}
+
+/// The rights on the database itself, with the logins of `database` under fixed names.
+async fn database_rights(database: &Database) -> TestResult<Vec<String>> {
+    let rights = "SELECT replace(replace(a::text, $1, 'owner'), $2, 'app') \
+         FROM pg_database, unnest(datacl) AS a WHERE datname = current_database() ORDER BY 1";
+    Ok(query_scalar(rights)
+        .bind(&database.owner)
+        .bind(&database.app)
+        .fetch_all(&mut database.superuser().await?)
+        .await?)
+}
+
+/// `CREATE DATABASE ... TEMPLATE` copies no rights on the database itself, so `template::copy` sets them.
+#[sqlx::test(migrations = false)]
+async fn a_copy_of_the_template_has_the_database_rights_of_a_migrated_one(
+    superuser: PgPool,
+) -> TestResult {
+    let migrated = Database::create(&superuser, "original", Missing::Nothing).await?;
+    let object_store = S3Stub::start(true)?;
+    let run = migrated
+        .owner_settings(&object_store.endpoint())
+        .migrate("30s", MIGRATE_LIMIT)?;
+    assert_eq!(run.code, Some(0), "migrate:\n{}", run.output);
+    let expected = database_rights(&migrated).await?;
+    assert!(!expected.is_empty(), "migrate changes the default rights");
+
+    let copy = Store::create(&superuser, "copy").await?;
+    assert_eq!(database_rights(&copy.database).await?, expected);
     Ok(())
 }
 

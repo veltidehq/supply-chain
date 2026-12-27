@@ -5,7 +5,12 @@ use sqlx::{
     AssertSqlSafe, ConnectOptions, PgConnection, PgPool, postgres::PgConnectOptions, query as sql,
 };
 
-use super::{Settings, TestResult, nanos, s3_stub::S3Stub, secret};
+use super::{
+    Settings, TestResult, nanos,
+    s3_stub::S3Stub,
+    secret,
+    template::{self, Logins},
+};
 
 /// How long `supply-chain migrate` may run in a test before it is killed as hung; not an assertion.
 /// NOTE: a CI test database under load runs one statement per 1 to 2.5 s, so a migration took over 120 s.
@@ -26,12 +31,8 @@ pub struct Store {
 
 impl Store {
     pub async fn create(superuser: &PgPool, label: &str) -> TestResult<Self> {
-        let database = Database::create(superuser, label, Missing::Nothing).await?;
+        let database = template::copy(superuser, label).await?;
         let object_store = S3Stub::start(true)?;
-        let run = database
-            .owner_settings(&object_store.endpoint())
-            .migrate("30s", MIGRATE_LIMIT)?;
-        assert_eq!(run.code, Some(0), "migrate:\n{}", run.output);
         let settings = database.app_settings(&object_store.endpoint());
         Ok(Self {
             database,
@@ -117,17 +118,13 @@ impl Database {
         };
         run(superuser, create).await?;
 
-        let server = superuser.connect_options();
-        let database = Self {
-            admin: (*server).clone().database(&name),
-            host: server.get_host().to_owned(),
-            port: server.get_port(),
-            name,
+        let logins = Logins {
             owner,
             app,
             owner_password,
             app_password,
         };
+        let database = Self::of(superuser, name, logins);
         if missing != Missing::AgeExtension {
             let mut connection = database.superuser().await?;
             sql("CREATE EXTENSION age").execute(&mut connection).await?;
@@ -139,6 +136,30 @@ impl Database {
             sql(AssertSqlSafe(grant)).execute(&mut connection).await?;
         }
         Ok(database)
+    }
+
+    /// The database `name` of the test server, which exists; it goes away with the value.
+    pub fn of(superuser: &PgPool, name: String, logins: Logins) -> Self {
+        let server = superuser.connect_options();
+        Self {
+            admin: (*server).clone().database(&name),
+            host: server.get_host().to_owned(),
+            port: server.get_port(),
+            name,
+            owner: logins.owner,
+            app: logins.app,
+            owner_password: logins.owner_password,
+            app_password: logins.app_password,
+        }
+    }
+
+    pub fn logins(&self) -> Logins {
+        Logins {
+            owner: self.owner.clone(),
+            app: self.app.clone(),
+            owner_password: self.owner_password.clone(),
+            app_password: self.app_password.clone(),
+        }
     }
 
     /// A superuser connection to this database, for the assertions only.

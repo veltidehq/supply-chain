@@ -190,6 +190,10 @@ If the loop is unhealthy, fix it before writing code.
   needs no cluster. CI runs the cluster tests, CodeQL and e2e, and `ci-gate` needs all of them
   (SD-21). Run `mise run check:<step>` yourself when you change that area (for example
   `check:test-db`, `check:test-tasks`).
+- `mise run check:test-db <name> ...` runs only the database tests that contain a name. Run the related ones here;
+  CI runs all of them. Run all here only after a change to `control-plane/migrations/` or `control-plane/tests/blackbox/`.
+- `Store::create` copies one migrated database (`tests/blackbox/template.rs`), and all copies share two logins. A test
+  that changes a login or tests `migrate` uses `Database::create`.
 - `mise run clean` keeps only the latest build: Cargo never deletes an old build unit, and `target`
   filled the disk in Epic 1. Run it after a gate run when you change dependencies or features.
 - Tests are ordinary code, written with the code. No story contract, locked test or evidence file.

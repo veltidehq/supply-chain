@@ -50,6 +50,7 @@ pub mod sbom;
 pub mod scan;
 pub mod signatures;
 pub mod software;
+pub mod template;
 pub mod tls_capture;
 pub mod vendor_vex;
 

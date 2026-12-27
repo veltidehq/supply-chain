@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-#MISE description="Gate step test-db: #[sqlx::test] tests against a run-unique AGE Pod in SUPPLY_CHAIN_NAMESPACE"
+#MISE description="Gate step test-db: #[sqlx::test] tests against a run-unique AGE Pod in SUPPLY_CHAIN_NAMESPACE; names after the task run only the tests that contain one of them"
+# Usage: check/test-db [name ...]  (for example `mise run check:test-db vex_export`; no name: every database test).
 set -euo pipefail
 : "${VELTIDE_KUBE_CONTEXT:?is not set; copy mise.local.toml.example to mise.local.toml}"
 : "${SUPPLY_CHAIN_NAMESPACE:?is not set; copy mise.local.toml.example to mise.local.toml}"
@@ -47,7 +48,7 @@ case "$access" in
       echo "test-db: Pod $pod is not reachable at '$ip:5432' (SUPPLY_CHAIN_TEST_DB_ACCESS=pod-ip)" >&2
       exit 1
     fi
-    host="$ip" port=5432
+    host="$ip" port=5432 threads=num-cpus
     ;;
   port-forward)
     kubectl port-forward "pod/$pod" "${kube[@]}" --address 127.0.0.1 :5432 >"$work/forward.log" 2>&1 &
@@ -66,7 +67,8 @@ case "$access" in
       echo "test-db: port-forward to Pod $pod did not start" >&2
       exit 1
     fi
-    host=127.0.0.1
+    # NOTE: the tests wait for the network here, not for the CPU. Above 8 the port-forward is the limit (2026-12-27).
+    host=127.0.0.1 threads="${SUPPLY_CHAIN_TEST_DB_THREADS:-8}"
     ;;
   *)
     echo "test-db: SUPPLY_CHAIN_TEST_DB_ACCESS must be port-forward or pod-ip, not '$access'" >&2
@@ -84,6 +86,6 @@ junit="$root/target/nextest/ci-db/junit.xml" # [store] dir in .config/nextest.to
 # A run that fails before nextest writes its report must not leave an old report behind.
 rm -f "$junit" "$reports/rust-db.xml"
 status=0
-cargo nextest run --profile ci-db --workspace --locked || status=$?
+cargo nextest run --profile ci-db --workspace --locked --test-threads "$threads" "$@" || status=$?
 if [ -f "$junit" ]; then cp "$junit" "$reports/rust-db.xml"; fi
 exit "$status"
