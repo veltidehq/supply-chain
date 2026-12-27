@@ -15,7 +15,7 @@ test('loads the web app @VAL-10', async ({ page }) => {
 	const response = await page.goto('/');
 
 	expect(response?.status()).toBe(200);
-	await expect(page).toHaveTitle(/supply-chain/);
+	await expect(page).toHaveTitle(/Supply Chain/);
 	await expect(page.getByText('Supply Chain').first()).toBeVisible();
 	expect(pageErrors).toEqual([]);
 });

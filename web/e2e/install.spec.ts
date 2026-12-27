@@ -56,7 +56,7 @@ test('serves the web app and the API from one origin @VAL-11', async ({ page }) 
 	const response = await page.goto('/');
 	expect(response?.status()).toBe(200);
 	expect(response?.headers()['content-type']).toContain('text/html');
-	await expect(page).toHaveTitle(/supply-chain/);
+	await expect(page).toHaveTitle(/Supply Chain/);
 
 	// Relative requests from the page: the browser sends them to the origin that served the SPA.
 	const api = await page.evaluate(async () => {
