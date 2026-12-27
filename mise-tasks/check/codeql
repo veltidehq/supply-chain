@@ -13,7 +13,10 @@ if ! grep -qx 'query-filters: \[\]' "$config"; then
 fi
 
 # Databases and SARIF stay outside the workspace; nothing is uploaded to GitHub.
-work="$(mktemp -d "${TMPDIR:-/tmp}/supply-chain-codeql.XXXXXX")"
+# NOTE: not in /tmp: on Ubuntu it can be a RAM disk, and 4 GB of databases there ends in an out-of-memory kill.
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/supply-chain"
+mkdir -p "$cache"
+work="$(mktemp -d "$cache/codeql-db.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -28,7 +31,7 @@ fi
 codeql pack download "${packs[@]}"
 
 # The Rust extractor runs cargo; a persistent target dir outside the workspace makes reruns faster.
-cargo_cache="${XDG_CACHE_HOME:-$HOME/.cache}/supply-chain/codeql-cargo-target"
+cargo_cache="$cache/codeql-cargo-target"
 # In a container CodeQL sizes its heap from the node, not the Pod limit (619 MiB on ARC, out of memory).
 ram="--ram=${SUPPLY_CHAIN_CODEQL_RAM_MB:-4096}"
 mkdir -p "$cargo_cache"

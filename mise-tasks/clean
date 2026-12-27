@@ -110,7 +110,8 @@ fi
 
 # Scratch data that a test or a gate run left behind; the next run makes it again.
 tmp="${TMPDIR:-/tmp}"
-find "$tmp" -maxdepth 1 \( -name 'supply-chain-httpapi-*' -o -name 'supply-chain-codeql.*' -o -name 'codeql-step-*' \) -exec rm -rf {} +
+find "$tmp" -maxdepth 1 \( -name 'supply-chain-httpapi-*' -o -name 'codeql-step-*' \) -exec rm -rf {} +
 # ponytail: the CodeQL Rust extractor has its own target dir; it is rebuilt in full at the next local check:codeql.
-rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/supply-chain/codeql-cargo-target"
-echo "clean: removed the test and CodeQL scratch data in $tmp"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/supply-chain"
+rm -rf "$cache/codeql-cargo-target" "$cache"/codeql-db.*
+echo "clean: removed the test and CodeQL scratch data in $tmp and $cache"

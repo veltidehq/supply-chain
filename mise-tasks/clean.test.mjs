@@ -35,6 +35,7 @@ function run(t, { report, incrementalBytes = 1, args = [], usedKb, targetDir } =
 		'tmp/supply-chain-httpapi-spa-1234/index.html': 'scratch',
 		'tmp/supply-chain-check/rust.xml': 'report',
 		'cache/supply-chain/codeql-cargo-target/debug/lib.rlib': 'codeql',
+		'cache/supply-chain/codeql-db.a1b2c3/db/rust/codeql-database.yml': 'a killed run',
 		'report.jsonl': `${lines.join('\n')}\n`,
 		'bin/cargo': '#!/bin/sh\ncat "$CARGO_REPORT"\n',
 	};
@@ -83,6 +84,7 @@ test('clean keeps the reported units and deletes the other units and the scratch
 	assert.ok(!present('tmp/supply-chain-httpapi-spa-1234'), 'test scratch goes');
 	assert.ok(present('tmp/supply-chain-check/rust.xml'), 'the gate reports stay');
 	assert.ok(!present('cache/supply-chain/codeql-cargo-target'), 'the CodeQL build goes');
+	assert.ok(!present('cache/supply-chain/codeql-db.a1b2c3'), 'the databases of a killed CodeQL run go');
 });
 
 test('clean deletes the incremental cache above 2 GiB', (t) => {

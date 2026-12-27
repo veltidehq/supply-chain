@@ -1,9 +1,9 @@
 // `check/codeql` fails on a result, on a missing database and on a rule-wide exclude; a dismissal covers one place only.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { delimiter, dirname, join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -16,7 +16,7 @@ const DISMISSAL = { rule: RULE, path: SOURCE, snippet: 'const PASSWORD', reason:
 // A `codeql` that makes one database per name in SHIM_DATABASES and gives the Rust database the results in SHIM_SARIF.
 const SHIM = `#!/bin/sh
 case "$1 $2" in
-  "database create") for name in $SHIM_DATABASES; do mkdir -p "$3/$name" && : > "$3/$name/codeql-database.yml"; done ;;
+  "database create") echo "$3" > "$SHIM_PLACE"; for name in $SHIM_DATABASES; do mkdir -p "$3/$name" && : > "$3/$name/codeql-database.yml"; done ;;
   "database analyze")
     for argument in "$@"; do case "$argument" in --output=*) output="\${argument#--output=}" ;; esac; done
     case "$3" in */rust/) cp "$SHIM_SARIF" "$output" ;; *) echo '{"runs":[]}' > "$output" ;; esac ;;
@@ -66,10 +66,11 @@ function run(t, { results = sarif(), dismissals = [], databases = 'rust javascri
 			XDG_CACHE_HOME: join(root, 'cache'),
 			SHIM_DATABASES: databases,
 			SHIM_SARIF: join(root, 'results.sarif'),
+			SHIM_PLACE: join(root, 'place'),
 		},
 		timeout: 60_000,
 	});
-	return { status: result.status, output: `${result.stdout}${result.stderr}` };
+	return { status: result.status, output: `${result.stdout}${result.stderr}`, root };
 }
 
 test('codeql step passes without a result and fails on each result, with its place and rule', (t) => {
@@ -80,6 +81,15 @@ test('codeql step passes without a result and fails on each result, with its pla
 	const failed = run(t, { results: sarif(2) });
 	assert.equal(failed.status, 1, failed.output);
 	assert.match(failed.output, new RegExp(`codeql: ${SOURCE}:2 ${RULE}: This hard-coded value`));
+});
+
+test('codeql step keeps its databases in the cache folder, because /tmp can be a RAM disk, and removes them', (t) => {
+	const { status, output, root } = run(t);
+	assert.equal(status, 0, output);
+	const cache = join(root, 'cache/supply-chain');
+	const place = readFileSync(join(root, 'place'), 'utf8').trim();
+	assert.ok(place.startsWith(cache + sep), place);
+	assert.deepEqual(readdirSync(cache), ['codeql-cargo-target']);
 });
 
 test('codeql step accepts a dismissal only for its rule, its file and a line that holds its snippet', (t) => {
