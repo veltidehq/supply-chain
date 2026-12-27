@@ -162,6 +162,7 @@ own model again.
 | `stopAtEpicEnd` | `true`: the loop stops when the next story is in another epic. `false`: it continues. |
 | `cleanBelowGiB` | The free disk space, in GiB, below which the loop cleans and goes on. `0` is off. |
 | `stopBelowGiB` | The free disk space, in GiB, below which the loop stops, when the cleanup was not sufficient. |
+| `project` | The Portfolio slug of the project. Set it only when it is not the name of the product folder. |
 
 The loop state is in `.pi/bmad/loop-state.json` (not tracked).
 

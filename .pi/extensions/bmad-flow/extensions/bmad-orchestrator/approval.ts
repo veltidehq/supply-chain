@@ -1,6 +1,7 @@
 // Records the standing plan approval of an unattended run in Portfolio, so that no story waits for Daniel.
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { loadFlowConfig } from "./detector.ts";
 
 // NOTE: never answer as Daniel. This name shows in the history which plans he did not read.
 const ACTOR = "bmad-loop";
@@ -33,7 +34,7 @@ async function call<T>(url: string, body?: Record<string, unknown>): Promise<T> 
 /** Approves the open plan requests of one story and returns their numbers. Questions and blockers stay open. */
 export async function approvePlans(cwd: string, storyId: string): Promise<number[]> {
   const url = serverUrl(cwd);
-  const project = basename(cwd);
+  const project = loadFlowConfig(cwd).project ?? basename(cwd);
   const open = await call<OpenRequest[]>(`${url}/api/requests`);
   const plans = open.filter((request) => request.kind === "approval" && request.project === project && request.story === storyId);
   for (const { id } of plans) await call(`${url}/api/requests/${id}/answer`, { answer: "approve", note: NOTE });

@@ -9,10 +9,10 @@ const { default: extension } = await import(`${EXT}/index.ts`);
 const TOOL = 'mcp__portfolio__ask_daniel';
 const asked = (kind) => ({ toolName: TOOL, input: { kind }, content: [{ type: 'text', text: '{}' }], isError: false });
 
-async function stage(t, unattended) {
-	const root = project(t, { stories: { [NORMAL]: 'backlog' }, flow: { unattended } });
+async function stage(t, unattended, tracker) {
+	const root = project(t, { stories: { [NORMAL]: 'backlog' }, flow: { unattended, project: tracker } });
 	const server = { answers: [], down: false };
-	const slug = basename(root);
+	const slug = tracker ?? basename(root);
 	const open = [
 		{ id: 1, project: slug, story: '1.5', kind: 'approval' },
 		{ id: 2, project: slug, story: '1.5', kind: 'blocker' },
@@ -46,6 +46,12 @@ test('an unattended stage approves the plan of its own story under the name of t
 	const result = await pi.handlers.tool_result(asked('approval'), stubCtx('stage-1'));
 	assert.deepEqual(server.answers, [['/api/requests/1/answer', 'bmad-loop', 'approve']]);
 	assert.match(result.content.at(-1).text, /approved the plan \(request 1\)/);
+});
+
+test('flow.json names the Portfolio project when it is not the folder name', async (t) => {
+	const { pi, server } = await stage(t, true, 'old-name');
+	await pi.handlers.tool_result(asked('approval'), stubCtx('stage-1'));
+	assert.deepEqual(server.answers, [['/api/requests/1/answer', 'bmad-loop', 'approve']]);
 });
 
 test('a question is refused, a blocker passes, and other sessions approve nothing', async (t) => {

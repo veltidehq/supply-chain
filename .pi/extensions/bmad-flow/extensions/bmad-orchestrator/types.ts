@@ -40,6 +40,8 @@ export interface FlowConfig {
   cleanBelowGiB: number;
   /** The loop stops when the disk still has less free space than this after the cleanup. */
   stopBelowGiB: number;
+  /** The Portfolio slug of this project, when it is not the folder name. */
+  project?: string;
 }
 
 export interface StoryState {

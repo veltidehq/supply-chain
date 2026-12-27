@@ -4,7 +4,7 @@ Rules for every coding agent working in this repository. `project-context.md` ho
 ethos; `_bmad/custom/story-lifecycle.md` holds the story lifecycle; `docs/agent-readiness.md` holds
 the decisions (D1-D14) and the CI design.
 
-Portfolio is the tracker (MCP server `portfolio`; use the project slug `armoury` until the tracker has `supply-chain`): it owns story status, approvals,
+Portfolio is the tracker (MCP server `portfolio`; use the project slug `armoury` until the tracker has `supply-chain`; then also remove `project` from `flow.json`): it owns story status, approvals,
 deferred work and decisions. Read `_bmad/custom/portfolio-tracker.md` before you change one of them.
 Never edit `sprint-status.yaml` or `deferred-work.md` by hand.
 
