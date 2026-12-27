@@ -1,4 +1,4 @@
-{{- /* First-start script: both logins (the owner owns `supply-chain`, without CREATEDB) and the AGE extension. */ -}}
+{{- /* First-start script: both logins (the owner owns `supply_chain`, without CREATEDB) and the AGE extension. */ -}}
 {{- if include "supply-chain.postgres.bundled" . }}
 apiVersion: v1
 kind: ConfigMap
@@ -15,8 +15,8 @@ data:
       -v owner_password="$SUPPLY_CHAIN_OWNER_PASSWORD" -v app_password="$SUPPLY_CHAIN_APP_PASSWORD" <<'SQL'
     CREATE ROLE supply_chain_owner LOGIN PASSWORD :'owner_password';
     CREATE ROLE supply_chain_app LOGIN PASSWORD :'app_password';
-    CREATE DATABASE supply-chain OWNER supply_chain_owner;
-    \connect supply-chain
+    CREATE DATABASE supply_chain OWNER supply_chain_owner;
+    \connect supply_chain
     CREATE EXTENSION age;
     GRANT USAGE ON SCHEMA ag_catalog TO supply_chain_owner WITH GRANT OPTION;
     SQL

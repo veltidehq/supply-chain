@@ -66,7 +66,7 @@ the control plane reports ready (`GET /api/v1/readyz`) only after it has finishe
 | `migration.timeout` | `10m` | How long `supply-chain migrate` retries the first database connection and an object store that does not answer. |
 | `global.postgres.external.host` | `""` | Set to use an external Postgres-AGE; the bundled one is then not rendered. |
 | `global.postgres.external.port` | `5432` | External database port. |
-| `global.postgres.external.database` | `supply-chain` | External database name. |
+| `global.postgres.external.database` | `supply_chain` | External database name. |
 | `global.postgres.external.sslMode` | `require` | `disable`, `allow`, `prefer`, `require`, `verify-ca` or `verify-full`. `verify-ca` and `verify-full` trust only public CAs (the chart mounts no CA certificate); use `require` for a server with a private CA. |
 | `global.postgres.external.ownerUser` | `supply_chain_owner` | Owner login (migration Job only). |
 | `global.postgres.external.appUser` | `supply_chain_app` | Application login (control plane). |
@@ -233,14 +233,14 @@ The owner login then needs exactly these rights;
 ```sql
 CREATE ROLE supply_chain_owner LOGIN PASSWORD '<owner password>';
 CREATE ROLE supply_chain_app LOGIN PASSWORD '<application password>';
-CREATE DATABASE supply-chain OWNER supply_chain_owner;   -- the owner creates schemas in it
-\connect supply-chain
+CREATE DATABASE supply_chain OWNER supply_chain_owner;   -- the owner creates schemas in it
+\connect supply_chain
 CREATE EXTENSION age;
 GRANT USAGE ON SCHEMA ag_catalog TO supply_chain_owner WITH GRANT OPTION;
 ```
 
 The server must load AGE (`shared_preload_libraries = 'age'`). `supply-chain migrate` creates the schemas
-`river` and `supply-chain` (the graph) and grants `supply_chain_app` what it needs on every run; the
+`river` and `supply_chain` (the graph) and grants `supply_chain_app` what it needs on every run; the
 application login owns nothing and cannot create schemas or tables, temporary tables included
 (`supply-chain migrate` revokes `TEMPORARY` on the database from `PUBLIC`).
 

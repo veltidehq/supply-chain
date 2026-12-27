@@ -1,6 +1,7 @@
 // Chart render tests for the external storage settings and the IPv4 egress rules they produce.
 // Not acceptance tests: they extend the chart tests with the settings those leave out.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { CONTROL_PLANE_IMAGE, EXTERNAL_VALUES, ofKind, only, render as renderChart } from './chart-render.mjs';
 
@@ -47,6 +48,20 @@ test('external settings reach the control plane and the migration Job', () => {
 	assert.equal(job.get('SUPPLY_CHAIN_DB_USER'), 'ext_owner', 'the Job logs in as the owner login');
 	assert.equal(job.get('SUPPLY_CHAIN_DB_APP_USER'), 'ext_app', 'the Job grants to the application login');
 	assert.equal(plane.get('SUPPLY_CHAIN_DB_APP_USER'), undefined, 'only the Job grants');
+});
+
+// SQL reads an unquoted name with a hyphen as a subtraction, so the first start of the bundled database failed.
+test('the first-start script and the documentation create the database that the control plane opens, with a plain SQL name', () => {
+	const name = (docs) => environment(docs, controlPlane(docs)).get('SUPPLY_CHAIN_DB_NAME');
+	const bundled = render();
+	const script = only(ofKind(bundled, 'ConfigMap').filter((doc) => Object.keys(doc.data ?? {}).some((file) => file.endsWith('.sh'))), 'init script');
+	const readme = readFileSync(new URL('../../charts/supply-chain/README.md', import.meta.url), 'utf8');
+	const external = name(render('--set', 'global.postgres.external.host=db.external.example', '--set', 'global.postgres.external.ownerSecret=owner', '--set', 'global.postgres.external.appSecret=app'));
+	for (const [what, sql, wanted] of [['init script', Object.values(script.data).join('\n'), name(bundled)], ['README', readme, external]]) {
+		assert.match(wanted, /^[a-z_][a-z0-9_]*$/, what);
+		assert.equal(sql.match(/CREATE DATABASE (\S+) OWNER/)?.[1], wanted, what);
+		assert.equal(sql.match(/\\connect (\S+)/)?.[1], wanted, what);
+	}
 });
 
 test('air-gapped external storage given by IPv4 address gets /32 egress rules with its ports', () => {

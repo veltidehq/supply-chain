@@ -4,7 +4,7 @@ global:
     external:
       host: db.external.example
       port: 5432
-      database: supply-chain
+      database: supply_chain
       sslMode: verify-full
       ownerUser: supply_chain_owner
       appUser: supply_chain_app

@@ -21,7 +21,7 @@ global:
     external:
       host: ""
       port: 5432
-      database: supply-chain
+      database: supply_chain
       # disable, allow, prefer, require, verify-ca or verify-full.
       sslMode: require
       ownerUser: supply_chain_owner
