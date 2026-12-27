@@ -212,13 +212,14 @@ fn answer(
             sources.push(source);
         }
     }
-    let caveats = caveats::caveats(
+    let mut caveats = caveats::caveats(
         &coverage,
         &gaps,
         &freshness,
         &sources,
         feeds.missing_reason(),
     );
+    caveats.extend(facts.graph.caveats());
     let provenance = models::Provenance::new(sources, coverage, freshness, caveats);
     // NOTE: a waiting re-evaluation run keeps the band up until it finishes (R2, NFR8).
     let mut checking = models::Checking::new(waiting > 0 || facts.reevaluating.is_some());

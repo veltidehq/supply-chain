@@ -1,6 +1,6 @@
 //! Story 4.1 feeds settings (no database): a zero DB update interval refuses the start; Story 4.3:
 //! so does a zero enrichment interval; Story 4.12: an OSV exclusion entry that is no purl prefix;
-//! Story 4.7: a zero or unitless stale threshold.
+//! Story 4.7: a zero or unitless stale threshold; Story 6.1: such a graph check interval.
 
 use std::time::Duration;
 
@@ -25,6 +25,9 @@ fn a_bad_setting_refuses_to_start() -> TestResult {
         // Story 4.7: like the other interval settings.
         ("SUPPLY_CHAIN_STALE_AFTER_KEV", "0h"),
         ("SUPPLY_CHAIN_BUNDLE_STALE_AFTER", "7"),
+        // Story 6.1: so is the interval of the graph check.
+        ("SUPPLY_CHAIN_GRAPH_CHECK_INTERVAL", "0h"),
+        ("SUPPLY_CHAIN_GRAPH_CHECK_INTERVAL", "24"),
     ] {
         let mut settings = Settings::without_database(&object_store.endpoint())?;
         settings.serve_env.push((variable, Some(value.to_owned())));

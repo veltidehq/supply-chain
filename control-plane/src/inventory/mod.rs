@@ -44,7 +44,7 @@ pub use signatures::{
 };
 pub use software::Software;
 pub(crate) use software::VERSION as SOFTWARE_VERSION;
-pub(crate) use software::deployment::{COPY, running_match};
+pub(crate) use software::deployment::{COPY, links, running_match};
 pub(crate) use software::host;
 pub use store::Store;
 

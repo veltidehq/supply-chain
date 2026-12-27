@@ -11242,7 +11242,7 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<Health> {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
 #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
 pub struct HealthWarning {
-    /// `headroom` (the database uses its warning share of the capacity), `partitions` (less than one month of partitions remains) or `checkpoint` (the last ledger checkpoint attempt failed; the previous checkpoint stays in force).
+    /// `headroom` (the database uses its warning share of the capacity), `partitions` (less than one month of partitions remains), `checkpoint` (the last ledger checkpoint attempt failed; the previous checkpoint stays in force) or `graph` (a check found that the exposure graph differs from the inventory and findings, until a rebuild; a change waits for it for more than 15 minutes; or the check itself fails).
     #[serde(rename = "code")]
           #[validate(custom(function = "check_xss_string"))]
     pub code: String,

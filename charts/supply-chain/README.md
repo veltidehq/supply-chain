@@ -128,6 +128,7 @@ the control plane reports ready (`GET /api/v1/readyz`) only after it has finishe
 | `control-plane.freshness.staleAfter.{vulnerabilityDb,kev,epss,cveList,osv,endOfLife}` | `48h` each | Connected: how long after its last update (the Grype DB: after its build) each feed reads stale. A stale feed turns amber on the Home strip, adds one plain caveat to the Home summary and to `provenance.caveats`, and Home no longer claims nothing needs you. The end-of-life data is not on Home: its caveat shows on Software detail and in Settings → Sources. Zero, no unit or an unreadable value refuses the start. |
 | `control-plane.freshness.bundleStaleAfter` | `168h` | Air-gapped: how long after its creation the active feed bundle, and every feed it brought, reads stale; its one caveat then speaks for the feeds. Zero, no unit or an unreadable value refuses the start. |
 | `control-plane.evidence.checkpointInterval` | `24h` | How often the head of the evidence ledger is signed and kept outside the database (`30m`, `24h`); at start too when none exists or one is overdue. Zero refuses the start. Air-gapped too. See "Signed ledger checkpoints". |
+| `control-plane.graph.checkInterval` | `24h` | How often the exposure graph is compared with the inventory, findings and running containers (`6h`, `24h`); at start too when no check ran yet or one is overdue. Zero, no unit or an unreadable value refuses the start. See "Exposure graph". |
 | `control-plane.signing.existingSecret` | `""` | Existing Secret with the checkpoint signing key in cosign's `k8s://` layout (`cosign.key`, `cosign.password`); only the control plane mounts it. Only an ECDSA P-256 key is accepted; another key refuses the start. Empty generates a P-256 key and keeps it in `<release>-signing-key`. GitOps tools without `lookup` must set this. |
 | `control-plane.signing.previousPublicKeys` | `[]` | PEM public keys (ECDSA P-256) of earlier signing keys, so their checkpoints still verify after a rotation. An entry that is no such key refuses the start. |
 | `control-plane.feeds.bundle.trustedPublicKeys` | `[]` | PEM public keys (cosign ECDSA P-256) that an offline feed bundle import trusts; empty refuses every import. Remove a key to stop trusting it. An entry that is no such key refuses the start. Apart from `signing.previousPublicKeys`. See "Offline feed bundles". |
@@ -674,6 +675,32 @@ entries together with their checkpoints outside the database. Credentials for th
 that cannot delete under `ledger/checkpoints/` (a bucket policy that denies `s3:DeleteObject`
 there), or Rekor anchoring, cover that. Object lock alone does not: a delete then hides the object
 from the list that the control plane reads.
+
+## Exposure graph
+
+The control plane keeps a graph of vulnerabilities, packages, software, workloads and clusters in
+the AGE extension of the database. The graph is a copy: the relational tables are the source, so it
+is not evidence and can be made again at any time. A change of the inventory, the findings or the
+running containers reaches it within seconds.
+
+Every `control-plane.graph.checkInterval` (default `24h`) the control plane compares the whole graph
+with the tables. A difference shows as the health warning `graph` (`GET /api/v1/health`) and in
+`provenance.caveats` of the posture answer. It stays there until a rebuild, also when a later check
+finds no difference. A change that waits for more than 15 minutes and a check that fails show in the
+same way and are retried.
+
+Run both commands in the control-plane Pod:
+
+```sh
+# Exit 0: no difference. Exit 1: the number of differences, or why the check did not run.
+kubectl --context <context> --namespace <namespace> exec deployment/<release>-control-plane -- supply-chain graph check
+# Makes the graph again from the tables. Readers see the old graph until it is ready.
+kubectl --context <context> --namespace <namespace> exec deployment/<release>-control-plane -- supply-chain graph rebuild
+```
+
+For about 3,000 images with 900,000 packages in total, a rebuild or a check takes less than a minute.
+New changes wait until it ends. After an upgrade, or when all software changes at once, the graph
+needs one to two minutes.
 
 ## Storage health
 

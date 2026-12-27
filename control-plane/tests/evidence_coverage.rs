@@ -86,6 +86,10 @@ async fn every_table_has_history_or_a_not_evidence_marker(superuser: PgPool) -> 
         "river.river_migration",
         "supply_chain._ag_label_vertex",
         "supply_chain._ag_label_edge",
+        "supply_chain.\"Cve\"",
+        "supply_chain.\"CONTAINS\"",
+        "graph.changes",
+        "graph.state",
     ] {
         assert!(
             marked.iter().any(|name| name == table),

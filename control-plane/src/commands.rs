@@ -1,7 +1,7 @@
 //! The operator commands that wire the same capabilities as the server: `supply-chain bundle`, `supply-chain
-//! ledger`, and the settings and the signing key that `main.rs` loads the same way.
+//! ledger`, `supply-chain graph`, and the settings and the signing key that `main.rs` loads the same way.
 
-use crate::{blob, enrichment, evidence, feeds, instance, postgres, signing, tools};
+use crate::{blob, enrichment, evidence, feeds, graph, instance, postgres, signing, tools};
 
 /// Why a command stopped. NOTE: `main.rs` prints an error and its sources, so no text repeats its source.
 #[derive(Debug, thiserror::Error)]
@@ -24,6 +24,12 @@ pub enum Error {
     Bundle(#[from] feeds::bundle::Error),
     #[error(transparent)]
     Ledger(#[from] evidence::Error),
+    #[error(transparent)]
+    Graph(#[from] graph::Error),
+    #[error(
+        "differences between the graph and the relational tables: {0}; run `supply-chain graph rebuild`"
+    )]
+    GraphDiffers(i64),
     #[error(transparent)]
     Instance(#[from] instance::Error),
 }
@@ -96,6 +102,28 @@ pub async fn ledger(args: &[String]) -> Result<(), Error> {
         Some(reason) => checkpoints.record_restore(reason).await?,
     };
     println!("{outcome:?}");
+    Ok(())
+}
+
+/// `supply-chain graph rebuild` and `supply-chain graph check`, run in the control-plane Pod; a check
+/// that finds a difference is an error, so that the command exits with 1.
+pub async fn graph(args: &[String]) -> Result<(), Error> {
+    let graph = |config: postgres::Config| graph::Graph::new(config.lazy_pool(1));
+    match args {
+        [command] if command == "rebuild" => {
+            graph(database()?).rebuild().await?;
+            println!("the graph is rebuilt");
+        }
+        [command] if command == "check" => match graph(database()?).check().await? {
+            0 => println!("the graph equals the relational tables"),
+            differences => return Err(Error::GraphDiffers(differences)),
+        },
+        _ => {
+            return Err(Error::Refused(
+                "use `supply-chain graph rebuild` or `supply-chain graph check`".to_owned(),
+            ));
+        }
+    }
     Ok(())
 }
 

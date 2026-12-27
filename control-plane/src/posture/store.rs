@@ -4,7 +4,7 @@ use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::{Error, runtime, trend};
-use crate::reeval::NOT_OLDER;
+use crate::{graph, reeval::NOT_OLDER};
 
 /// In scope: present (`removed_at` NULL) under a connection (DW-92); one state each, first match wins.
 /// The DB version and evaluation time are effective: after a re-evaluation run, unaffected software
@@ -96,6 +96,7 @@ pub struct Facts {
     pub snapshots: Vec<Snapshot>,
     /// Absent before any cluster agent has reported.
     pub runtime: Option<runtime::Facts>,
+    pub graph: graph::Health,
 }
 
 /// Reads the facts in one repeatable-read, read-only transaction, so the parts agree.
@@ -143,6 +144,7 @@ pub async fn read(pool: &PgPool, current_db: Option<&str>) -> Result<Facts, Erro
         .fetch_all(&mut *transaction)
         .await?,
         runtime: runtime::read(&mut transaction).await?,
+        graph: graph::read_health(&mut transaction).await?,
     };
     transaction.commit().await?;
     Ok(facts)

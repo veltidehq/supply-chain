@@ -114,6 +114,12 @@ evidence:
   # `24h`); also at start when none exists or one is overdue. Zero refuses the start. Air-gapped too.
   checkpointInterval: 24h
 
+# The graph of software, packages, vulnerabilities and where they run (Story 6.1).
+graph:
+  # How often the graph is compared with the inventory, findings and running containers (`6h`, `24h`);
+  # also at start when no check ran yet or one is overdue. Zero refuses the start.
+  checkInterval: 24h
+
 # The key that signs the ledger checkpoints (cosign `key` mode).
 signing:
   # A Secret in cosign's `k8s://` layout (`cosign.key`, `cosign.password`), for example from

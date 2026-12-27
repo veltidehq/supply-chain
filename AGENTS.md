@@ -62,6 +62,10 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            fleet-wide counts, keyset pages and the issue sentence (Story 2.10); runtime.rs:
                            runtime coverage (clusters by connection, running digests by match), the
                            `not_reporting` and `unmatched` gaps and their caveats (Story 3.6)
+  src/graph/               the AGE graph as a projection (Story 6.1): tables.rs: what it must hold, from the
+                           relational tables; write.rs, apply.rs: the follower that applies `graph.changes`
+                           (filled by triggers) and the rebuild; compare.rs: the check on a schedule;
+                           health.rs: the health warning and the caveat; `supply-chain graph rebuild|check`
   src/triage/              review decisions, insert-only, each with its ledger entry, and which one applies to
                            an issue (Story 5.3); record.rs: the write under the chain lock; places.rs: all places
                            or one piece of software, the status at each place and `mixed` (Story 5.8);
@@ -95,8 +99,10 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            their transport), `reeval` (runs and their selection; with
                            `inventory.sbom_match_keys`, `scan.resolved_findings` and the
                            `scan.evaluations` view, Story 4.2), `enrichment` (KEV and EPSS snapshots;
-                           with `scan.findings.cvss`, Story 4.3; CVE List and OSV records, Story 4.4)
-  src/commands.rs          `supply-chain bundle` and `supply-chain ledger`, with the settings and the signing key that
+                           with `scan.findings.cvss`, Story 4.3; CVE List and OSV records, Story 4.4),
+                           `graph` (the outbox and the state of the AGE graph `supply_chain`, whose labels only
+                           a migration can add, Story 6.1)
+  src/commands.rs          `supply-chain bundle`, `supply-chain ledger` and `supply-chain graph`, with the settings and the signing key that
                            `main.rs` loads the same way
   src/main.rs              wiring only
   src/httpapi/             router mount; cursor.rs: the opaque list cursor; server/generated/ is gen:api output (never edit)

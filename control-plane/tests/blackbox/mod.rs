@@ -31,6 +31,7 @@ pub mod feeds;
 pub mod file_feed;
 pub mod findings;
 pub mod form;
+pub mod graph;
 pub mod grype_listing;
 pub mod http;
 pub mod idp;

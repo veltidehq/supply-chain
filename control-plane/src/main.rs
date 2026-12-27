@@ -7,6 +7,7 @@ mod commands;
 mod enrichment;
 mod evidence;
 mod feeds;
+mod graph;
 mod health;
 mod httpapi;
 mod instance;
@@ -87,11 +88,24 @@ async fn main() -> anyhow::Result<()> {
             }
             Ok(())
         }
+        Some("graph") => {
+            if let Err(error) = commands::graph(args.get(2..).unwrap_or_default())
+                .await
+                .map_err(anyhow::Error::from)
+            {
+                eprintln!(
+                    "supply-chain graph: {}",
+                    format!("{error:#}").replace('\n', " ")
+                );
+                std::process::exit(1);
+            }
+            Ok(())
+        }
         Some("migrate") => migrate(&commands::database()?, &commands::store()?).await,
         Some("maintain") => maintain(&commands::database()?).await,
         Some("store-check") => store_check(&commands::store()?).await,
         Some(other) => bail!(
-            "unknown command {other:?}; use `supply-chain`, `supply-chain migrate`, `supply-chain maintain`, `supply-chain store-check`, `supply-chain bundle` or `supply-chain ledger`"
+            "unknown command {other:?}; use `supply-chain`, `supply-chain migrate`, `supply-chain maintain`, `supply-chain store-check`, `supply-chain bundle`, `supply-chain ledger` or `supply-chain graph`"
         ),
     }
 }
@@ -254,6 +268,8 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
         air_gapped,
         "feed freshness thresholds configured"
     );
+    let graph_check = graph::interval_from_env().map_err(anyhow::Error::msg)?;
+    tracing::info!(interval = ?graph_check, "graph check configured");
     let mut workers = riverqueue::Workers::new();
     workers.add(inventory::Enumerator::new(inventory.clone()))?;
     workers.add(inventory::Reenumerator::new(inventory.store.clone()))?;
@@ -305,6 +321,7 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
     }
     let reeval = reeval::Reeval::new(pool.clone(), feeds.clone(), queue.clone());
     tokio::spawn(reeval.follow());
+    tokio::spawn(graph::Graph::new(pool.clone()).follow(graph_check));
     tokio::spawn(scan::follow_osv(pool.clone(), osv_mode));
     let api = httpapi::Api {
         readiness: health::Readiness::new(

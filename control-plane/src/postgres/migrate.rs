@@ -268,6 +268,11 @@ async fn grant(pool: &PgPool, database: &str, app_user: &str) -> Result<(), Erro
         // Running rows are never deleted: a stopped container gets an end time (Story 3.2).
         format!("GRANT SELECT, INSERT, UPDATE ON agentgw.containers TO {app}"),
         format!("GRANT SELECT, INSERT, UPDATE ON agentgw.heartbeats TO {app}"),
+        // Graph (Story 6.1): triggers add the changes, so the application only takes them; the
+        // UPDATE right on the state also gives the lock of the one writer.
+        format!("GRANT USAGE ON SCHEMA graph TO {app}"),
+        format!("GRANT SELECT, DELETE ON graph.changes TO {app}"),
+        format!("GRANT SELECT, UPDATE ON graph.state TO {app}"),
     ];
     let month_tables: Vec<String> =
         sqlx::query_scalar("SELECT t::text FROM evidence.month_partitioned_tables() AS t")

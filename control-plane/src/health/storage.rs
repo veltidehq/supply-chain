@@ -1,5 +1,5 @@
 //! Storage health (`GET /api/v1/health`): ledger and history size, database volume headroom, the
-//! month-partition runway (R9) and a failed ledger checkpoint.
+//! month-partition runway (R9), a failed ledger checkpoint and what is wrong with the graph.
 
 use std::time::Duration;
 
@@ -8,7 +8,7 @@ use sqlx::PgPool;
 use supply_chain_httpapi::models;
 
 use super::Error;
-use crate::evidence::checkpoint::LastFailure;
+use crate::{evidence::checkpoint::LastFailure, graph};
 
 const DEFAULT_WARN_PERCENT: f64 = 80.0;
 /// The Kubernetes API may be closed by the egress policy; the report must not wait for it.
@@ -159,6 +159,8 @@ impl Storage {
                 ),
             ));
         }
+        let mut connection = self.pool.acquire().await?;
+        warnings.extend(graph::read_health(&mut connection).await?.warnings());
         let mut sizes = models::StorageSizes::new(ledger, history, database);
         sizes.capacity_bytes = capacity;
         sizes.used_percent = used_percent;
