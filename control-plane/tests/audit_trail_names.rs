@@ -120,6 +120,14 @@ async fn an_entry_names_its_subject_its_actor_and_its_versions(superuser: PgPool
             "ada",
         ),
         (
+            "export.created",
+            "export:1",
+            json!({"name": "Exposure: log4j-core 2.17.0", "rows": 14, "user_name": "ada"}),
+            "user:u1",
+            Some("Exposure: log4j-core 2.17.0"),
+            "ada",
+        ),
+        (
             "signature.policy.changed",
             "signature-policy",
             policy,
@@ -169,8 +177,9 @@ async fn an_entry_names_its_subject_its_actor_and_its_versions(superuser: PgPool
         json!({"status": "accepted", "reason": "tested"})
     );
     assert_eq!(read[7]["subject_kind"], "vendor_vex");
-    assert_eq!(read[8].get("feed_version"), None, "a policy is no feed");
-    assert_eq!(read[9]["feed_version"], "2026.12.24");
+    assert_eq!(read[8]["subject_kind"], "export");
+    assert_eq!(read[9].get("feed_version"), None, "a policy is no feed");
+    assert_eq!(read[10]["feed_version"], "2026.12.24");
     Ok(())
 }
 

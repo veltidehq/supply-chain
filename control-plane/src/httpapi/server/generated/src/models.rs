@@ -410,6 +410,43 @@ pub fn check_xss_map<T>(v: &std::collections::HashMap<String, T>) -> std::result
 
     #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
     #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+    pub struct GetExportPathParams {
+                pub id: uuid::Uuid,
+    }
+
+
+
+    #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+    #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+    pub struct GetExportFilePathParams {
+                pub id: uuid::Uuid,
+    }
+
+
+
+    #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+    #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+    pub struct ListExportsQueryParams {
+            /// The `next_cursor` of the previous page.
+                #[serde(rename = "cursor")]
+                #[validate(
+                        length(max = 256),
+              )]
+                    #[serde(skip_serializing_if="Option::is_none")]
+                    pub cursor: Option<String>,
+            /// Exports per page; 25 when omitted.
+                #[serde(rename = "limit")]
+                #[validate(
+                        range(min = 1u32, max = 100u32),
+              )]
+                    #[serde(skip_serializing_if="Option::is_none")]
+                    pub limit: Option<u32>,
+    }
+
+
+
+    #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+    #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
     pub struct GetFindingPathParams {
             /// The `id` that the findings list gave.
                 pub id: String,
@@ -3373,7 +3410,7 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<AuditEntryLi
 
 
 
-/// What an entry is about. `vulnerability_data`: a Grype DB, an enrichment snapshot or a feed bundle; `vendor_vex`: an imported vendor VEX document; `audit_trail`: a checkpoint or a signing key; `other`: a subject of no known kind.
+/// What an entry is about. `vulnerability_data`: a Grype DB, an enrichment snapshot or a feed bundle; `vendor_vex`: an imported vendor VEX document; `export`: a stored export; `audit_trail`: a checkpoint or a signing key; `other`: a subject of no known kind.
 /// Enumeration of values.
 /// Since this enum's variants do not hold data, we can easily define them as `#[repr(C)]`
 /// which helps with FFI.
@@ -3396,6 +3433,8 @@ pub enum AuditSubjectKind {
     VendorVex,
     #[serde(rename = "signature_policy")]
     SignaturePolicy,
+    #[serde(rename = "export")]
+    Export,
     #[serde(rename = "audit_trail")]
     AuditTrail,
     #[serde(rename = "other")]
@@ -3419,6 +3458,7 @@ impl std::fmt::Display for AuditSubjectKind {
             AuditSubjectKind::VulnerabilityData => write!(f, "vulnerability_data"),
             AuditSubjectKind::VendorVex => write!(f, "vendor_vex"),
             AuditSubjectKind::SignaturePolicy => write!(f, "signature_policy"),
+            AuditSubjectKind::Export => write!(f, "export"),
             AuditSubjectKind::AuditTrail => write!(f, "audit_trail"),
             AuditSubjectKind::Other => write!(f, "other"),
         }
@@ -3437,6 +3477,7 @@ impl std::str::FromStr for AuditSubjectKind {
             "vulnerability_data" => std::result::Result::Ok(AuditSubjectKind::VulnerabilityData),
             "vendor_vex" => std::result::Result::Ok(AuditSubjectKind::VendorVex),
             "signature_policy" => std::result::Result::Ok(AuditSubjectKind::SignaturePolicy),
+            "export" => std::result::Result::Ok(AuditSubjectKind::Export),
             "audit_trail" => std::result::Result::Ok(AuditSubjectKind::AuditTrail),
             "other" => std::result::Result::Ok(AuditSubjectKind::Other),
             _ => std::result::Result::Err(format!(r#"Value not valid: {s}"#)),
@@ -9611,6 +9652,966 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<EvidenceVeri
     }
 }
 
+
+
+/// One stored export. The record and the file never change.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct Export {
+    #[serde(rename = "id")]
+    pub id: uuid::Uuid,
+
+    #[serde(rename = "view")]
+          #[validate(nested)]
+    pub view: models::ExportView,
+
+    #[serde(rename = "format")]
+          #[validate(nested)]
+    pub format: models::ExportFormat,
+
+    #[serde(rename = "paper")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub paper: Option<models::ExportPaper>,
+
+    /// What it is of, in words: `Exposure: log4j-core 2.17.0`, `Findings: Not reviewed yet · High`.
+    #[serde(rename = "title")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub title: String,
+
+    /// `exposure` only: the question as it was asked.
+    #[serde(rename = "query")]
+          #[validate(custom(function = "check_xss_string"))]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub query: Option<String>,
+
+    /// `exposure` only: when the answer was complete.
+    #[serde(rename = "answered_at")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub answered_at: Option<jiff::Timestamp>,
+
+    #[serde(rename = "software_sort")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub software_sort: Option<models::BlastRadiusSoftwareSort>,
+
+    #[serde(rename = "software_descending")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub software_descending: Option<bool>,
+
+    #[serde(rename = "filters")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub filters: Option<models::ExportFilters>,
+
+    /// The rows of the view in the file.
+    #[serde(rename = "rows")]
+    pub rows: i64,
+
+    /// Every caveat in the file, the same strings as those of the view.
+    #[serde(rename = "caveats")]
+          #[validate(custom(function = "check_xss_vec_string"))]
+    pub caveats: Vec<String>,
+
+    /// When its making began, before its data was read; the entry can be some seconds later.
+    #[serde(rename = "created_at")]
+    pub created_at: jiff::Timestamp,
+
+    /// The user name of the person who made it.
+    #[serde(rename = "created_by")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub created_by: String,
+
+    /// The bytes of the file.
+    #[serde(rename = "size")]
+    pub size: i64,
+
+    /// `sha256:<hex>` of the file; the ledger entry holds it too.
+    #[serde(rename = "digest")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub digest: String,
+
+    /// The evidence ledger entry `export.created`.
+    #[serde(rename = "entry_id")]
+    pub entry_id: uuid::Uuid,
+
+}
+
+
+
+impl Export {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(id: uuid::Uuid, view: models::ExportView, format: models::ExportFormat, title: String, rows: i64, caveats: Vec<String>, created_at: jiff::Timestamp, created_by: String, size: i64, digest: String, entry_id: uuid::Uuid, ) -> Export {
+        Export {
+ id,
+ view,
+ format,
+ paper: None,
+ title,
+ query: None,
+ answered_at: None,
+ software_sort: None,
+ software_descending: None,
+ filters: None,
+ rows,
+ caveats,
+ created_at,
+ created_by,
+ size,
+ digest,
+ entry_id,
+        }
+    }
+}
+
+/// Converts the Export value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for Export {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+            // Skipping id in query parameter serialization
+
+            // Skipping view in query parameter serialization
+
+            // Skipping format in query parameter serialization
+
+            // Skipping paper in query parameter serialization
+
+
+            Some("title".to_string()),
+            Some(self.title.to_string()),
+
+
+            self.query.as_ref().map(|query| {
+                [
+                    "query".to_string(),
+                    query.to_string(),
+                ].join(",")
+            }),
+
+            // Skipping answered_at in query parameter serialization
+
+            // Skipping software_sort in query parameter serialization
+
+
+            self.software_descending.as_ref().map(|software_descending| {
+                [
+                    "software_descending".to_string(),
+                    software_descending.to_string(),
+                ].join(",")
+            }),
+
+            // Skipping filters in query parameter serialization
+
+
+            Some("rows".to_string()),
+            Some(self.rows.to_string()),
+
+
+            Some("caveats".to_string()),
+            Some(self.caveats.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")),
+
+            // Skipping created_at in query parameter serialization
+
+
+            Some("created_by".to_string()),
+            Some(self.created_by.to_string()),
+
+
+            Some("size".to_string()),
+            Some(self.size.to_string()),
+
+
+            Some("digest".to_string()),
+            Some(self.digest.to_string()),
+
+            // Skipping entry_id in query parameter serialization
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a Export value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for Export {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub id: Vec<uuid::Uuid>,
+            pub view: Vec<models::ExportView>,
+            pub format: Vec<models::ExportFormat>,
+            pub paper: Vec<models::ExportPaper>,
+            pub title: Vec<String>,
+            pub query: Vec<String>,
+            pub answered_at: Vec<jiff::Timestamp>,
+            pub software_sort: Vec<models::BlastRadiusSoftwareSort>,
+            pub software_descending: Vec<bool>,
+            pub filters: Vec<models::ExportFilters>,
+            pub rows: Vec<i64>,
+            pub caveats: Vec<Vec<String>>,
+            pub created_at: Vec<jiff::Timestamp>,
+            pub created_by: Vec<String>,
+            pub size: Vec<i64>,
+            pub digest: Vec<String>,
+            pub entry_id: Vec<uuid::Uuid>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing Export".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "id" => intermediate_rep.id.push(<uuid::Uuid as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "view" => intermediate_rep.view.push(<models::ExportView as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "format" => intermediate_rep.format.push(<models::ExportFormat as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "paper" => intermediate_rep.paper.push(<models::ExportPaper as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "title" => intermediate_rep.title.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "query" => intermediate_rep.query.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "answered_at" => intermediate_rep.answered_at.push(<jiff::Timestamp as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "software_sort" => intermediate_rep.software_sort.push(<models::BlastRadiusSoftwareSort as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "software_descending" => intermediate_rep.software_descending.push(<bool as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "filters" => intermediate_rep.filters.push(<models::ExportFilters as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "rows" => intermediate_rep.rows.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    "caveats" => return std::result::Result::Err("Parsing a container in this style is not supported in Export".to_string()),
+                    #[allow(clippy::redundant_clone)]
+                    "created_at" => intermediate_rep.created_at.push(<jiff::Timestamp as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "created_by" => intermediate_rep.created_by.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "size" => intermediate_rep.size.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "digest" => intermediate_rep.digest.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "entry_id" => intermediate_rep.entry_id.push(<uuid::Uuid as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing Export".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(Export {
+            id: intermediate_rep.id.into_iter().next().ok_or_else(|| "id missing in Export".to_string())?,
+            view: intermediate_rep.view.into_iter().next().ok_or_else(|| "view missing in Export".to_string())?,
+            format: intermediate_rep.format.into_iter().next().ok_or_else(|| "format missing in Export".to_string())?,
+            paper: intermediate_rep.paper.into_iter().next(),
+            title: intermediate_rep.title.into_iter().next().ok_or_else(|| "title missing in Export".to_string())?,
+            query: intermediate_rep.query.into_iter().next(),
+            answered_at: intermediate_rep.answered_at.into_iter().next(),
+            software_sort: intermediate_rep.software_sort.into_iter().next(),
+            software_descending: intermediate_rep.software_descending.into_iter().next(),
+            filters: intermediate_rep.filters.into_iter().next(),
+            rows: intermediate_rep.rows.into_iter().next().ok_or_else(|| "rows missing in Export".to_string())?,
+            caveats: intermediate_rep.caveats.into_iter().next().ok_or_else(|| "caveats missing in Export".to_string())?,
+            created_at: intermediate_rep.created_at.into_iter().next().ok_or_else(|| "created_at missing in Export".to_string())?,
+            created_by: intermediate_rep.created_by.into_iter().next().ok_or_else(|| "created_by missing in Export".to_string())?,
+            size: intermediate_rep.size.into_iter().next().ok_or_else(|| "size missing in Export".to_string())?,
+            digest: intermediate_rep.digest.into_iter().next().ok_or_else(|| "digest missing in Export".to_string())?,
+            entry_id: intermediate_rep.entry_id.into_iter().next().ok_or_else(|| "entry_id missing in Export".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<Export> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<Export>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<Export>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for Export - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<Export> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <Export as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into Export - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+/// The filters of the findings list that an export holds; all that are set apply, as in `listFindings`.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct ExportFilters {
+    #[serde(rename = "needs_attention")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub needs_attention: Option<bool>,
+
+    #[serde(rename = "kind")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub kind: Option<models::FindingKind>,
+
+    #[serde(rename = "status")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub status: Option<models::TriageStatus>,
+
+    #[serde(rename = "group")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub group: Option<models::SeverityGroup>,
+
+    #[serde(rename = "q")]
+    #[validate(
+            length(max = 200),
+          custom(function = "check_xss_string"),
+    )]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub q: Option<String>,
+
+}
+
+
+
+impl ExportFilters {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new() -> ExportFilters {
+        ExportFilters {
+ needs_attention: None,
+ kind: None,
+ status: None,
+ group: None,
+ q: None,
+        }
+    }
+}
+
+/// Converts the ExportFilters value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for ExportFilters {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+
+            self.needs_attention.as_ref().map(|needs_attention| {
+                [
+                    "needs_attention".to_string(),
+                    needs_attention.to_string(),
+                ].join(",")
+            }),
+
+            // Skipping kind in query parameter serialization
+
+            // Skipping status in query parameter serialization
+
+            // Skipping group in query parameter serialization
+
+
+            self.q.as_ref().map(|q| {
+                [
+                    "q".to_string(),
+                    q.to_string(),
+                ].join(",")
+            }),
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a ExportFilters value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for ExportFilters {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub needs_attention: Vec<bool>,
+            pub kind: Vec<models::FindingKind>,
+            pub status: Vec<models::TriageStatus>,
+            pub group: Vec<models::SeverityGroup>,
+            pub q: Vec<String>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing ExportFilters".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "needs_attention" => intermediate_rep.needs_attention.push(<bool as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "kind" => intermediate_rep.kind.push(<models::FindingKind as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "status" => intermediate_rep.status.push(<models::TriageStatus as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "group" => intermediate_rep.group.push(<models::SeverityGroup as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "q" => intermediate_rep.q.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing ExportFilters".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(ExportFilters {
+            needs_attention: intermediate_rep.needs_attention.into_iter().next(),
+            kind: intermediate_rep.kind.into_iter().next(),
+            status: intermediate_rep.status.into_iter().next(),
+            group: intermediate_rep.group.into_iter().next(),
+            q: intermediate_rep.q.into_iter().next(),
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<ExportFilters> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<ExportFilters>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<ExportFilters>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for ExportFilters - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<ExportFilters> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <ExportFilters as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into ExportFilters - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+/// The form of the file; `pdf` is the answer report, for `exposure` only. In `csv`, a cell that a spreadsheet would run (it starts with `=`, `+`, `-`, `@`, a tab or a carriage return) has a `'` before it, for example `'@angular/core`, and an unknown value is empty; `json` has the exact values.
+/// Enumeration of values.
+/// Since this enum's variants do not hold data, we can easily define them as `#[repr(C)]`
+/// which helps with FFI.
+#[allow(non_camel_case_types, clippy::large_enum_variant)]
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "conversion", derive(frunk_enum_derive::LabelledGenericEnum))]
+pub enum ExportFormat {
+    #[serde(rename = "csv")]
+    Csv,
+    #[serde(rename = "json")]
+    Json,
+    #[serde(rename = "pdf")]
+    Pdf,
+}
+
+impl validator::Validate for ExportFormat
+{
+    fn validate(&self) -> std::result::Result<(), validator::ValidationErrors> {
+        std::result::Result::Ok(())
+    }
+}
+
+impl std::fmt::Display for ExportFormat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match *self {
+            ExportFormat::Csv => write!(f, "csv"),
+            ExportFormat::Json => write!(f, "json"),
+            ExportFormat::Pdf => write!(f, "pdf"),
+        }
+    }
+}
+
+impl std::str::FromStr for ExportFormat {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        match s {
+            "csv" => std::result::Result::Ok(ExportFormat::Csv),
+            "json" => std::result::Result::Ok(ExportFormat::Json),
+            "pdf" => std::result::Result::Ok(ExportFormat::Pdf),
+            _ => std::result::Result::Err(format!(r#"Value not valid: {s}"#)),
+        }
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct ExportInput {
+    #[serde(rename = "view")]
+          #[validate(nested)]
+    pub view: models::ExportView,
+
+    /// `csv` when omitted.
+    #[serde(rename = "format")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub format: Option<models::ExportFormat>,
+
+    /// `pdf` only; `a4` when omitted.
+    #[serde(rename = "paper")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub paper: Option<models::ExportPaper>,
+
+    /// `exposure` only, and required there: the `id` of the completed answer that the reader sees. The file has the same snapshot and the same caveats.
+    #[serde(rename = "query_id")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub query_id: Option<uuid::Uuid>,
+
+    /// `exposure` only: the order of the software, as in `getBlastRadiusQuery`. The findings of a digest keep their own order, and the record then names none.
+    #[serde(rename = "software_sort")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub software_sort: Option<models::BlastRadiusSoftwareSort>,
+
+    /// `exposure` only, with `software_sort`.
+    #[serde(rename = "software_descending")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub software_descending: Option<bool>,
+
+    /// `findings` only.
+    #[serde(rename = "filters")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub filters: Option<models::ExportFilters>,
+
+}
+
+
+
+impl ExportInput {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(view: models::ExportView, ) -> ExportInput {
+        ExportInput {
+ view,
+ format: None,
+ paper: None,
+ query_id: None,
+ software_sort: None,
+ software_descending: None,
+ filters: None,
+        }
+    }
+}
+
+/// Converts the ExportInput value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for ExportInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+            // Skipping view in query parameter serialization
+
+            // Skipping format in query parameter serialization
+
+            // Skipping paper in query parameter serialization
+
+            // Skipping query_id in query parameter serialization
+
+            // Skipping software_sort in query parameter serialization
+
+
+            self.software_descending.as_ref().map(|software_descending| {
+                [
+                    "software_descending".to_string(),
+                    software_descending.to_string(),
+                ].join(",")
+            }),
+
+            // Skipping filters in query parameter serialization
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a ExportInput value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for ExportInput {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub view: Vec<models::ExportView>,
+            pub format: Vec<models::ExportFormat>,
+            pub paper: Vec<models::ExportPaper>,
+            pub query_id: Vec<uuid::Uuid>,
+            pub software_sort: Vec<models::BlastRadiusSoftwareSort>,
+            pub software_descending: Vec<bool>,
+            pub filters: Vec<models::ExportFilters>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing ExportInput".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "view" => intermediate_rep.view.push(<models::ExportView as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "format" => intermediate_rep.format.push(<models::ExportFormat as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "paper" => intermediate_rep.paper.push(<models::ExportPaper as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "query_id" => intermediate_rep.query_id.push(<uuid::Uuid as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "software_sort" => intermediate_rep.software_sort.push(<models::BlastRadiusSoftwareSort as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "software_descending" => intermediate_rep.software_descending.push(<bool as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "filters" => intermediate_rep.filters.push(<models::ExportFilters as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing ExportInput".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(ExportInput {
+            view: intermediate_rep.view.into_iter().next().ok_or_else(|| "view missing in ExportInput".to_string())?,
+            format: intermediate_rep.format.into_iter().next(),
+            paper: intermediate_rep.paper.into_iter().next(),
+            query_id: intermediate_rep.query_id.into_iter().next(),
+            software_sort: intermediate_rep.software_sort.into_iter().next(),
+            software_descending: intermediate_rep.software_descending.into_iter().next(),
+            filters: intermediate_rep.filters.into_iter().next(),
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<ExportInput> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<ExportInput>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<ExportInput>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for ExportInput - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<ExportInput> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <ExportInput as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into ExportInput - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct ExportList {
+    #[serde(rename = "items")]
+          #[validate(nested)]
+    pub items: Vec<models::Export>,
+
+    #[serde(rename = "page")]
+          #[validate(nested)]
+    pub page: models::Page,
+
+}
+
+
+
+impl ExportList {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(items: Vec<models::Export>, page: models::Page, ) -> ExportList {
+        ExportList {
+ items,
+ page,
+        }
+    }
+}
+
+/// Converts the ExportList value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for ExportList {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+            // Skipping items in query parameter serialization
+
+            // Skipping page in query parameter serialization
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a ExportList value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for ExportList {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub items: Vec<Vec<models::Export>>,
+            pub page: Vec<models::Page>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing ExportList".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    "items" => return std::result::Result::Err("Parsing a container in this style is not supported in ExportList".to_string()),
+                    #[allow(clippy::redundant_clone)]
+                    "page" => intermediate_rep.page.push(<models::Page as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing ExportList".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(ExportList {
+            items: intermediate_rep.items.into_iter().next().ok_or_else(|| "items missing in ExportList".to_string())?,
+            page: intermediate_rep.page.into_iter().next().ok_or_else(|| "page missing in ExportList".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<ExportList> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<ExportList>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<ExportList>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for ExportList - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<ExportList> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <ExportList as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into ExportList - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+/// Enumeration of values.
+/// Since this enum's variants do not hold data, we can easily define them as `#[repr(C)]`
+/// which helps with FFI.
+#[allow(non_camel_case_types, clippy::large_enum_variant)]
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "conversion", derive(frunk_enum_derive::LabelledGenericEnum))]
+pub enum ExportPaper {
+    #[serde(rename = "a4")]
+    A4,
+    #[serde(rename = "us_letter")]
+    UsLetter,
+}
+
+impl validator::Validate for ExportPaper
+{
+    fn validate(&self) -> std::result::Result<(), validator::ValidationErrors> {
+        std::result::Result::Ok(())
+    }
+}
+
+impl std::fmt::Display for ExportPaper {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match *self {
+            ExportPaper::A4 => write!(f, "a4"),
+            ExportPaper::UsLetter => write!(f, "us_letter"),
+        }
+    }
+}
+
+impl std::str::FromStr for ExportPaper {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        match s {
+            "a4" => std::result::Result::Ok(ExportPaper::A4),
+            "us_letter" => std::result::Result::Ok(ExportPaper::UsLetter),
+            _ => std::result::Result::Err(format!(r#"Value not valid: {s}"#)),
+        }
+    }
+}
+
+
+/// What an export is of: `exposure` a blast-radius answer, `findings` the finding groups and `software` the software in scope.
+/// Enumeration of values.
+/// Since this enum's variants do not hold data, we can easily define them as `#[repr(C)]`
+/// which helps with FFI.
+#[allow(non_camel_case_types, clippy::large_enum_variant)]
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "conversion", derive(frunk_enum_derive::LabelledGenericEnum))]
+pub enum ExportView {
+    #[serde(rename = "exposure")]
+    Exposure,
+    #[serde(rename = "findings")]
+    Findings,
+    #[serde(rename = "software")]
+    Software,
+}
+
+impl validator::Validate for ExportView
+{
+    fn validate(&self) -> std::result::Result<(), validator::ValidationErrors> {
+        std::result::Result::Ok(())
+    }
+}
+
+impl std::fmt::Display for ExportView {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match *self {
+            ExportView::Exposure => write!(f, "exposure"),
+            ExportView::Findings => write!(f, "findings"),
+            ExportView::Software => write!(f, "software"),
+        }
+    }
+}
+
+impl std::str::FromStr for ExportView {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        match s {
+            "exposure" => std::result::Result::Ok(ExportView::Exposure),
+            "findings" => std::result::Result::Ok(ExportView::Findings),
+            "software" => std::result::Result::Ok(ExportView::Software),
+            _ => std::result::Result::Err(format!(r#"Value not valid: {s}"#)),
+        }
+    }
+}
 
 
 /// Why a test or an enumeration failed; the UI maps each code to its own words.

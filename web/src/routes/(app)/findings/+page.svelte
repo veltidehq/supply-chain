@@ -11,7 +11,9 @@
 	import Pager from '$lib/design/Pager.svelte';
 	import Surface from '$lib/design/Surface.svelte';
 	import { errorMessage } from '$lib/envelope';
+	import ExportRow from '$lib/exports/ExportRow.svelte';
 	import {
+		apiFilters,
 		groupRows,
 		issuesQuery,
 		PAGE_SIZE,
@@ -190,6 +192,13 @@
 								{issueList.showAllGroups}
 							</a>
 						{/if}
+						<!-- Also while a list loads, so that an export that runs keeps its row. -->
+						<div class="pt-3">
+							<ExportRow
+								of={{ view: 'findings', filters: apiFilters(filters) }}
+								show={() => walk.go({ filters, issue: null })}
+							/>
+						</div>
 					</div>
 					<div bind:this={column} data-issue-list>
 						<Loaded query={found} skeleton={rowsSkeleton}>

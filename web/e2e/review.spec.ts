@@ -371,7 +371,7 @@ test('a move during a save happens after it, and not at all when the save fails'
 	await page.waitForTimeout(200);
 	await expect(title()).toHaveText('pkg-1 1.0.0');
 	release();
-	await expect(page).toHaveURL(/\/reports\/audit-trail$/);
+	await expect(page).toHaveURL(/\/reports\/exports$/);
 
 	await open('/findings?issue=i5');
 	await answer();

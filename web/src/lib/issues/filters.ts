@@ -91,6 +91,25 @@ export const issuesKey = (filters: Filters, cursor?: string) =>
 		cursor ?? null
 	] as const;
 
+/** The filters as the API takes them, for the list and for its export. */
+export const apiFilters = (filters: Filters): Schemas['ExportFilters'] => ({
+	needs_attention: filters.review === 'needs-attention' ? true : undefined,
+	status: statusOf(filters.review),
+	kind: filters.kind,
+	group: filters.group,
+	q: filters.q || undefined
+});
+
+/** The filters of an export as the URL names them. */
+export const filtersOf = (from: Schemas['ExportFilters']): Filters => ({
+	review: from.needs_attention
+		? 'needs-attention'
+		: ((Object.keys(STATUSES) as Status[]).find((name) => STATUSES[name] === from.status) ?? 'all'),
+	kind: from.kind,
+	group: from.group,
+	q: from.q ?? ''
+});
+
 export async function loadIssues(
 	fetch: typeof globalThis.fetch,
 	filters: Filters,
@@ -103,11 +122,7 @@ export async function loadIssues(
 			query: {
 				limit: PAGE_SIZE,
 				cursor,
-				needs_attention: filters.review === 'needs-attention' ? true : undefined,
-				status: statusOf(filters.review),
-				kind: filters.kind,
-				group: filters.group,
-				q: filters.q || undefined
+				...apiFilters(filters)
 			}
 		}
 	});

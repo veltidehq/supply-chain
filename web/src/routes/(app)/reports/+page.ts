@@ -1,6 +1,6 @@
-// Reports opens its first group while it is the only one (Story 5.5); Exports arrive in Story 6.5 and audit reports in Story 9.5.
+// Reports opens Exports, the first group that exists (Story 6.5); audit reports arrive in Story 9.5.
 import { redirect } from '@sveltejs/kit';
-import { trailHref } from '$lib/trail/filters';
+import { exportHref } from '$lib/exports/exports';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = () => redirect(307, trailHref({}));
+export const load: PageLoad = () => redirect(307, exportHref());

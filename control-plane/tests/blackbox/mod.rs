@@ -26,6 +26,7 @@ pub mod enrichment_stub;
 pub mod evidence;
 pub mod evidence_search;
 pub mod exit;
+pub mod exports;
 pub mod feed_archives;
 pub mod feed_stub;
 pub mod feeds;
@@ -195,7 +196,8 @@ impl Settings {
                 &self.admin_password,
             )
             .env("SUPPLY_CHAIN_MASTER_KEY", &self.master_key)
-            .envs(checkpoints::key::harness_env());
+            .envs(checkpoints::key::harness_env())
+            .envs(exports::typst());
         for (name, value) in &self.serve_env {
             match value {
                 Some(value) => command.env(name, value),

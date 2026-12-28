@@ -72,13 +72,13 @@ pub struct Counts {
 }
 
 /// One page after `after` (the first without one), deployed first, and the counts in scope; only of `digest`
-/// with one.
+/// with one, and every row without a `limit`.
 /// ponytail: the computed version sorts every row in scope per page; an expression index or a
 /// stored sort key is the upgrade if Story 2.13 misses the artifact list p95.
 pub async fn page(
     connection: &mut PgConnection,
     after: Option<&After>,
-    limit: i64,
+    limit: Option<i64>,
     stale_after: Duration,
     digest: Option<&str>,
 ) -> Result<(Vec<Row>, Counts), Error> {
@@ -93,12 +93,24 @@ pub async fn page(
         .bind(digest)
         .fetch_one(&mut *connection)
         .await?;
+    // A sort for each row is quick for one page only.
+    let (issues, of_many) = match limit {
+        Some(_) => (ISSUES, String::new()),
+        None => (
+            "coalesce(i.issues, 0) AS issues",
+            format!(
+                "LEFT JOIN ({}) i ON i.artifact_id = l.id",
+                ISSUES_OF_MANY.replace("ANY ($1)", "ANY (SELECT id FROM page)")
+            ),
+        ),
+    };
     let statement = format!(
         "{}, page AS (SELECT * FROM listed WHERE ($1::text IS NULL \
          OR (NOT deployed, name, version, id) > (NOT $5, $1, $2, $3)) \
          AND ($6::text IS NULL OR digest = $6) \
          ORDER BY deployed DESC, name, version, id LIMIT $4) \
-         SELECT l.*, {ISSUES} FROM page l ORDER BY l.deployed DESC, l.name, l.version, l.id",
+         SELECT l.*, {issues} FROM page l {of_many} \
+         ORDER BY l.deployed DESC, l.name, l.version, l.id",
         listed(stale_after)
     );
     let rows = sqlx::query_as(AssertSqlSafe(statement))

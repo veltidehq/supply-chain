@@ -23,6 +23,11 @@ pub struct Named {
 }
 
 impl Software {
+    /// All software in scope, as the list gives it (Story 6.5).
+    pub async fn whole(&self, sql: &mut PgConnection) -> Result<models::ArtifactList, Error> {
+        self.rows(sql, None, None, None).await
+    }
+
     /// `ids` in scope by name and version: the order of the list without its deployed-first part.
     pub async fn named(&self, sql: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<Named>, Error> {
         Ok(sqlx::query_as(AssertSqlSafe(format!(

@@ -113,6 +113,8 @@ test('the real ledger: the chain verifies, a filter narrows the list, and an ent
 		.getByRole('navigation', { name: 'Main' })
 		.getByRole('link', { name: 'Reports' })
 		.click();
+	await expect(page).toHaveURL(/\/reports\/exports$/);
+	await page.getByRole('link', { name: /^Audit trail/ }).click();
 	await expect(page).toHaveURL(/\/reports\/audit-trail$/);
 	await expect(rows().first()).toBeVisible();
 	await expect(page.locator('[data-intact]')).toHaveText(

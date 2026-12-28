@@ -113,6 +113,20 @@ pub(super) fn api(address_attempts: usize) -> Api {
         &agents,
         &crate::posture::freshness::Thresholds::default(),
     );
+    let blast_radius = crate::blastradius::BlastRadius::new(
+        pool.clone(),
+        posture.clone(),
+        feeds.clone(),
+        software.clone(),
+    );
+    let exports = Exports::new(
+        pool.clone(),
+        store.clone(),
+        blast_radius.clone(),
+        posture.clone(),
+        software.clone(),
+        crate::print::Printer::new("typst".into()),
+    );
     Api {
         readiness: Readiness::new(pool.clone(), store.clone(), "127.0.0.1:9".to_owned(), 1),
         air_gapped: false,
@@ -131,12 +145,8 @@ pub(super) fn api(address_attempts: usize) -> Api {
             crate::enrichment::Enrichment::new(pool.clone()),
         )
         .unwrap(),
-        blast_radius: crate::blastradius::BlastRadius::new(
-            pool.clone(),
-            posture.clone(),
-            feeds.clone(),
-            software.clone(),
-        ),
+        blast_radius,
+        exports,
         posture,
         issues: crate::posture::Issues::new(pool.clone()),
         triage: crate::triage::Triage::new(pool.clone(), store.clone()),

@@ -239,7 +239,7 @@ for (const theme of ['light', 'dark'] as const) {
 
 		test('Reports: the entry rows, the filters and the links (Story 5.5)', async () => {
 			const entries = page.locator('[data-entry-row]');
-			await open('/reports', entries.first());
+			await open('/reports/audit-trail', entries.first());
 			await expect(entries).toHaveCount(3);
 			await plain(entries.first(), 'an entry row');
 			await outside(page.getByRole('combobox', { name: 'Type' }), 'the Type menu');

@@ -94,6 +94,25 @@ RUN set -eu; \
   chmod 0755 /usr/local/bin/cosign; \
   /usr/local/bin/cosign version
 
+# Typst for the printed reports (Story 6.5): the static release binary of the target architecture, checked
+# against its published SHA-256. mise.toml pins the same version, and mise.lock holds the same sums.
+FROM docker.io/library/rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea AS typst
+ARG TARGETARCH
+ARG TYPST_VERSION=0.15.1
+ARG TYPST_SHA256_AMD64=a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c
+ARG TYPST_SHA256_ARM64=5aa8d74a3d906e60ea12a66ac2f37f8eef1b14cbad7182a745e393a10c23dcee
+RUN set -eu; \
+  case "$TARGETARCH" in \
+    amd64) sum="$TYPST_SHA256_AMD64"; target=x86_64-unknown-linux-musl ;; \
+    arm64) sum="$TYPST_SHA256_ARM64"; target=aarch64-unknown-linux-musl ;; \
+    *) echo "no pinned Typst for $TARGETARCH" >&2; exit 1 ;; \
+  esac; \
+  curl -fsSLo /tmp/typst.tar.xz "https://github.com/typst/typst/releases/download/v${TYPST_VERSION}/typst-${target}.tar.xz"; \
+  echo "$sum  /tmp/typst.tar.xz" >/tmp/typst.sha256; \
+  sha256sum -c /tmp/typst.sha256; \
+  tar -xJf /tmp/typst.tar.xz -C /usr/local/bin --strip-components=1 "typst-${target}/typst"; \
+  /usr/local/bin/typst --version
+
 # Dev container for `mise run dev`: debug profile, `cargo watch`, source synced to /usr/src/supply-chain.
 FROM chef AS dev
 RUN cargo install cargo-watch --version 8.5.3 --locked
@@ -101,6 +120,7 @@ COPY --from=web-build /src/web/build /usr/share/supply-chain/web
 COPY --from=syft /usr/local/bin/syft /usr/local/bin/syft
 COPY --from=grype /usr/local/bin/grype /usr/local/bin/grype
 COPY --from=cosign /usr/local/bin/cosign /usr/local/bin/cosign
+COPY --from=typst /usr/local/bin/typst /usr/local/bin/typst
 ENV CARGO_TARGET_DIR=/var/cache/supply-chain/target
 WORKDIR /usr/src/supply-chain
 EXPOSE 8080
@@ -111,6 +131,7 @@ COPY --from=rust-build /supply-chain /usr/local/bin/supply-chain
 COPY --from=syft /usr/local/bin/syft /usr/local/bin/syft
 COPY --from=grype /usr/local/bin/grype /usr/local/bin/grype
 COPY --from=cosign /usr/local/bin/cosign /usr/local/bin/cosign
+COPY --from=typst /usr/local/bin/typst /usr/local/bin/typst
 COPY --from=web-build /src/web/build /usr/share/supply-chain/web
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/supply-chain"]

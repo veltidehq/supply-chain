@@ -7,7 +7,6 @@
 	import { permits, registerActions } from '$lib/command/registry';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { getAnnouncer } from '$lib/design/announcer';
-	import GapRow from '$lib/design/GapRow.svelte';
 	import InlineError from '$lib/design/InlineError.svelte';
 	import Pager from '$lib/design/Pager.svelte';
 	import Surface from '$lib/design/Surface.svelte';
@@ -18,7 +17,6 @@
 		shown,
 		spokenWords,
 		subject,
-		unchecked,
 		type SoftwareRow
 	} from '$lib/exposure/answer';
 	import {
@@ -35,11 +33,11 @@
 	import { digestIn, stateQuery, type ExposureState } from '$lib/exposure/question';
 	import { shell } from '$lib/messages/catalogue';
 	import { exposure } from '$lib/messages/exposure';
-	import { home } from '$lib/messages/home';
 	import { title } from '$lib/software/software';
 	import AnswerInspector from './AnswerInspector.svelte';
 	import AnswerLine from './AnswerLine.svelte';
 	import Caveats from './Caveats.svelte';
+	import ExportAnswer from './ExportAnswer.svelte';
 	import ExposureHeader from './ExposureHeader.svelte';
 	import FindingColumn from './FindingColumn.svelte';
 	import MapReading from './MapReading.svelte';
@@ -47,6 +45,7 @@
 	import RunningPlaces from './RunningPlaces.svelte';
 	import SoftwareColumn from './SoftwareColumn.svelte';
 	import TableReading from './TableReading.svelte';
+	import UncheckedRow from './UncheckedRow.svelte';
 
 	let { data } = $props();
 
@@ -135,7 +134,6 @@
 	});
 	const now = $derived(answer ? Date.parse(answeredAt(answer)) : 0);
 	const asked = $derived(data.q ? questionWords(data.q, answer) : exposure.purpose);
-	const waiting = $derived(answer ? unchecked(answer) : 0);
 
 	const announcer = getAnnouncer();
 	const spoken = $derived(spokenWords(view));
@@ -190,14 +188,7 @@
 </script>
 
 {#snippet gap()}
-	{#if waiting > 0 && complete && !digest}
-		<GapRow
-			count={waiting}
-			sentence={exposure.gap(mapped)}
-			href={resolve('/software')}
-			linkLabel={home.seeInSoftware}
-		/>
-	{/if}
+	<UncheckedRow answer={complete && !digest ? answer : undefined} map={mapped} />
 {/snippet}
 
 {#snippet pager()}
@@ -260,6 +251,11 @@
 					<NoAnswer state={view} inside={digestIn(data.q) !== undefined} {again} />
 				{/if}
 			</div>
+			<ExportAnswer
+				q={data.q}
+				answer={complete ? answer : undefined}
+				order={digest ? undefined : order}
+			/>
 		</ExposureHeader>
 	{/snippet}
 	{#if answer}

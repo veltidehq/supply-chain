@@ -55,6 +55,29 @@ export function answer(coverage: Partial<Coverage> = {}, more: Partial<Posture> 
 	};
 }
 
+/** The posture of an instance with no connection yet. */
+export const NOTHING_CONNECTED: Posture = {
+	as_of: '2026-12-07T12:00:00Z',
+	connections: 0,
+	checking: { active: false },
+	gaps: [],
+	issues_trend: [],
+	provenance: {
+		sources: [],
+		coverage: {
+			in_scope: 0,
+			sbomd: 0,
+			scanned: 0,
+			failed: 0,
+			unsupported: 0,
+			no_database: 0,
+			waiting: 0
+		},
+		freshness: [],
+		caveats: []
+	}
+};
+
 export const asPage = (component: unknown) => component as Component<{ data: unknown }>;
 
 /** Zero counts with `more` on top. */

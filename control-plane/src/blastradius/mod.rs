@@ -13,6 +13,7 @@ mod read;
 mod store;
 
 pub use api::take_over;
+pub use found::Order;
 
 use std::{
     sync::Arc,
@@ -20,6 +21,7 @@ use std::{
 };
 
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
+use supply_chain_httpapi::models::{self, OperationStatus};
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 
@@ -30,7 +32,7 @@ use crate::{
     posture::{self, Posture},
 };
 use answer::Answer;
-use operations::{Operation, Operations, Outcome};
+use operations::{Operation, Operations, Outcome, Pages, Read};
 use question::Question;
 
 /// How long the first response takes at most, unless its coverage takes longer: less than the 2 s after which
@@ -72,6 +74,16 @@ pub struct BlastRadius {
     turns: Arc<Semaphore>,
 }
 
+/// A held answer with all its rows.
+#[derive(Debug)]
+pub enum Whole {
+    Answer(Box<models::BlastRadiusQuery>),
+    /// It still runs, or it failed.
+    NotComplete,
+    /// No answer has the ID now.
+    Gone,
+}
+
 type Snapshot = Transaction<'static, Postgres>;
 
 impl BlastRadius {
@@ -83,6 +95,25 @@ impl BlastRadius {
             software,
             operations: Operations::default(),
             turns: Arc::new(Semaphore::new(AT_ONCE)),
+        }
+    }
+
+    /// The answer `id` that a reader sees, with every row in `order`.
+    pub fn whole(&self, id: Uuid, order: Option<Order>) -> Whole {
+        let Some(operation) = self.operations.find(id) else {
+            return Whole::Gone;
+        };
+        let all = Pages {
+            findings: None,
+            software: None,
+            order,
+            limit: usize::MAX,
+        };
+        match operation.read(all) {
+            Read::Answer(answer) if answer.status == OperationStatus::Completed => {
+                Whole::Answer(answer)
+            }
+            _ => Whole::NotComplete,
         }
     }
 

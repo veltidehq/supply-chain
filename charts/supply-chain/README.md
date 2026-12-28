@@ -702,6 +702,26 @@ For about 3,000 images with 900,000 packages in total, a rebuild or a check take
 New changes wait until it ends. After an upgrade, or when all software changes at once, the graph
 needs one to two minutes.
 
+## Stored exports
+
+Each file that a user makes with Export or "Audit report for this answer" stays in the object store as
+`sha256/<digest>`, with its record in the table `exports.exports` and an entry `export.created` in the
+ledger. The product has no call that changes or removes an export, and nothing removes one with age.
+
+- **Back up both** the database and the bucket: a record without its file cannot be downloaded. Do not set
+  a lifecycle rule on `sha256/`; keep exports for at least 24 months.
+- **Check a file** outside the product: compare `sha256sum <file>` with the fingerprint in Reports →
+  Exports or in the audit trail. A stored file that does not match its fingerprint is not given out; the
+  log has "a stored export changed" and the export ID.
+- **Time and memory:** two exports are made at one time and the others wait. A file is made in memory. A
+  Findings export of 12,000 findings took about 13 s and 10 MB as JSON, so a proxy in front must
+  allow a request of some minutes.
+- **Memory of a PDF:** Typst took 1.3 GB for an answer with 3,000 pieces of software in 9,000 places, and
+  0.5 GB for 1,000 pieces. One PDF is made at a time. The memory counts for the control-plane container.
+- **PDF:** the image has the pinned Typst (0.15.1, checked against its published SHA-256) and the fonts.
+  Typst makes no network call and uses a private folder in `/tmp` for each report. The fonts have Latin,
+  Greek and Cyrillic letters. Another letter prints as an empty box; the CSV and the JSON have it.
+
 ## Storage health
 
 `GET /api/v1/health` reports the size of the ledger, of all history tables and of the database

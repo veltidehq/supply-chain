@@ -169,14 +169,25 @@ pub async fn read(
     limit: i64,
     filters: &Filters,
 ) -> Result<(Vec<Row>, Counts), Error> {
-    let listed = listed("$2", "$6", "");
-    let count = format!("{listed}{}", counts::select());
-    let list = format!("{listed}, {}", page());
+    let count = format!("{}{}", listed("$2", "$6", ""), counts::select());
     let mut transaction = snapshot(pool).await?;
     let counts = bind(sqlx::query_as(AssertSqlSafe(count)), filters)
         .fetch_one(&mut *transaction)
         .await?;
-    let rows = bind(sqlx::query_as(AssertSqlSafe(list)), filters)
+    let rows = rows(&mut transaction, after, Some(limit), filters).await?;
+    transaction.commit().await?;
+    Ok((rows, counts))
+}
+
+/// The rows after `after` in the snapshot of `sql`; every one of them without a `limit`.
+pub async fn rows(
+    sql: &mut PgConnection,
+    after: Option<&After>,
+    limit: Option<i64>,
+    filters: &Filters,
+) -> Result<Vec<Row>, Error> {
+    let list = format!("{}, {}", listed("$2", "$6", ""), page());
+    Ok(bind(sqlx::query_as(AssertSqlSafe(list)), filters)
         .bind(after.map(|after| after.rank))
         .bind(after.map(|after| after.lead_rank))
         .bind(after.map(|after| after.epss_rank.as_str()))
@@ -186,10 +197,8 @@ pub async fn read(
         .bind(after.map(|after| after.version.as_str()))
         .bind(after.map(|after| after.package_type.as_str()))
         .bind(limit)
-        .fetch_all(&mut *transaction)
-        .await?;
-    transaction.commit().await?;
-    Ok((rows, counts))
+        .fetch_all(sql)
+        .await?)
 }
 
 /// The snapshot of an enrichment source that the order reads; None before the first one.

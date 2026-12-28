@@ -172,6 +172,11 @@ async fn every_route_admits_its_role_and_above_and_refuses_every_other_caller(
         ("importVexDocument", "analyst"),
         ("listVexDocuments", "auditor"),
         ("listVexStatements", "auditor"),
+        // Story 6.5: an export is a read, so every role makes one; nothing changes or removes it.
+        ("createExport", "auditor"),
+        ("listExports", "auditor"),
+        ("getExport", "auditor"),
+        ("getExportFile", "auditor"),
     ] {
         let declared: Vec<&str> = operations
             .iter()

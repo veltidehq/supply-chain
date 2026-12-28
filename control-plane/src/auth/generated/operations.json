@@ -253,6 +253,42 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/exports",
+    "operation_id": "listExports",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/exports",
+    "operation_id": "createExport",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/exports/{id}",
+    "operation_id": "getExport",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/exports/{id}/file",
+    "operation_id": "getExportFile",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/vex",
     "operation_id": "exportVex",
     "role": "auditor",

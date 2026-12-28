@@ -32,6 +32,7 @@ use crate::{
     },
     blastradius::{self, BlastRadius},
     evidence,
+    exports::{self, Exports},
     feeds::bundle::{self, Importer},
     health::{Readiness, Storage},
     inventory::{Inventory, Signatures, Software},
@@ -57,6 +58,8 @@ pub struct Api {
     pub issues: Issues,
     /// The blast-radius questions, whose first request runs past the generated route.
     pub blast_radius: BlastRadius,
+    /// The stored exports, whose POST and download run past the generated routes.
+    pub exports: Exports,
     /// The review decisions, whose operation runs past the generated route.
     pub triage: Triage,
     pub software: Software,
@@ -108,13 +111,15 @@ pub fn router(web_root: &Path, api: Api, policies: Policies, settings: RoleSetti
     let bundles = api.bundles.clone();
     let triage = api.triage.clone();
     let blast_radius = api.blast_radius.clone();
+    let exports = api.exports.clone();
     let generated = supply_chain_httpapi::server::new(Arc::new(api))
         .route_layer(middleware::from_fn_with_state(bundles, bundle::take_over))
         .route_layer(middleware::from_fn_with_state(triage, triage::take_over))
         .route_layer(middleware::from_fn_with_state(
             blast_radius,
             blastradius::take_over,
-        ));
+        ))
+        .route_layer(middleware::from_fn_with_state(exports, exports::take_over));
     let routes = guarded(generated, policies, settings).route_layer(
         middleware::from_fn_with_state(auth.clone(), rbac::resolve_caller),
     );

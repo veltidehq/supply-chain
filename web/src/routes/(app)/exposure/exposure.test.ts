@@ -37,8 +37,7 @@ describe('an answer', () => {
 		);
 		expect(caveats(html)).toContain('the graph is behind.');
 		expect(html).toMatch(/aria-pressed="true"[^>]*>\s*Graph/);
-		// Until its story: no export.
-		expect(text(html)).not.toMatch(/Export|Audit report|Blast radius|Armoury/);
+		expect(text(html)).not.toMatch(/Blast radius|Armoury/);
 	});
 
 	test('the table has the same rows, sortable headers and what it does not list', () => {

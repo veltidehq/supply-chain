@@ -15,7 +15,7 @@ mod store;
 
 use std::time::Duration;
 
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use supply_chain_httpapi::models;
 use uuid::Uuid;
 
@@ -115,22 +115,35 @@ impl Software {
         {
             return Ok(Read::BadCursor);
         }
-        let db_present = self.db_present()?;
         let mut transaction = self.snapshot().await?;
-        let reported = deployment::reported(&mut transaction).await?;
+        let list = self
+            .rows(&mut transaction, after.as_ref(), Some(limit), digest)
+            .await?;
+        transaction.commit().await?;
+        Ok(Read::Found(list))
+    }
+
+    async fn rows(
+        &self,
+        sql: &mut PgConnection,
+        after: Option<&After>,
+        limit: Option<u32>,
+        digest: Option<&str>,
+    ) -> Result<models::ArtifactList, Error> {
+        let db_present = self.db_present()?;
+        let reported = deployment::reported(&mut *sql).await?;
         let (rows, counts) = store::page(
-            &mut transaction,
-            after.as_ref(),
-            i64::from(limit),
+            &mut *sql,
+            after,
+            limit.map(i64::from),
             self.stale_after,
             digest,
         )
         .await?;
         let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
-        let jobs = store::jobs(&mut transaction, &ids).await?;
-        transaction.commit().await?;
+        let jobs = store::jobs(sql, &ids).await?;
         let mut page = models::Page::new(counts.total);
-        if rows.len() == limit as usize {
+        if limit.is_some_and(|limit| rows.len() == limit as usize) {
             page.next_cursor = rows.last().and_then(|row| {
                 encode(&After {
                     deployed: row.runs.deployed,
@@ -151,7 +164,7 @@ impl Software {
         list.deployment = reported.then(|| {
             models::DeploymentCounts::new(counts.deployed, counts.total - counts.deployed)
         });
-        Ok(Read::Found(list))
+        Ok(list)
     }
 
     /// One artifact in scope with its packages, failure, trend and provenance.

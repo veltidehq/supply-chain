@@ -27,6 +27,7 @@ fn a_subject_has_a_kind_and_an_odd_one_is_other() {
         ("feed_bundle:sha256:ab", Kind::VulnerabilityData),
         ("vex_document:1", Kind::VendorVex),
         ("signature-policy", Kind::SignaturePolicy),
+        ("export:1", Kind::Export),
         ("checkpoint:2026-12-13T10:11:12.123456Z", Kind::AuditTrail),
         ("key:sha256:ab", Kind::AuditTrail),
         ("größe:✓", Kind::Other),
@@ -37,7 +38,7 @@ fn a_subject_has_a_kind_and_an_odd_one_is_other() {
     let (known, software) = names::prefixes(Kind::Software);
     assert_eq!((known, software), (true, vec!["artifact"]));
     let (known, all) = names::prefixes(Kind::Other);
-    assert_eq!((known, all.len()), (false, 11));
+    assert_eq!((known, all.len()), (false, 12));
 }
 
 #[test]

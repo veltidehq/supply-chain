@@ -81,7 +81,13 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            `agtype` parameters; read.rs: the work in one snapshot; found.rs, answer.rs: the answer, its
                            pages and caveats; operations.rs: the last 32 answers, in memory for 10 minutes; found/order.rs:
                            the order of the software that a reader asks for (Story 6.3)
-  src/tools/               runs pinned CLIs (Syft, Grype, cosign) with a cleared environment, a timeout,
+  src/exports/             `/api/v1/exports` (Story 6.5): a CSV, JSON or PDF of a whole view, stored with its insert-only
+                           record and ledger entry; view.rs: the request and the screen's own read in one snapshot; csv.rs,
+                           json.rs: the file forms; report.rs, answer.typ: the Exposure report; words.rs: the plain words,
+                           as `web/src/lib/messages/`; store.rs: the record, the list
+  src/print/               printed reports: the Typst run, the fonts, the shared look `report.typ` and its typed blocks
+                           (Story 6.5; evidence packs reuse it, Epic 9)
+  src/tools/               runs pinned CLIs (Syft, Grype, cosign, Typst) with a cleared environment, a timeout,
                            stderr capture and a run folder
   src/signing/             cosign `sign-blob` with a key and offline `verify-blob`, with a strict check of
                            the Sigstore bundle file (Story 4.5; checkpoints 4.11, packs 9.4); key.rs: the
@@ -107,6 +113,7 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            `inventory.sbom_match_keys`, `scan.resolved_findings` and the
                            `scan.evaluations` view, Story 4.2), `enrichment` (KEV and EPSS snapshots;
                            with `scan.findings.cvss`, Story 4.3; CVE List and OSV records, Story 4.4),
+                           `exports` (the insert-only record of each export, Story 6.5),
                            `graph` (the outbox and the state of the AGE graph `supply_chain`, whose labels only
                            a migration can add, Story 6.1)
   src/commands.rs          `supply-chain bundle`, `supply-chain ledger` and `supply-chain graph`, with the settings and the signing key that
@@ -141,6 +148,8 @@ web/                       SvelteKit SPA (adapter-static, SSR off), Tailwind v4,
   src/lib/software/        the Software calls, query keys and the words of its rows and detail
   src/lib/clusters/        the agent install block, its one-liner and the rules it shows (agent-rbac.json and
                            agent-install.json, which the chart test compares with the rendered chart)
+  src/lib/exports/         the export calls, the Export row of Exposure, Findings and Software, and an export in words
+                           (Story 6.5)
   src/lib/trail/           the audit trail calls, URL filters, words and rows that Reports, Software and the
                            History tab of Findings share (Story 5.5)
   src/routes/              each surface owns its components, loaders and tests

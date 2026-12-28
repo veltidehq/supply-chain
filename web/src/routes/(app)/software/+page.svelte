@@ -1,5 +1,6 @@
 <!-- Software (FR18, UX-DR25, UX-DR29): the error bands, the Checking band, the gap rows, the paged list and Add software; the selected software's tabs. -->
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { useRegistry } from '$lib/command/registry';
@@ -9,6 +10,7 @@
 	import Pager from '$lib/design/Pager.svelte';
 	import { keepPage } from '$lib/design/pager';
 	import Surface from '$lib/design/Surface.svelte';
+	import ExportRow from '$lib/exports/ExportRow.svelte';
 	import { shell } from '$lib/messages/catalogue';
 	import { software } from '$lib/messages/software';
 	import Gaps from '$lib/posture/Gaps.svelte';
@@ -184,6 +186,11 @@
 				</div>
 			{/snippet}
 			{#snippet children(loaded)}
+				{#if loaded.page.total > 0 && (posture.data?.provenance.coverage.scanned ?? 0) > 0}
+					<div class="px-list-gutter pb-6">
+						<ExportRow of={{ view: 'software' }} show={() => goto(resolve('/software'))} />
+					</div>
+				{/if}
 				<SoftwareList
 					rows={loaded.items}
 					selectedId={selected}

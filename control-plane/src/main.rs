@@ -7,6 +7,7 @@ mod blob;
 mod commands;
 mod enrichment;
 mod evidence;
+mod exports;
 mod feeds;
 mod graph;
 mod health;
@@ -17,6 +18,7 @@ mod keyring;
 mod postgres;
 mod posture;
 mod preferences;
+mod print;
 mod ranking;
 mod reeval;
 mod scan;
@@ -310,6 +312,7 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
     tools::sweep(&std::env::temp_dir(), scan::RUN_FOLDER);
     inventory::sweep_signature_folders(&std::env::temp_dir());
     tools::sweep(&std::env::temp_dir(), enrichment::SCRATCH_PREFIX);
+    tools::sweep(&std::env::temp_dir(), print::RUN_FOLDER);
     let mut jobs = queue.start().context("starting the job queue")?;
     tokio::spawn(signatures.clone().sync_helm(queue.clone()));
     tokio::spawn(scan::enqueue_missing(pool.clone(), queue.clone()));
@@ -342,6 +345,21 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
         &agent_settings,
         &thresholds,
     );
+    let blast_radius = blastradius::BlastRadius::new(
+        pool.clone(),
+        posture.clone(),
+        feeds.clone(),
+        software.clone(),
+    );
+    let typst = tools::program_from_env("typst", "SUPPLY_CHAIN_TEST_TYPST");
+    let exports = exports::Exports::new(
+        pool.clone(),
+        store.clone(),
+        blast_radius.clone(),
+        posture.clone(),
+        software.clone(),
+        print::Printer::new(typst),
+    );
     let api = httpapi::Api {
         readiness: health::Readiness::new(
             pool.clone(),
@@ -356,12 +374,8 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
         ledger: evidence::Ledger::new(pool.clone(), seal),
         bundles: feeds::bundle::Importer::from_env(feeds.clone(), enrichment)
             .map_err(anyhow::Error::msg)?,
-        blast_radius: blastradius::BlastRadius::new(
-            pool.clone(),
-            posture.clone(),
-            feeds.clone(),
-            software.clone(),
-        ),
+        blast_radius,
+        exports,
         posture,
         issues: posture::Issues::new(pool.clone()),
         triage: triage::Triage::new(pool.clone(), store.clone()),

@@ -38,6 +38,7 @@ export const ENTRY_WORDS: Record<string, string> = {
 	'cluster.certificate_renewed': 'Cluster agent certificate renewed',
 	'cluster.revoked': 'Cluster revoked',
 	'signature.policy.changed': 'Signature policy changed',
+	'export.created': 'Export made',
 	'ledger.checkpoint_signed': 'Checkpoint signed',
 	'ledger.restore_recorded': 'Database restore recorded',
 	'signing.public_key_added': 'Signing key added'
@@ -52,6 +53,7 @@ export const KIND_WORDS: Record<SubjectKind, string> = {
 	vulnerability_data: 'Vulnerability data',
 	vendor_vex: 'Vendor statements',
 	signature_policy: 'Signature policy',
+	export: 'Exports',
 	audit_trail: 'Audit trail and keys',
 	other: 'Other'
 };

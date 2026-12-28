@@ -250,7 +250,7 @@ test('quick J presses each move one row, though the detail and the session answe
 		expect(read.at(-1)).toBe('i13');
 		// The walk adds no step to the history: Back leaves it.
 		await page.goBack();
-		await expect(page).toHaveURL(/\/reports\/audit-trail$/);
+		await expect(page).toHaveURL(/\/reports\/exports$/);
 	} finally {
 		page.off('request', count);
 		await page.unroute('**/api/v1/findings/*', late);
@@ -370,7 +370,7 @@ test('changes made while the session answers late all apply, and typing adds no 
 		await expect(page).toHaveURL(new RegExp(`q=${typed}$`));
 	}
 	await page.goBack();
-	await expect(page).toHaveURL(/\/reports\/audit-trail$/);
+	await expect(page).toHaveURL(/\/reports\/exports$/);
 });
 
 test('a page past the end of a list that shrank gives the first page', async () => {

@@ -22,6 +22,7 @@
 		loadVerification,
 		verificationKey
 	} from '$lib/trail/trail';
+	import ReportGroups from '../ReportGroups.svelte';
 	import EntryDetail from './EntryDetail.svelte';
 	import EntryRows from './EntryRows.svelte';
 	import TrailFilterFields from './TrailFilterFields.svelte';
@@ -91,6 +92,7 @@
 	stacked
 >
 	{#snippet list()}
+		<ReportGroups open="trail" />
 		<h2 class="flex items-baseline gap-2 px-list-gutter text-15 font-semibold text-text">
 			{trail.title}
 			<!-- Read out when it changes with the filters. -->

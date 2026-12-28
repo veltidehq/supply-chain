@@ -26,9 +26,20 @@ pub async fn served(
     label: &str,
     grype: &FakeGrype,
 ) -> TestResult<(Store, Server, String)> {
+    served_with(superuser, label, grype, []).await
+}
+
+/// `served` with more settings.
+pub async fn served_with(
+    superuser: &PgPool,
+    label: &str,
+    grype: &FakeGrype,
+    more: impl IntoIterator<Item = (&'static str, Option<String>)>,
+) -> TestResult<(Store, Server, String)> {
     let mut store = Store::create(superuser, label).await?;
     let env = &mut store.settings.serve_env;
     env.extend(grype.env());
+    env.extend(more);
     env.push(("SUPPLY_CHAIN_REENUMERATE_INTERVAL", Some("20m".to_owned())));
     let server = store.settings.serve()?;
     let mut sql = store.sql().await?;

@@ -31,3 +31,5 @@ rust = { version = "1.100.0", components = "rustfmt,clippy,rust-analyzer", profi
 "aqua:anchore/grype" = "0.122.1"
 # The image's cosign (Story 4.5): the bundle tests sign and verify with it. NOTE: github backend, as yq above.
 "github:sigstore/cosign" = "3.1.6"
+# The image's Typst (Story 6.5): the tests of the printed report run it.
+"aqua:typst/typst" = "0.15.1"

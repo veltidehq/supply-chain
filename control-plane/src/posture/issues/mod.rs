@@ -11,7 +11,7 @@ mod sentence;
 mod store;
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use supply_chain_httpapi::models::{self, SeverityGroup, TriageStatus};
 
 use super::{Error, time};
@@ -22,7 +22,8 @@ pub(crate) use given::{
 };
 use row::Row;
 pub(crate) use row::id as issue_id;
-use store::{After, Filters};
+use store::After;
+pub(crate) use store::Filters;
 
 /// The group of each rank, as `ranking::order` numbers them.
 const GROUPS: [SeverityGroup; 7] = [
@@ -51,21 +52,16 @@ impl Issues {
         &self,
         cursor: Option<&str>,
         limit: u32,
-        mut filters: Filters,
+        filters: Filters,
     ) -> Result<Option<models::FindingGroupList>, Error> {
         let after = match cursor.map(decode) {
             Some(None) => return Ok(None),
             Some(after) => after,
             None => None,
         };
-        filters.search = filters.search.filter(|text| !text.trim().is_empty());
-        if filters
-            .search
-            .as_ref()
-            .is_some_and(|text| text.contains('\0'))
-        {
+        let Some(filters) = filters.readable() else {
             return Ok(None);
-        }
+        };
         let (rows, counts) =
             store::read(&self.pool, after.as_ref(), i64::from(limit), &filters).await?;
         let mut page = models::FindingGroupPage::new(counts.total, counts.fleet, counts.matching);
@@ -74,6 +70,22 @@ impl Issues {
         }
         let items = rows.into_iter().map(item).collect::<Result<_, _>>()?;
         Ok(Some(models::FindingGroupList::new(items, page)))
+    }
+
+    /// The whole filtered list in the snapshot of `sql`; None as for `page`.
+    pub async fn whole(
+        &self,
+        sql: &mut PgConnection,
+        filters: Filters,
+    ) -> Result<Option<Vec<models::FindingGroup>>, Error> {
+        let Some(filters) = filters.readable() else {
+            return Ok(None);
+        };
+        let rows = store::rows(sql, None, None, &filters).await?;
+        rows.into_iter()
+            .map(item)
+            .collect::<Result<_, _>>()
+            .map(Some)
     }
 
     /// The issue with this ID and why it has its place in the order; None when no issue has it.
@@ -98,6 +110,15 @@ impl Issues {
             checked_at,
             one.vendor_claims,
         )))
+    }
+}
+
+impl Filters {
+    /// The filters with a blank search left out; None when the search has a NUL.
+    fn readable(mut self) -> Option<Self> {
+        self.search = self.search.filter(|text| !text.trim().is_empty());
+        let has_nul = (self.search.as_ref()).is_some_and(|text| text.contains('\0'));
+        (!has_nul).then_some(self)
     }
 }
 

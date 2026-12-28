@@ -259,6 +259,9 @@ async fn grant(pool: &PgPool, database: &str, app_user: &str) -> Result<(), Erro
              triage.vex_products TO {app}"
         ),
         format!("GRANT EXECUTE ON FUNCTION inventory.purl_base(text) TO {app}"),
+        // Exports (Story 6.5): the record of a file is never changed or deleted.
+        format!("GRANT USAGE ON SCHEMA exports TO {app}"),
+        format!("GRANT SELECT, INSERT ON exports.exports TO {app}"),
         // Agent gateway: a cluster row is never deleted (a revocation keeps it); the CA is made once,
         // and a master-key rotation updates only its sealed key.
         format!("GRANT USAGE ON SCHEMA agentgw TO {app}"),

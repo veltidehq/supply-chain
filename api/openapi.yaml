@@ -1081,6 +1081,202 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/exports:
+    get:
+      operationId: listExports
+      x-supply-chain-role: auditor
+      tags:
+        - exports
+      summary: List the stored exports, the newest first
+      description: No operation edits or removes an export.
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          description: The `next_cursor` of the previous page.
+          schema:
+            type: string
+            maxLength: 256
+        - name: limit
+          in: query
+          required: false
+          description: Exports per page; 25 when omitted.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: One page of exports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportList'
+        '400':
+          description: >-
+            The cursor or limit is not valid (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: createExport
+      x-supply-chain-role: auditor
+      tags:
+        - exports
+      summary: Make a file of a whole view and keep it as evidence
+      description: >-
+        The server makes the file from its own data: the whole answer or the
+        whole filtered list, with the order, the provenance and the caveats of
+        the view. The answer comes after the file, its record and its ledger
+        entry `export.created` are stored. Two exports are made at one time; the
+        others wait.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExportInput'
+      responses:
+        '201':
+          description: The record of the export; `getExportFile` gives the file.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Export'
+        '400':
+          description: The body is not JSON (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: >-
+            No answer has the `query_id` now; ask the question again (code
+            `not_found`). Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            The answer of `query_id` still runs or failed (code
+            `answer_not_complete`). Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: >-
+            The body is not `application/json` (code `unsupported_media_type`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: >-
+            The view, the format or an option is not valid, the options do not
+            go with the view or the format, or the body has another field (code
+            `invalid_export`). Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/exports/{id}:
+    get:
+      operationId: getExport
+      x-supply-chain-role: auditor
+      tags:
+        - exports
+      summary: Read the record of one export
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Export'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No export has this ID (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/exports/{id}/file:
+    get:
+      operationId: getExportFile
+      x-supply-chain-role: auditor
+      tags:
+        - exports
+      summary: Download the file of one export, exactly as it was stored
+      description: >-
+        The SHA-256 of the file is checked against its record before the first
+        byte is sent.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: >-
+            The file as an attachment; its media type is `text/csv`,
+            `application/json` or `application/pdf`, by the `format` of the
+            export.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No export has this ID (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: >-
+            The stored file does not match the digest of its record, so it is
+            not given out (code `export_changed`), or it could not be read (code
+            `internal`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/vex:
     get:
       operationId: exportVex
@@ -1233,7 +1429,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '415':
-          description: The body is not `application/json` (code `unsupported_media_type`).
+          description: >-
+            The body is not `application/json` (code `unsupported_media_type`).
           content:
             application/json:
               schema:
@@ -1859,7 +2056,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/RunningContainerList'
         '400':
-          description: The cursor or limit is not valid (code `invalid_request`).
+          description: >-
+            The cursor or limit is not valid (code `invalid_request`).
           content:
             application/json:
               schema:
@@ -4560,6 +4758,171 @@ components:
         copies:
           type: integer
           format: int64
+    ExportView:
+      description: >-
+        What an export is of: `exposure` a blast-radius answer, `findings` the
+        finding groups and `software` the software in scope.
+      type: string
+      enum:
+        - exposure
+        - findings
+        - software
+    ExportFormat:
+      description: >-
+        The form of the file; `pdf` is the answer report, for `exposure` only.
+        In `csv`, a cell that a spreadsheet would run (it starts with `=`, `+`,
+        `-`, `@`, a tab or a carriage return) has a `'` before it, for example
+        `'@angular/core`, and an unknown value is empty; `json` has the exact
+        values.
+      type: string
+      enum:
+        - csv
+        - json
+        - pdf
+    ExportPaper:
+      type: string
+      enum:
+        - a4
+        - us_letter
+    ExportFilters:
+      description: >-
+        The filters of the findings list that an export holds; all that are set
+        apply, as in `listFindings`.
+      type: object
+      properties:
+        needs_attention:
+          type: boolean
+        kind:
+          $ref: '#/components/schemas/FindingKind'
+        status:
+          $ref: '#/components/schemas/TriageStatus'
+        group:
+          $ref: '#/components/schemas/SeverityGroup'
+        q:
+          type: string
+          maxLength: 200
+    ExportInput:
+      type: object
+      required:
+        - view
+      properties:
+        view:
+          $ref: '#/components/schemas/ExportView'
+        format:
+          description: '`csv` when omitted.'
+          allOf:
+            - $ref: '#/components/schemas/ExportFormat'
+        paper:
+          description: '`pdf` only; `a4` when omitted.'
+          allOf:
+            - $ref: '#/components/schemas/ExportPaper'
+        query_id:
+          description: >-
+            `exposure` only, and required there: the `id` of the completed
+            answer that the reader sees. The file has the same snapshot and the
+            same caveats.
+          type: string
+          format: uuid
+        software_sort:
+          description: >-
+            `exposure` only: the order of the software, as in
+            `getBlastRadiusQuery`. The findings of a digest keep their own
+            order, and the record then names none.
+          allOf:
+            - $ref: '#/components/schemas/BlastRadiusSoftwareSort'
+        software_descending:
+          description: '`exposure` only, with `software_sort`.'
+          type: boolean
+        filters:
+          description: '`findings` only.'
+          allOf:
+            - $ref: '#/components/schemas/ExportFilters'
+    Export:
+      description: One stored export. The record and the file never change.
+      type: object
+      required:
+        - id
+        - view
+        - format
+        - title
+        - rows
+        - caveats
+        - created_at
+        - created_by
+        - size
+        - digest
+        - entry_id
+      properties:
+        id:
+          type: string
+          format: uuid
+        view:
+          $ref: '#/components/schemas/ExportView'
+        format:
+          $ref: '#/components/schemas/ExportFormat'
+        paper:
+          $ref: '#/components/schemas/ExportPaper'
+        title:
+          description: >-
+            What it is of, in words: `Exposure: log4j-core 2.17.0`, `Findings:
+            Not reviewed yet · High`.
+          type: string
+        query:
+          description: '`exposure` only: the question as it was asked.'
+          type: string
+        answered_at:
+          description: '`exposure` only: when the answer was complete.'
+          type: string
+          format: date-time
+        software_sort:
+          $ref: '#/components/schemas/BlastRadiusSoftwareSort'
+        software_descending:
+          type: boolean
+        filters:
+          $ref: '#/components/schemas/ExportFilters'
+        rows:
+          description: The rows of the view in the file.
+          type: integer
+          format: int64
+        caveats:
+          description: >-
+            Every caveat in the file, the same strings as those of the view.
+          type: array
+          items:
+            type: string
+        created_at:
+          description: >-
+            When its making began, before its data was read; the entry can be
+            some seconds later.
+          type: string
+          format: date-time
+        created_by:
+          description: The user name of the person who made it.
+          type: string
+        size:
+          description: The bytes of the file.
+          type: integer
+          format: int64
+        digest:
+          description: >-
+            `sha256:<hex>` of the file; the ledger entry holds it too.
+          type: string
+        entry_id:
+          description: The evidence ledger entry `export.created`.
+          type: string
+          format: uuid
+    ExportList:
+      type: object
+      required:
+        - items
+        - page
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Export'
+        page:
+          $ref: '#/components/schemas/Page'
     ArtifactPackageCounts:
       description: >-
         The packages of the stored SBOM; `direct` are those no other package depends on, absent when
@@ -4850,9 +5213,10 @@ components:
           $ref: '#/components/schemas/Page'
     AuditSubjectKind:
       description: >-
-        What an entry is about. `vulnerability_data`: a Grype DB, an enrichment snapshot or a feed
-        bundle; `vendor_vex`: an imported vendor VEX document; `audit_trail`: a checkpoint or a signing
-        key; `other`: a subject of no known kind.
+        What an entry is about. `vulnerability_data`: a Grype DB, an enrichment
+        snapshot or a feed bundle; `vendor_vex`: an imported vendor VEX document;
+        `export`: a stored export; `audit_trail`: a checkpoint or a signing key;
+        `other`: a subject of no known kind.
       type: string
       enum:
         - software
@@ -4862,6 +5226,7 @@ components:
         - vulnerability_data
         - vendor_vex
         - signature_policy
+        - export
         - audit_trail
         - other
     AuditEntry:

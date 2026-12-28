@@ -444,6 +444,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the stored exports, the newest first
+         * @description No operation edits or removes an export.
+         */
+        get: operations["listExports"];
+        put?: never;
+        /**
+         * Make a file of a whole view and keep it as evidence
+         * @description The server makes the file from its own data: the whole answer or the whole filtered list, with the order, the provenance and the caveats of the view. The answer comes after the file, its record and its ledger entry `export.created` are stored. Two exports are made at one time; the others wait.
+         */
+        post: operations["createExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the record of one export */
+        get: operations["getExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the file of one export, exactly as it was stored
+         * @description The SHA-256 of the file is checked against its record before the first byte is sent.
+         */
+        get: operations["getExportFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vex": {
         parameters: {
             query?: never;
@@ -2059,6 +2120,94 @@ export interface components {
             /** Format: int64 */
             copies: number;
         };
+        /**
+         * @description What an export is of: `exposure` a blast-radius answer, `findings` the finding groups and `software` the software in scope.
+         * @enum {string}
+         */
+        ExportView: "exposure" | "findings" | "software";
+        /**
+         * @description The form of the file; `pdf` is the answer report, for `exposure` only. In `csv`, a cell that a spreadsheet would run (it starts with `=`, `+`, `-`, `@`, a tab or a carriage return) has a `'` before it, for example `'@angular/core`, and an unknown value is empty; `json` has the exact values.
+         * @enum {string}
+         */
+        ExportFormat: "csv" | "json" | "pdf";
+        /** @enum {string} */
+        ExportPaper: "a4" | "us_letter";
+        /** @description The filters of the findings list that an export holds; all that are set apply, as in `listFindings`. */
+        ExportFilters: {
+            needs_attention?: boolean;
+            kind?: components["schemas"]["FindingKind"];
+            status?: components["schemas"]["TriageStatus"];
+            group?: components["schemas"]["SeverityGroup"];
+            q?: string;
+        };
+        ExportInput: {
+            view: components["schemas"]["ExportView"];
+            /** @description `csv` when omitted. */
+            format?: components["schemas"]["ExportFormat"];
+            /** @description `pdf` only; `a4` when omitted. */
+            paper?: components["schemas"]["ExportPaper"];
+            /**
+             * Format: uuid
+             * @description `exposure` only, and required there: the `id` of the completed answer that the reader sees. The file has the same snapshot and the same caveats.
+             */
+            query_id?: string;
+            /** @description `exposure` only: the order of the software, as in `getBlastRadiusQuery`. The findings of a digest keep their own order, and the record then names none. */
+            software_sort?: components["schemas"]["BlastRadiusSoftwareSort"];
+            /** @description `exposure` only, with `software_sort`. */
+            software_descending?: boolean;
+            /** @description `findings` only. */
+            filters?: components["schemas"]["ExportFilters"];
+        };
+        /** @description One stored export. The record and the file never change. */
+        Export: {
+            /** Format: uuid */
+            id: string;
+            view: components["schemas"]["ExportView"];
+            format: components["schemas"]["ExportFormat"];
+            paper?: components["schemas"]["ExportPaper"];
+            /** @description What it is of, in words: `Exposure: log4j-core 2.17.0`, `Findings: Not reviewed yet · High`. */
+            title: string;
+            /** @description `exposure` only: the question as it was asked. */
+            query?: string;
+            /**
+             * Format: date-time
+             * @description `exposure` only: when the answer was complete.
+             */
+            answered_at?: string;
+            software_sort?: components["schemas"]["BlastRadiusSoftwareSort"];
+            software_descending?: boolean;
+            filters?: components["schemas"]["ExportFilters"];
+            /**
+             * Format: int64
+             * @description The rows of the view in the file.
+             */
+            rows: number;
+            /** @description Every caveat in the file, the same strings as those of the view. */
+            caveats: string[];
+            /**
+             * Format: date-time
+             * @description When its making began, before its data was read; the entry can be some seconds later.
+             */
+            created_at: string;
+            /** @description The user name of the person who made it. */
+            created_by: string;
+            /**
+             * Format: int64
+             * @description The bytes of the file.
+             */
+            size: number;
+            /** @description `sha256:<hex>` of the file; the ledger entry holds it too. */
+            digest: string;
+            /**
+             * Format: uuid
+             * @description The evidence ledger entry `export.created`.
+             */
+            entry_id: string;
+        };
+        ExportList: {
+            items: components["schemas"]["Export"][];
+            page: components["schemas"]["Page"];
+        };
         /** @description The packages of the stored SBOM; `direct` are those no other package depends on, absent when the SBOM records no dependency (or was made before Supply Chain read them). `past_end_of_life` and `no_end_of_life_data` count the distinct packages (as the packages list) whose end-of-life status is `past` or `unknown`; both are absent without a stored SBOM or an end-of-life snapshot. */
         ArtifactPackageCounts: {
             /** Format: int64 */
@@ -2192,10 +2341,10 @@ export interface components {
             page: components["schemas"]["Page"];
         };
         /**
-         * @description What an entry is about. `vulnerability_data`: a Grype DB, an enrichment snapshot or a feed bundle; `vendor_vex`: an imported vendor VEX document; `audit_trail`: a checkpoint or a signing key; `other`: a subject of no known kind.
+         * @description What an entry is about. `vulnerability_data`: a Grype DB, an enrichment snapshot or a feed bundle; `vendor_vex`: an imported vendor VEX document; `export`: a stored export; `audit_trail`: a checkpoint or a signing key; `other`: a subject of no known kind.
          * @enum {string}
          */
-        AuditSubjectKind: "software" | "finding" | "connection" | "cluster" | "vulnerability_data" | "vendor_vex" | "signature_policy" | "audit_trail" | "other";
+        AuditSubjectKind: "software" | "finding" | "connection" | "cluster" | "vulnerability_data" | "vendor_vex" | "signature_policy" | "export" | "audit_trail" | "other";
         /** @description One evidence ledger entry; entries are never edited or removed. */
         AuditEntry: {
             /** Format: uuid */
@@ -3506,6 +3655,216 @@ export interface operations {
             };
             /** @description The vulnerability data has no record of the vulnerability (code `no_vulnerability_record`), found after the first response; the same envelope as that of the question. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listExports: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string;
+                /** @description Exports per page; 25 when omitted. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of exports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportList"];
+                };
+            };
+            /** @description The cursor or limit is not valid (code `invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session (code `unauthenticated`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportInput"];
+            };
+        };
+        responses: {
+            /** @description The record of the export; `getExportFile` gives the file. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Export"];
+                };
+            };
+            /** @description The body is not JSON (code `invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session (code `unauthenticated`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No answer has the `query_id` now; ask the question again (code `not_found`). Nothing is stored. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The answer of `query_id` still runs or failed (code `answer_not_complete`). Nothing is stored. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The body is not `application/json` (code `unsupported_media_type`). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The view, the format or an option is not valid, the options do not go with the view or the format, or the body has another field (code `invalid_export`). Nothing is stored. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Export"];
+                };
+            };
+            /** @description No valid session (code `unauthenticated`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No export has this ID (code `not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getExportFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file as an attachment; its media type is `text/csv`, `application/json` or `application/pdf`, by the `format` of the export. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description No valid session (code `unauthenticated`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No export has this ID (code `not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The stored file does not match the digest of its record, so it is not given out (code `export_changed`), or it could not be read (code `internal`). */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

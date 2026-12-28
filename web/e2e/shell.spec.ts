@@ -13,7 +13,7 @@ const SURFACES: [label: string, path: string][] = [
 	['Software', '/software'],
 	['Findings', '/findings'],
 	['Exposure', '/exposure'],
-	['Reports', '/reports/audit-trail'],
+	['Reports', '/reports/exports'],
 	['Settings', '/settings'],
 	['Help', '/help']
 ];
