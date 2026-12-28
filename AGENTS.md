@@ -79,7 +79,8 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
   src/blastradius/         `/api/v1/blast-radius-queries`, a long operation (Story 6.2): question.rs: the parser and the
                            version match; aliases.rs: the IDs of a vulnerability; paths.rs: the Cypher reads, with typed
                            `agtype` parameters; read.rs: the work in one snapshot; found.rs, answer.rs: the answer, its
-                           pages and caveats; operations.rs: the last 32 answers, in memory for 10 minutes
+                           pages and caveats; operations.rs: the last 32 answers, in memory for 10 minutes; found/order.rs:
+                           the order of the software that a reader asks for (Story 6.3)
   src/tools/               runs pinned CLIs (Syft, Grype, cosign) with a cleared environment, a timeout,
                            stderr capture and a run folder
   src/signing/             cosign `sign-blob` with a key and offline `verify-blob`, with a strict check of
@@ -133,6 +134,8 @@ web/                       SvelteKit SPA (adapter-static, SSR off), Tailwind v4,
                            panel and the Review decisions (VEX) block of Findings and Software (Stories 5.4, 5.6);
                            what vendors say about a finding (Story 5.7); the scope of a decision and the places
                            with their own (ReviewScope, OwnDecisions, places.ts, Story 5.8)
+  src/lib/exposure/        the Exposure question (URL grammar, the form of a typed text), its one query with the poll, the
+                           answer in words, and the summary of a finding on Home and Findings (Story 6.3)
   src/lib/software/        the Software calls, query keys and the words of its rows and detail
   src/lib/clusters/        the agent install block, its one-liner and the rules it shows (agent-rbac.json and
                            agent-install.json, which the chart test compares with the rendered chart)

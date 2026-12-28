@@ -14,16 +14,18 @@
 	}: {
 		row: FindingGroup;
 		href: string;
-		/** Home counts places at the right; Findings and Software show the review status there. */
-		surface: 'home' | 'issues' | 'software';
+		/** Home counts places at the right; the others show the review status there. Software and Exposure (a fingerprint) are about one piece of software. */
+		surface: 'home' | 'issues' | 'software' | 'exposure';
 		current?: boolean;
 	} = $props();
 
 	const PADDING = {
 		home: 'px-list-gutter py-row-y',
 		issues: 'px-list-gutter py-row-y-issues',
-		software: 'px-detail-cell-x py-row-y'
+		software: 'px-detail-cell-x py-row-y',
+		exposure: 'px-list-gutter py-row-y'
 	} as const;
+	const one = $derived(surface === 'software' || surface === 'exposure');
 	const place = $derived(
 		surface === 'issues' && row.places > 1
 			? issues.places(row.places)
@@ -34,7 +36,7 @@
 	const osv = $derived(
 		surface === 'issues'
 			? row.sources.every((source) => source === 'osv')
-			: surface === 'software' && row.sources.includes('osv')
+			: one && row.sources.includes('osv')
 	);
 </script>
 
@@ -76,7 +78,7 @@
 				<ExploitedText selected={current} />
 			{/if}
 			{@render dot()}
-			{#if surface === 'software'}
+			{#if one}
 				<span class="min-w-0 truncate font-mono text-13">{row.vulnerability_id}</span>
 			{:else}
 				<span class="min-w-0 truncate">{place}</span>
@@ -94,8 +96,8 @@
 	{:else}
 		<!-- A software's row has the status there, never Mixed (Story 5.8). -->
 		<StatusChip
-			status={surface === 'software' ? statusAt(row) : row.triage_status}
-			mixed={surface === 'software' ? 0 : row.mixed}
+			status={one ? statusAt(row) : row.triage_status}
+			mixed={one ? 0 : row.mixed}
 			places={row.places}
 			selected={current}
 		/>

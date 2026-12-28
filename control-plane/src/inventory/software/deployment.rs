@@ -7,10 +7,7 @@ use sqlx::{AssertSqlSafe, PgConnection};
 use supply_chain_httpapi::models;
 use uuid::Uuid;
 
-use super::{
-    at, posture_error,
-    store::{MICROS, Row},
-};
+use super::{at, posture_error, store::MICROS};
 use crate::{inventory::Error, posture::time};
 
 /// A copy: an open row (`k`) in a cluster (`cl`) that is not revoked; stale and disconnected count.
@@ -85,9 +82,25 @@ pub async fn reported(connection: &mut PgConnection) -> Result<bool, Error> {
     )
 }
 
-/// The deployment of a row: only an image runs, and only after any agent has reported.
-pub fn deployment(row: &Row, reported: bool) -> Result<Option<models::ArtifactDeployment>, Error> {
-    if !reported || row.artifact_type != "image" {
+/// `COLUMNS` as one row reads them.
+#[derive(Debug, sqlx::FromRow)]
+pub struct Runs {
+    pub copies: i64,
+    pub clusters: i64,
+    pub cluster: Option<String>,
+    pub last_end_us: Option<i64>,
+    pub deployed: bool,
+    /// With copies in a stale or disconnected cluster: the earliest of their last heartbeats.
+    pub as_of_us: Option<i64>,
+}
+
+/// The deployment of software of this type: only an image runs, and only after any agent has reported.
+pub fn deployment(
+    row: &Runs,
+    artifact_type: &str,
+    reported: bool,
+) -> Result<Option<models::ArtifactDeployment>, Error> {
+    if !reported || artifact_type != "image" {
         return Ok(None);
     }
     let mut deployment = models::ArtifactDeployment::new(row.copies, row.clusters);

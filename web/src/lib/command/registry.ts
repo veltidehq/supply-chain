@@ -2,6 +2,7 @@
 import { getContext, setContext } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import type { components } from '$lib/api/schema';
+import type { SeverityGroup } from '$lib/messages/issues';
 import { palette, personal } from '$lib/messages/catalogue';
 import { MAIN_NAV, SECONDARY_NAV, goActionId } from '$lib/design/nav';
 
@@ -20,6 +21,14 @@ export type Action = {
 	/** The lowest role that may run it (its operation's `x-supply-chain-role`); every role when absent. */
 	role?: Role;
 	run: () => void;
+};
+
+/** What the server found for the palette (UX-DR6): an action with its place in the ranking and its right column. */
+export type Found = Action & {
+	/** Its score: `BEST` for the answer to a complete question, else `FOUND`. */
+	score: number;
+	/** A finding's severity and key ID, or where a piece of software runs. */
+	aside?: { severity?: SeverityGroup; id?: string; exploited?: boolean; words?: string };
 };
 
 const RANK: Record<Role, number> = { auditor: 0, analyst: 1, admin: 2 };
@@ -64,6 +73,15 @@ export const useRegistry = (): Registry | undefined => getContext<Registry | und
 export function registerActions(actions: Action[]): () => void {
 	return useRegistry()?.register(actions) ?? (() => {});
 }
+
+const OPENER = Symbol('palette opener');
+
+/** Lets every component below the caller open the palette on its search. */
+export const setPaletteOpener = (open: () => void): (() => void) => setContext(OPENER, open);
+
+/** Opens the palette on its search; read during component setup, undefined outside the (app) layout. */
+export const usePaletteOpener = (): (() => void) | undefined =>
+	getContext<(() => void) | undefined>(OPENER);
 
 export type PalettePage = 'search' | 'theme' | 'shortcuts';
 

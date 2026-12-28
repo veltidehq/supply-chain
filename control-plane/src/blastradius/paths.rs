@@ -132,6 +132,7 @@ const NAMED: usize = 5;
 
 impl OfPackage {
     /// Why no software has the package: its name, or only its version; so a wrong version is no silent zero.
+    /// NOTE: `web/src/lib/exposure/answer.ts` reads these two sentences; change both together.
     pub fn caveat(&self) -> Option<String> {
         if !self.paths.is_empty() {
             return None;

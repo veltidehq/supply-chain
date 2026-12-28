@@ -12,7 +12,10 @@ use supply_chain_httpapi::models::{self, OperationStatus};
 use tokio::{sync::watch, task::AbortHandle};
 use uuid::Uuid;
 
-use super::answer::{Answer, Range};
+use super::{
+    answer::{Answer, Range},
+    found::Order,
+};
 use crate::httpapi::cursor;
 
 /// How long an answer can be read.
@@ -54,6 +57,8 @@ pub struct Operation {
 pub struct Pages<'a> {
     pub findings: Option<&'a str>,
     pub software: Option<&'a str>,
+    /// None is the first order, which an answer that is not completed always has.
+    pub order: Option<Order>,
     pub limit: usize,
 }
 
@@ -137,7 +142,9 @@ impl Operation {
             Outcome::NoRecord(body) => return Read::NoRecord(body.clone()),
         };
         let counts = answer.counts();
-        let range = |list, cursor, all| {
+        let order = (pages.order).filter(|_| status == OperationStatus::Completed);
+        let list = order.map_or_else(|| "software".to_owned(), Order::name);
+        let range = |list: &str, cursor, all| {
             self.start(list, cursor, all).map(|start| Range {
                 start,
                 limit: pages.limit,
@@ -145,7 +152,7 @@ impl Operation {
         };
         let (Some(findings), Some(software)) = (
             range("findings", pages.findings, counts.findings),
-            range("software", pages.software, counts.software),
+            range(&list, pages.software, counts.software),
         ) else {
             return Read::BadCursor;
         };
@@ -155,7 +162,7 @@ impl Operation {
         };
         let (findings, next) = answer.findings(findings);
         let next_finding = more(next, answer.findings.len());
-        let (software, next) = answer.software(software);
+        let (software, next) = answer.software(software, order);
         let next_software = more(next, answer.software.len());
         let mut query = models::BlastRadiusQuery::new(
             self.id,
@@ -175,7 +182,7 @@ impl Operation {
             ),
             models::BlastRadiusSoftwareList::new(
                 software,
-                self.page("software", next_software, counts.software),
+                self.page(&list, next_software, counts.software),
             ),
             answer.unmatched_places.clone(),
             answer.provenance.clone(),

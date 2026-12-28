@@ -40,7 +40,8 @@
 
 	function forward() {
 		if (onNext) onNext();
-		else if (next) ({ cursor, visited } = nextPage({ cursor, visited }, next));
+		// While the next page loads, `next` still names it: a second click must not count it again.
+		else if (next && next !== cursor) ({ cursor, visited } = nextPage({ cursor, visited }, next));
 	}
 
 	function back() {

@@ -83,6 +83,7 @@ export const vexImportMutation = (queryClient: QueryClient, fetch: Fetch) => ({
 		Promise.all([
 			queryClient.invalidateQueries({ queryKey: ['vex-documents'] }),
 			queryClient.invalidateQueries({ queryKey: ['findings', 'detail'] }),
+			queryClient.invalidateQueries({ queryKey: ['exposure', 'question'] }),
 			queryClient.invalidateQueries({ queryKey: ['evidence', 'entries'] })
 		])
 });

@@ -195,6 +195,18 @@ fn missing_sentence(feed: Option<FeedName>, missing_db: &str) -> String {
     }
 }
 
+/// The UI shows a caveat unchanged, so it says what the UI says for an artifact.
+fn pieces(count: i64) -> String {
+    match count {
+        1 => "1 piece of software".to_owned(),
+        _ => format!("{count} pieces of software"),
+    }
+}
+
+fn are(count: i64) -> &'static str {
+    if count == 1 { "is" } else { "are" }
+}
+
 /// Plain sentences for every part the answer does not cover; none when it is complete. `missing_db`
 /// says why no vulnerability database is present.
 pub fn caveats(
@@ -210,19 +222,31 @@ pub fn caveats(
         let url = gap.source.as_ref().map_or("", |source| source.url.as_str());
         caveats.push(match gap.kind {
             GapKind::Waiting => format!(
-                "{count} of {} artifacts in scope are not scanned yet.",
-                coverage.in_scope
+                "{count} of {} in scope {} not scanned yet.",
+                pieces(coverage.in_scope),
+                are(count)
             ),
-            GapKind::Failed => format!("{count} artifacts have a failed SBOM or scan."),
-            GapKind::Unsupported => {
-                format!("{count} artifacts are of a type that Syft cannot catalogue.")
+            GapKind::Failed => {
+                let have = if count == 1 { "has" } else { "have" };
+                format!("{} {have} a failed SBOM or scan.", pieces(count))
             }
+            GapKind::Unsupported => format!(
+                "{} {} of a type that Syft cannot catalogue.",
+                pieces(count),
+                are(count)
+            ),
             GapKind::NoDatabase => {
-                format!("{count} artifacts are not scanned: {missing_db}.")
+                format!(
+                    "{} {} not scanned: {missing_db}.",
+                    pieces(count),
+                    are(count)
+                )
             }
             GapKind::FeedMissing => missing_caveat(gap.feed, missing_db, freshness),
             GapKind::Unreachable => format!(
-                "The connection {url} is failing; its {count} artifacts are as of its last enumeration."
+                "The connection {url} is failing; its {} {} as of its last enumeration.",
+                pieces(count),
+                are(count)
             ),
             GapKind::NotReporting | GapKind::Unmatched => runtime::caveat(gap),
         });
@@ -247,7 +271,9 @@ pub fn caveats(
     let current_present = sources.iter().any(|source| source.current == Some(true));
     if current_present && older > 0 {
         caveats.push(format!(
-            "{older} artifacts were scanned with an older vulnerability database than the current one."
+            "{} {} scanned with an older vulnerability database than the current one.",
+            pieces(older),
+            if older == 1 { "was" } else { "were" }
         ));
     }
     caveats

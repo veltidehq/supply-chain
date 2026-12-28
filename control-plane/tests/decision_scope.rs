@@ -8,6 +8,7 @@ use crate::blackbox::{
     Server, TestResult,
     database::sqlstate,
     decisions::{LOG4J, detail, issue_id, recorded, software, stored},
+    deployment::{PROD, cluster, running},
     findings::{Finding, aliased, checked, finding, get, grype_db, place, resolve, served},
     posture::{connection, digest},
 };
@@ -117,6 +118,24 @@ async fn a_decision_for_one_piece_of_software_is_stored_with_it(superuser: PgPoo
         listed[0],
         json!({ "artifact_id": software(1), "name": "acme/app-1", "version": "1.0",
             "digest": digest(1), "triage_status": "untriaged" })
+    );
+
+    // Where each place runs, once a cluster agent has reported.
+    cluster(&mut sql, PROD, "prod", true).await?;
+    let digests = [digest(1), digest(2)];
+    let [one, two] = [&digests[0], &digests[1]].map(|of| ("registry.example/x", Some(of.as_str())));
+    running(&mut sql, PROD, ("shop", "web", "w1"), one, None).await?;
+    running(&mut sql, PROD, ("shop", "web", "w2"), two, Some(2)).await?;
+    let listed = places(&server, &auditor, &issue)?;
+    assert_eq!(
+        listed[0]["deployment"],
+        json!({ "copies": 1, "clusters": 1, "cluster": "prod" })
+    );
+    assert_eq!(listed[1]["deployment"]["copies"], 0);
+    assert!(listed[1]["deployment"]["last_deployed_at"].is_string());
+    assert_eq!(
+        listed[2]["deployment"],
+        json!({ "copies": 0, "clusters": 0 })
     );
 
     for id in ["0123456789abcdef0123456789abcdef", "not-an-id"] {

@@ -1,4 +1,4 @@
-<!-- A surface (UX-DR37, UX-DR35): the list column with the title and summary, then the detail column; below 1024px one shows at a time, or both stacked. -->
+<!-- A surface (UX-DR37, UX-DR35): the list column with the title and summary, then the detail column; below 1024px one shows at a time, or both stacked. With `header` the title is in a full-width header over both (Exposure). -->
 <script lang="ts">
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import { tick, type Snippet } from 'svelte';
@@ -14,6 +14,7 @@
 		navigation = 0,
 		stacked = false,
 		width = 'w-list-width',
+		header,
 		list,
 		children
 	}: {
@@ -32,6 +33,8 @@
 		stacked?: boolean;
 		/** The width class of the list column (DESIGN.md list-width). */
 		width?: 'w-list-width' | 'w-list-width-issues' | 'w-list-width-reports';
+		/** Spans both columns and gets the title and summary to place; without `list` the detail has the full width. */
+		header?: Snippet<[Snippet]>;
 		list?: Snippet;
 		children?: Snippet;
 	} = $props();
@@ -43,6 +46,7 @@
 	let listShown = $state(false);
 	let listTop = 0;
 	let listColumn: HTMLElement | undefined = $state();
+	let heading: HTMLElement | undefined = $state();
 	$effect(() => {
 		void open;
 		void navigation;
@@ -68,9 +72,7 @@
 	async function back() {
 		listShown = true;
 		await tick();
-		const target =
-			listColumn?.querySelector<HTMLElement>('[aria-current]') ??
-			listColumn?.querySelector<HTMLElement>('h1');
+		const target = listColumn?.querySelector<HTMLElement>('[aria-current]') ?? heading;
 		target?.focus({ preventScroll: true });
 		window.scrollTo({ top: listTop });
 	}
@@ -80,44 +82,63 @@
 	<title>{pageTitle(title)}</title>
 </svelte:head>
 
-<section
-	bind:this={listColumn}
-	aria-label={title}
-	class={[
-		'flex shrink-0 flex-col border-r border-rule bg-paper max-lg:w-full max-lg:border-r-0',
-		width,
-		open && !listShown && 'max-lg:hidden'
-	]}
->
-	<div class="px-list-gutter pt-9 pb-6">
-		<h1 tabindex="-1" class="text-30 font-semibold tracking-[-0.025em] text-text">{title}</h1>
-		{#if summary}
-			<p class="mt-2 text-15 text-text-2" data-summary>{summary}</p>
-		{/if}
-		{#if meta}
-			<p class="mt-1 text-14 text-text-3" data-meta>{meta}</p>
-		{/if}
-	</div>
-	{@render list?.()}
-</section>
-<div
-	class={[
-		'flex min-w-0 flex-1 flex-col bg-canvas',
-		list && (!open || listShown) && !(stacked && !open) && 'max-lg:hidden'
-	]}
-	data-detail
->
-	{#if open}
-		<div class="px-detail-cell-x pt-6 lg:hidden">
-			<button
-				type="button"
-				class="flex h-button-height-sm items-center gap-2 text-15 font-semibold text-forest-ink"
-				onclick={back}
-			>
-				<ArrowLeft class="size-4" />
-				{shell.back}
-			</button>
-		</div>
+{#snippet titles()}
+	<h1 bind:this={heading} tabindex="-1" class="text-30 font-semibold tracking-[-0.025em] text-text">
+		{title}
+	</h1>
+	{#if summary}
+		<p class="mt-2 text-15 wrap-anywhere text-text-2" data-summary>{summary}</p>
 	{/if}
-	{@render children?.()}
-</div>
+	{#if meta}
+		<p class="mt-1 text-14 text-text-3" data-meta>{meta}</p>
+	{/if}
+{/snippet}
+
+{#snippet columns()}
+	{#if list || !header}
+		<section
+			bind:this={listColumn}
+			aria-label={title}
+			class={[
+				'flex shrink-0 flex-col border-r border-rule bg-paper max-lg:w-full max-lg:border-r-0',
+				width,
+				open && !listShown && 'max-lg:hidden'
+			]}
+		>
+			{#if !header}
+				<div class="px-list-gutter pt-9 pb-6">{@render titles()}</div>
+			{/if}
+			{@render list?.()}
+		</section>
+	{/if}
+	<div
+		class={[
+			'flex min-w-0 flex-1 flex-col bg-canvas',
+			list && (!open || listShown) && !(stacked && !open) && 'max-lg:hidden'
+		]}
+		data-detail
+	>
+		{#if open && (list || !header)}
+			<div class="px-detail-cell-x pt-6 lg:hidden">
+				<button
+					type="button"
+					class="flex h-button-height-sm items-center gap-2 text-15 font-semibold text-forest-ink"
+					onclick={back}
+				>
+					<ArrowLeft class="size-4" />
+					{shell.back}
+				</button>
+			</div>
+		{/if}
+		{@render children?.()}
+	</div>
+{/snippet}
+
+{#if header}
+	<div class="flex min-w-0 flex-1 flex-col">
+		<div class="border-b border-rule bg-canvas" data-surface-header>{@render header(titles)}</div>
+		<div class="flex min-w-0 flex-1 max-lg:flex-col">{@render columns()}</div>
+	</div>
+{:else}
+	{@render columns()}
+{/if}

@@ -1,4 +1,4 @@
-// The stubbed vendor documents of the evidence spec (Story 5.7): the first import is refused, the second one is stored with two statements.
+// The stubbed vendor documents of vendor-documents.spec.ts (Story 5.7): the first import is refused, the second one is stored with two statements.
 import type { Page } from '@playwright/test';
 import { ENTRIES } from './review-server';
 

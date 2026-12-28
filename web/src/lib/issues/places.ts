@@ -24,7 +24,7 @@ export async function loadPlaces(
 export const placesKey = (issue: FindingGroup) =>
 	['findings', 'places', issue.id, issue.places, issue.own_decisions, issue.mixed] as const;
 
-/** The query of the places; the last answer about the same finding stays while the next one loads. */
+/** The query of the places, each with where it runs; the last answer about the same finding stays while the next one loads. */
 export const placesQuery = (issue: FindingGroup, enabled: boolean) => ({
 	queryKey: placesKey(issue),
 	queryFn: ({ signal }: { signal: AbortSignal }) => loadPlaces(settled(signal), issue.id),

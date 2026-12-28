@@ -149,6 +149,13 @@ pub fn check_xss_map<T>(v: &std::collections::HashMap<String, T>) -> std::result
     #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
     #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
     pub struct ListArtifactsQueryParams {
+            /// Only the software with this digest (`sha256:<64 hex>`); `page.total` and `deployment` then count only it.
+                #[serde(rename = "digest")]
+                #[validate(
+                        length(min = 71, max = 71),
+              )]
+                    #[serde(skip_serializing_if="Option::is_none")]
+                    pub digest: Option<String>,
             /// The `next_cursor` of the previous page.
                 #[serde(rename = "cursor")]
                 #[validate(
@@ -214,13 +221,21 @@ pub fn check_xss_map<T>(v: &std::collections::HashMap<String, T>) -> std::result
               )]
                     #[serde(skip_serializing_if="Option::is_none")]
                     pub findings_cursor: Option<String>,
-            /// The `software.page.next_cursor` of this answer; the first page when omitted.
+            /// The `software.page.next_cursor` of this answer in the same order; the first page when omitted.
                 #[serde(rename = "software_cursor")]
                 #[validate(
                         length(max = 2048),
               )]
                     #[serde(skip_serializing_if="Option::is_none")]
                     pub software_cursor: Option<String>,
+            /// Sorts the software of the whole answer, not of one page; deployed first, then by name and version, when omitted. An answer that is not `completed` keeps that first order.
+                #[serde(rename = "software_sort")]
+                    #[serde(skip_serializing_if="Option::is_none")]
+                    pub software_sort: Option<models::BlastRadiusSoftwareSort>,
+            /// Turns the order of `software_sort` around; software without a value (no place, no finding) stays last.
+                #[serde(rename = "software_descending")]
+                    #[serde(skip_serializing_if="Option::is_none")]
+                    pub software_descending: Option<bool>,
             /// Findings, and pieces of software, per page; 25 when omitted.
                 #[serde(rename = "limit")]
                 #[validate(
@@ -3656,13 +3671,22 @@ pub struct BlastRadiusCounts {
     #[serde(rename = "findings")]
     pub findings: i64,
 
+    /// Those finding groups by severity group.
+    #[serde(rename = "groups")]
+          #[validate(nested)]
+    pub groups: models::SeverityGroupCounts,
+
+    /// Those finding groups that are actively exploited, of any severity.
+    #[serde(rename = "exploited")]
+    pub exploited: i64,
+
 }
 
 
 
 impl BlastRadiusCounts {
     #[allow(clippy::new_without_default, clippy::too_many_arguments)]
-    pub fn new(software: i64, packages: i64, findings: i64, ) -> BlastRadiusCounts {
+    pub fn new(software: i64, packages: i64, findings: i64, groups: models::SeverityGroupCounts, exploited: i64, ) -> BlastRadiusCounts {
         BlastRadiusCounts {
  software,
  deployed: None,
@@ -3670,6 +3694,8 @@ impl BlastRadiusCounts {
  copies: None,
  packages,
  findings,
+ groups,
+ exploited,
         }
     }
 }
@@ -3716,6 +3742,12 @@ impl std::fmt::Display for BlastRadiusCounts {
             Some("findings".to_string()),
             Some(self.findings.to_string()),
 
+            // Skipping groups in query parameter serialization
+
+
+            Some("exploited".to_string()),
+            Some(self.exploited.to_string()),
+
         ];
 
         write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
@@ -3739,6 +3771,8 @@ impl std::str::FromStr for BlastRadiusCounts {
             pub copies: Vec<i64>,
             pub packages: Vec<i64>,
             pub findings: Vec<i64>,
+            pub groups: Vec<models::SeverityGroupCounts>,
+            pub exploited: Vec<i64>,
         }
 
         let mut intermediate_rep = IntermediateRep::default();
@@ -3768,6 +3802,10 @@ impl std::str::FromStr for BlastRadiusCounts {
                     "packages" => intermediate_rep.packages.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
                     "findings" => intermediate_rep.findings.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "groups" => intermediate_rep.groups.push(<models::SeverityGroupCounts as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "exploited" => intermediate_rep.exploited.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     _ => return std::result::Result::Err("Unexpected key while parsing BlastRadiusCounts".to_string())
                 }
             }
@@ -3784,6 +3822,8 @@ impl std::str::FromStr for BlastRadiusCounts {
             copies: intermediate_rep.copies.into_iter().next(),
             packages: intermediate_rep.packages.into_iter().next().ok_or_else(|| "packages missing in BlastRadiusCounts".to_string())?,
             findings: intermediate_rep.findings.into_iter().next().ok_or_else(|| "findings missing in BlastRadiusCounts".to_string())?,
+            groups: intermediate_rep.groups.into_iter().next().ok_or_else(|| "groups missing in BlastRadiusCounts".to_string())?,
+            exploited: intermediate_rep.exploited.into_iter().next().ok_or_else(|| "exploited missing in BlastRadiusCounts".to_string())?,
         })
     }
 }
@@ -4086,6 +4126,15 @@ pub struct BlastRadiusFindingStatus {
           #[validate(custom(function = "check_xss_string"))]
     pub vulnerability_id: String,
 
+    /// The severity group of the finding group.
+    #[serde(rename = "group")]
+          #[validate(nested)]
+    pub group: models::SeverityGroup,
+
+    /// The finding group is actively exploited.
+    #[serde(rename = "kev")]
+    pub kev: bool,
+
     /// The review status that applies at this software.
     #[serde(rename = "status")]
           #[validate(nested)]
@@ -4097,10 +4146,12 @@ pub struct BlastRadiusFindingStatus {
 
 impl BlastRadiusFindingStatus {
     #[allow(clippy::new_without_default, clippy::too_many_arguments)]
-    pub fn new(id: String, vulnerability_id: String, status: models::TriageStatus, ) -> BlastRadiusFindingStatus {
+    pub fn new(id: String, vulnerability_id: String, group: models::SeverityGroup, kev: bool, status: models::TriageStatus, ) -> BlastRadiusFindingStatus {
         BlastRadiusFindingStatus {
  id,
  vulnerability_id,
+ group,
+ kev,
  status,
         }
     }
@@ -4119,6 +4170,12 @@ impl std::fmt::Display for BlastRadiusFindingStatus {
 
             Some("vulnerability_id".to_string()),
             Some(self.vulnerability_id.to_string()),
+
+            // Skipping group in query parameter serialization
+
+
+            Some("kev".to_string()),
+            Some(self.kev.to_string()),
 
             // Skipping status in query parameter serialization
 
@@ -4141,6 +4198,8 @@ impl std::str::FromStr for BlastRadiusFindingStatus {
         struct IntermediateRep {
             pub id: Vec<String>,
             pub vulnerability_id: Vec<String>,
+            pub group: Vec<models::SeverityGroup>,
+            pub kev: Vec<bool>,
             pub status: Vec<models::TriageStatus>,
         }
 
@@ -4164,6 +4223,10 @@ impl std::str::FromStr for BlastRadiusFindingStatus {
                     #[allow(clippy::redundant_clone)]
                     "vulnerability_id" => intermediate_rep.vulnerability_id.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
+                    "group" => intermediate_rep.group.push(<models::SeverityGroup as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "kev" => intermediate_rep.kev.push(<bool as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
                     "status" => intermediate_rep.status.push(<models::TriageStatus as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     _ => return std::result::Result::Err("Unexpected key while parsing BlastRadiusFindingStatus".to_string())
                 }
@@ -4177,6 +4240,8 @@ impl std::str::FromStr for BlastRadiusFindingStatus {
         std::result::Result::Ok(BlastRadiusFindingStatus {
             id: intermediate_rep.id.into_iter().next().ok_or_else(|| "id missing in BlastRadiusFindingStatus".to_string())?,
             vulnerability_id: intermediate_rep.vulnerability_id.into_iter().next().ok_or_else(|| "vulnerability_id missing in BlastRadiusFindingStatus".to_string())?,
+            group: intermediate_rep.group.into_iter().next().ok_or_else(|| "group missing in BlastRadiusFindingStatus".to_string())?,
+            kev: intermediate_rep.kev.into_iter().next().ok_or_else(|| "kev missing in BlastRadiusFindingStatus".to_string())?,
             status: intermediate_rep.status.into_iter().next().ok_or_else(|| "status missing in BlastRadiusFindingStatus".to_string())?,
         })
     }
@@ -5226,7 +5291,7 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusS
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
 #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
 pub struct BlastRadiusSoftwareList {
-    /// Deployed first, then by name and version.
+    /// Deployed first, then by name and version, or in the order of `software_sort`.
     #[serde(rename = "items")]
           #[validate(nested)]
     pub items: Vec<models::BlastRadiusSoftware>,
@@ -5470,6 +5535,70 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusS
     }
 }
 
+
+
+/// What the software of an answer is sorted by. `place` is the first place where it runs, `severity` the highest severity group and `review` how much is Not reviewed yet among its findings of the answer.
+/// Enumeration of values.
+/// Since this enum's variants do not hold data, we can easily define them as `#[repr(C)]`
+/// which helps with FFI.
+#[allow(non_camel_case_types, clippy::large_enum_variant)]
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "conversion", derive(frunk_enum_derive::LabelledGenericEnum))]
+pub enum BlastRadiusSoftwareSort {
+    #[serde(rename = "name")]
+    Name,
+    #[serde(rename = "version")]
+    Version,
+    #[serde(rename = "deployed")]
+    Deployed,
+    #[serde(rename = "place")]
+    Place,
+    #[serde(rename = "copies")]
+    Copies,
+    #[serde(rename = "severity")]
+    Severity,
+    #[serde(rename = "review")]
+    Review,
+}
+
+impl validator::Validate for BlastRadiusSoftwareSort
+{
+    fn validate(&self) -> std::result::Result<(), validator::ValidationErrors> {
+        std::result::Result::Ok(())
+    }
+}
+
+impl std::fmt::Display for BlastRadiusSoftwareSort {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match *self {
+            BlastRadiusSoftwareSort::Name => write!(f, "name"),
+            BlastRadiusSoftwareSort::Version => write!(f, "version"),
+            BlastRadiusSoftwareSort::Deployed => write!(f, "deployed"),
+            BlastRadiusSoftwareSort::Place => write!(f, "place"),
+            BlastRadiusSoftwareSort::Copies => write!(f, "copies"),
+            BlastRadiusSoftwareSort::Severity => write!(f, "severity"),
+            BlastRadiusSoftwareSort::Review => write!(f, "review"),
+        }
+    }
+}
+
+impl std::str::FromStr for BlastRadiusSoftwareSort {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        match s {
+            "name" => std::result::Result::Ok(BlastRadiusSoftwareSort::Name),
+            "version" => std::result::Result::Ok(BlastRadiusSoftwareSort::Version),
+            "deployed" => std::result::Result::Ok(BlastRadiusSoftwareSort::Deployed),
+            "place" => std::result::Result::Ok(BlastRadiusSoftwareSort::Place),
+            "copies" => std::result::Result::Ok(BlastRadiusSoftwareSort::Copies),
+            "severity" => std::result::Result::Ok(BlastRadiusSoftwareSort::Severity),
+            "review" => std::result::Result::Ok(BlastRadiusSoftwareSort::Review),
+            _ => std::result::Result::Err(format!(r#"Value not valid: {s}"#)),
+        }
+    }
+}
 
 
 /// What the sources say about the vulnerability of the question, also when no software has it.
@@ -12177,6 +12306,11 @@ pub struct FindingPlaceReview {
     #[serde(skip_serializing_if="Option::is_none")]
     pub decision: Option<models::TriageDecision>,
 
+    #[serde(rename = "deployment")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub deployment: Option<models::ArtifactDeployment>,
+
 }
 
 
@@ -12191,6 +12325,7 @@ impl FindingPlaceReview {
  digest,
  triage_status,
  decision: None,
+ deployment: None,
         }
     }
 }
@@ -12223,6 +12358,8 @@ impl std::fmt::Display for FindingPlaceReview {
 
             // Skipping decision in query parameter serialization
 
+            // Skipping deployment in query parameter serialization
+
         ];
 
         write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
@@ -12246,6 +12383,7 @@ impl std::str::FromStr for FindingPlaceReview {
             pub digest: Vec<String>,
             pub triage_status: Vec<models::TriageStatus>,
             pub decision: Vec<models::TriageDecision>,
+            pub deployment: Vec<models::ArtifactDeployment>,
         }
 
         let mut intermediate_rep = IntermediateRep::default();
@@ -12275,6 +12413,8 @@ impl std::str::FromStr for FindingPlaceReview {
                     "triage_status" => intermediate_rep.triage_status.push(<models::TriageStatus as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
                     "decision" => intermediate_rep.decision.push(<models::TriageDecision as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "deployment" => intermediate_rep.deployment.push(<models::ArtifactDeployment as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     _ => return std::result::Result::Err("Unexpected key while parsing FindingPlaceReview".to_string())
                 }
             }
@@ -12291,6 +12431,7 @@ impl std::str::FromStr for FindingPlaceReview {
             digest: intermediate_rep.digest.into_iter().next().ok_or_else(|| "digest missing in FindingPlaceReview".to_string())?,
             triage_status: intermediate_rep.triage_status.into_iter().next().ok_or_else(|| "triage_status missing in FindingPlaceReview".to_string())?,
             decision: intermediate_rep.decision.into_iter().next(),
+            deployment: intermediate_rep.deployment.into_iter().next(),
         })
     }
 }

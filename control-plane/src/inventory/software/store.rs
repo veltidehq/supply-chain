@@ -6,7 +6,7 @@ use std::time::Duration;
 use sqlx::{AssertSqlSafe, PgConnection};
 use uuid::Uuid;
 
-use super::deployment::{COLUMNS, joined, runtime};
+use super::deployment::{COLUMNS, Runs, joined, runtime};
 use crate::{inventory::Error, posture::SCOPE};
 
 pub(super) const MICROS: &str = "* 1000000)::bigint";
@@ -19,7 +19,7 @@ pub const VERSION: &str = "coalesce(a.version, (SELECT min(tag) FROM unnest(a.ta
 /// The artifacts in scope with their list fields and runtime.
 pub fn listed(stale_after: Duration) -> String {
     format!(
-        "{SCOPE}, {}, listed AS (SELECT s.id, a.repository AS name, {VERSION} AS version, a.artifact_type, c.kind, c.id AS connection_id, c.url, s.state, \
+        "{SCOPE}, {}, listed AS (SELECT s.id, a.repository AS name, {VERSION} AS version, a.digest, a.artifact_type, c.kind, c.id AS connection_id, c.url, s.state, \
          sb.package_count, {COLUMNS} FROM scope s JOIN inventory.artifacts a ON a.id = s.id \
          JOIN inventory.connections c ON c.id = s.connection_id \
          LEFT JOIN inventory.sboms sb ON sb.artifact_id = s.id AND sb.status = 'done' {}) ",
@@ -51,13 +51,8 @@ pub struct Row {
     pub state: String,
     pub package_count: Option<i32>,
     pub issues: i64,
-    pub copies: i64,
-    pub clusters: i64,
-    pub cluster: Option<String>,
-    pub last_end_us: Option<i64>,
-    pub deployed: bool,
-    /// With copies in a stale or disconnected cluster: the earliest of their last heartbeats.
-    pub as_of_us: Option<i64>,
+    #[sqlx(flatten)]
+    pub runs: Runs,
 }
 
 /// Where a page starts: the sort key of the last row of the previous page.
@@ -76,7 +71,8 @@ pub struct Counts {
     pub deployed: i64,
 }
 
-/// One page after `after` (the first without one), deployed first, and the counts in scope.
+/// One page after `after` (the first without one), deployed first, and the counts in scope; only of `digest`
+/// with one.
 /// ponytail: the computed version sorts every row in scope per page; an expression index or a
 /// stored sort key is the upgrade if Story 2.13 misses the artifact list p95.
 pub async fn page(
@@ -84,19 +80,23 @@ pub async fn page(
     after: Option<&After>,
     limit: i64,
     stale_after: Duration,
+    digest: Option<&str>,
 ) -> Result<(Vec<Row>, Counts), Error> {
     let counts = format!(
         "{SCOPE}, {}SELECT count(*) AS total, count(*) FILTER (WHERE r.copies > 0) AS deployed \
-         FROM scope s JOIN inventory.artifacts a ON a.id = s.id {}",
+         FROM scope s JOIN inventory.artifacts a ON a.id = s.id {} \
+         WHERE $1::text IS NULL OR a.digest = $1",
         runtime(stale_after),
         joined()
     );
     let counts = sqlx::query_as(AssertSqlSafe(counts))
+        .bind(digest)
         .fetch_one(&mut *connection)
         .await?;
     let statement = format!(
-        "{}, page AS (SELECT * FROM listed WHERE $1::text IS NULL \
-         OR (NOT deployed, name, version, id) > (NOT $5, $1, $2, $3) \
+        "{}, page AS (SELECT * FROM listed WHERE ($1::text IS NULL \
+         OR (NOT deployed, name, version, id) > (NOT $5, $1, $2, $3)) \
+         AND ($6::text IS NULL OR digest = $6) \
          ORDER BY deployed DESC, name, version, id LIMIT $4) \
          SELECT l.*, {ISSUES} FROM page l ORDER BY l.deployed DESC, l.name, l.version, l.id",
         listed(stale_after)
@@ -107,6 +107,7 @@ pub async fn page(
         .bind(after.map(|after| after.id))
         .bind(limit)
         .bind(after.map(|after| after.deployed))
+        .bind(digest)
         .fetch_all(connection)
         .await?;
     Ok((rows, counts))
@@ -147,7 +148,7 @@ pub async fn detail(
 ) -> Result<Option<Detail>, Error> {
     let micros = |column: &str| format!("floor(extract(epoch FROM {column}) {MICROS}");
     let statement = format!(
-        "{}SELECT l.*, {ISSUES}, a.digest, a.tags, {} AS now_us, {} AS last_success_us, \
+        "{}SELECT l.*, {ISSUES}, a.tags, {} AS now_us, {} AS last_success_us, \
          sb.status AS sbom_status, sb.syft_version, {} AS generated_us, {} AS built_us, \
          sb.direct_count, sb.caveats, sb.failure_reason AS sbom_reason, {} AS sbom_failed_us, \
          sc.status AS scan_status, sc.grype_version, ev.db_version, {} AS evaluated_us, \

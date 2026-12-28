@@ -1014,10 +1014,29 @@ paths:
         - name: software_cursor
           in: query
           required: false
-          description: The `software.page.next_cursor` of this answer; the first page when omitted.
+          description: >-
+            The `software.page.next_cursor` of this answer in the same order;
+            the first page when omitted.
           schema:
             type: string
             maxLength: 2048
+        - name: software_sort
+          in: query
+          required: false
+          description: >-
+            Sorts the software of the whole answer, not of one page; deployed
+            first, then by name and version, when omitted. An answer that is not
+            `completed` keeps that first order.
+          schema:
+            $ref: '#/components/schemas/BlastRadiusSoftwareSort'
+        - name: software_descending
+          in: query
+          required: false
+          description: >-
+            Turns the order of `software_sort` around; software without a value
+            (no place, no finding) stays last.
+          schema:
+            type: boolean
         - name: limit
           in: query
           required: false
@@ -1035,7 +1054,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/BlastRadiusQuery'
         '400':
-          description: A cursor is not one that this answer gave, or the limit is not valid (code `invalid_request`).
+          description: >-
+            A cursor is not one that this answer gave in this order, or the
+            order or limit is not valid (code `invalid_request`).
           content:
             application/json:
               schema:
@@ -1288,6 +1309,16 @@ paths:
         - artifacts
       summary: List the software in scope with its state, step and finding group count
       parameters:
+        - name: digest
+          in: query
+          required: false
+          description: >-
+            Only the software with this digest (`sha256:<64 hex>`); `page.total`
+            and `deployment` then count only it.
+          schema:
+            type: string
+            minLength: 71
+            maxLength: 71
         - name: cursor
           in: query
           required: false
@@ -1315,8 +1346,8 @@ paths:
                 $ref: '#/components/schemas/ArtifactList'
         '400':
           description: >-
-            The cursor or limit is not valid (code `invalid_request`); a cursor from before Story 3.5
-            carries no `deployed` and is refused.
+            The cursor, limit or digest is not valid (code `invalid_request`); a
+            cursor from before Story 3.5 carries no `deployed` and is refused.
           content:
             application/json:
               schema:
@@ -3341,6 +3372,8 @@ components:
           description: Its own decision; absent when the finding-wide status applies.
           allOf:
             - $ref: '#/components/schemas/TriageDecision'
+        deployment:
+          $ref: '#/components/schemas/ArtifactDeployment'
     FindingPlaceReviewList:
       type: object
       required:
@@ -4302,6 +4335,8 @@ components:
         - software
         - packages
         - findings
+        - groups
+        - exploited
       properties:
         software:
           type: integer
@@ -4323,6 +4358,29 @@ components:
           description: Finding groups.
           type: integer
           format: int64
+        groups:
+          description: Those finding groups by severity group.
+          allOf:
+            - $ref: '#/components/schemas/SeverityGroupCounts'
+        exploited:
+          description: >-
+            Those finding groups that are actively exploited, of any severity.
+          type: integer
+          format: int64
+    BlastRadiusSoftwareSort:
+      description: >-
+        What the software of an answer is sorted by. `place` is the first place
+        where it runs, `severity` the highest severity group and `review` how
+        much is Not reviewed yet among its findings of the answer.
+      type: string
+      enum:
+        - name
+        - version
+        - deployed
+        - place
+        - copies
+        - severity
+        - review
     BlastRadiusVulnerability:
       description: What the sources say about the vulnerability of the question, also when no software has it.
       type: object
@@ -4399,7 +4457,9 @@ components:
         - page
       properties:
         items:
-          description: Deployed first, then by name and version.
+          description: >-
+            Deployed first, then by name and version, or in the order of
+            `software_sort`.
           type: array
           items:
             $ref: '#/components/schemas/BlastRadiusSoftware'
@@ -4446,12 +4506,21 @@ components:
         - id
         - vulnerability_id
         - status
+        - group
+        - kev
       properties:
         id:
           description: The `id` of the finding group.
           type: string
         vulnerability_id:
           type: string
+        group:
+          description: The severity group of the finding group.
+          allOf:
+            - $ref: '#/components/schemas/SeverityGroup'
+        kev:
+          description: The finding group is actively exploited.
+          type: boolean
         status:
           description: The review status that applies at this software.
           allOf:

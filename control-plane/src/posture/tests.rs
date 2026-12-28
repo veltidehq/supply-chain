@@ -127,13 +127,34 @@ async fn gaps_name_the_biggest_source_and_follow_the_state_order() {
             .all(|feed| feed.caveat.is_none())
     );
     assert!(posture.provenance.freshness[0].stale);
+    let caveats = &posture.provenance.caveats;
+    assert_eq!(caveats.len(), 4, "one per gap: {caveats:?}");
     assert_eq!(
-        posture.provenance.caveats.len(),
-        4,
-        "one per gap: {:?}",
-        posture.provenance.caveats
+        caveats[0],
+        "4 of 10 pieces of software in scope are not scanned yet."
     );
-    assert!(posture.provenance.caveats[2].contains("import a feed bundle"));
+    assert_eq!(
+        caveats[1],
+        "3 pieces of software are of a type that Syft cannot catalogue."
+    );
+    assert!(caveats[2].contains("import a feed bundle"));
+    assert_eq!(
+        caveats[3],
+        "The connection https://down.example is failing; its 5 pieces of software are as of its last enumeration."
+    );
+}
+
+#[tokio::test]
+async fn a_failed_check_has_a_caveat_for_one_and_for_many() {
+    for (count, expected) in [
+        (1, "1 piece of software has a failed SBOM or scan."),
+        (2, "2 pieces of software have a failed SBOM or scan."),
+    ] {
+        let mut facts = checked(DB, 3);
+        facts.counts.failed = count;
+        facts.gaps = vec![part("failed", "https://a.example", count)];
+        assert_eq!(connected(&facts).provenance.caveats, [expected]);
+    }
 }
 
 pub(super) fn checked(db_version: &str, count: i64) -> Facts {
@@ -183,7 +204,9 @@ async fn scans_on_an_older_db_give_one_caveat_and_the_current_db_is_listed() {
     let posture = connected(&checked("v6.1.10_2026-12-06T06:20:24Z", 2));
     assert_eq!(
         posture.provenance.caveats,
-        ["2 artifacts were scanned with an older vulnerability database than the current one."]
+        [
+            "2 pieces of software were scanned with an older vulnerability database than the current one."
+        ]
     );
     assert!(posture.gaps.is_empty());
     assert!(!posture.checking.active);

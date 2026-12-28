@@ -1,4 +1,4 @@
-<!-- Findings (FR13, UX-DR26, UX-DR38): the summary line, the filters, 25 issues a page by severity group and the gap rows; the selected issue's Review tab with the review panel (Story 5.4) and its History (Story 5.5). The URL holds the filters and the issue; `walk.svelte.ts` goes through the list. -->
+<!-- Findings (FR13, UX-DR26, UX-DR38): the summary line, the filters, 25 issues a page by severity group and the gap rows; the selected issue's Review tab with the review panel (Story 5.4), its Exposure (Story 6.3) and its History (Story 5.5). The URL holds the filters and the issue; `walk.svelte.ts` goes through the list. -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -19,7 +19,7 @@
 		type Filters,
 		type MatchingCounts
 	} from '$lib/issues/filters';
-	import IssueOverview from '$lib/issues/IssueOverview.svelte';
+	import IssueOverview, { type IssueTab } from '$lib/issues/IssueOverview.svelte';
 	import { loadFindings, needsAttentionKey, surfaceSummary } from '$lib/issues/issues';
 	import ReviewPanel from '$lib/issues/ReviewPanel.svelte';
 	import VexExport from '$lib/issues/VexExport.svelte';
@@ -71,11 +71,11 @@
 	const matching = $derived(found.data?.page.matching ?? lastMatching);
 
 	// A new selection opens Review again.
-	let history = $state(false);
+	let shown = $state<IssueTab>('first');
 	const issueId = $derived(issue?.id);
 	$effect(() => {
 		void issueId;
-		history = false;
+		shown = 'first';
 	});
 
 	const reviewer = $derived(permits(data.user?.role, 'analyst'));
@@ -134,7 +134,7 @@
 				username={data.user.username}
 				from={walk.software}
 				walk={walk.review}
-				bind:history
+				bind:history={() => shown !== 'first', (hidden) => (shown = hidden ? shown : 'first')}
 			/>
 		{/key}
 	{/if}
@@ -235,7 +235,7 @@
 					{issue}
 					loaded={enrichmentLoaded(posture.data)}
 					tab="review"
-					bind:history
+					bind:shown
 					{end}
 					children={reviewer ? panel : undefined}
 				/>

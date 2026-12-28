@@ -50,10 +50,14 @@ const client = (fetch: typeof globalThis.fetch) =>
 
 export async function loadArtifacts(
 	fetch: typeof globalThis.fetch,
-	cursor?: string
+	cursor?: string,
+	/** Only the software with this fingerprint. */
+	digest?: string
 ): Promise<ArtifactList> {
 	const { data, error, response } = await client(fetch).GET(LIST, {
-		params: { query: { limit: PAGE_SIZE, ...(cursor ? { cursor } : {}) } }
+		params: {
+			query: { limit: PAGE_SIZE, ...(cursor ? { cursor } : {}), ...(digest ? { digest } : {}) }
+		}
 	});
 	if (!data) throw apiError('GET', LIST, error, response);
 	return data;

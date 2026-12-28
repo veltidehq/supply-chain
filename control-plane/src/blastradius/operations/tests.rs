@@ -41,6 +41,7 @@ fn read(operation: &Operation, software: Option<&str>, limit: usize) -> models::
     match operation.read(Pages {
         findings: None,
         software,
+        order: None,
         limit,
     }) {
         Read::Answer(answer) => *answer,
@@ -163,12 +164,35 @@ fn a_running_answer_shows_what_is_read_and_its_cursor_stays_valid() {
     assert_eq!(last.software.page.next_cursor, None);
     assert_eq!(last.progress.done, 5);
 
+    // An answer that is not completed keeps its first order.
+    let by_name = Some(Order {
+        by: models::BlastRadiusSoftwareSort::Name,
+        descending: true,
+    });
+    let first_name = |operation: &Operation| {
+        let pages = Pages {
+            findings: None,
+            software: None,
+            order: by_name,
+            limit: 1,
+        };
+        match operation.read(pages) {
+            Read::Answer(answer) => answer.software.items[0].software.id,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(first_name(&one), ids[2]);
+    one.end(Outcome::Running);
+    assert_eq!(first_name(&one), ids[0]);
+    one.end(Outcome::Completed);
+
     // A cursor belongs to one list of one answer.
     let bad = |operation: &Operation, findings, software| {
         matches!(
             operation.read(Pages {
                 findings,
                 software,
+                order: None,
                 limit: 2
             }),
             Read::BadCursor

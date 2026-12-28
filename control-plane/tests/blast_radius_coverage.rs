@@ -107,7 +107,7 @@ async fn an_answer_names_what_it_does_not_cover(superuser: PgPool) -> TestResult
     assert!(age.as_secs() > 3600, "{live} {runs}");
     let all = caveats(&answer);
     for part in [
-        "2 of 4 artifacts in scope are not scanned yet.",
+        "2 of 4 pieces of software in scope are not scanned yet.",
         "The cluster dev has not reported since",
         "1 running image digest matches no image",
     ] {
@@ -178,5 +178,56 @@ async fn an_answer_names_what_it_does_not_cover(superuser: PgPool) -> TestResult
             .iter()
             .any(|one| one.contains("exposure data"))
     );
+    Ok(())
+}
+
+/// DW-143: software that no scan touched again is as current as the last re-evaluation (Story 4.2).
+#[sqlx::test(migrations = false)]
+async fn the_answer_time_is_that_of_the_last_evaluation(superuser: PgPool) -> TestResult {
+    let grype = FakeGrype::new()?;
+    let (store, server, auditor) = served(&superuser, "blast_time", &grype).await?;
+    let mut sql = store.sql().await?;
+    fleet(&mut sql, []).await?;
+    checked(&mut sql, DB_VERSION, &[(1, A, false)]).await?;
+    finding(&mut sql, 1, &log4j(LOG4J, "critical", "2.14.1")).await?;
+    followed(&mut sql).await?;
+    for older in [
+        "UPDATE scan.scans SET evaluated_at = now() - interval '2 days'",
+        "UPDATE reeval.runs SET started_at = now() - interval '3 days', \
+         finished_at = now() - interval '3 days'",
+    ] {
+        query(older).execute(&mut sql).await?;
+    }
+    let of = |statement: &'static str| sqlx::query_scalar::<_, i64>(statement);
+    let answered = |answer: &serde_json::Value| timestamp(&answer["checked_at"]);
+    let scan = "SELECT floor(extract(epoch FROM evaluated_at) * 1000000)::bigint FROM scan.scans";
+    let before = server.answered(&auditor, LOG4J)?;
+    assert_eq!(
+        answered(&before)?.as_microsecond(),
+        of(scan).fetch_one(&mut sql).await?
+    );
+
+    query(
+        "INSERT INTO feeds.grype_databases (version, schema_version, built, source, activated_at) \
+         VALUES ('v6.1.99_2026-12-27T06:20:24Z', 'v6.1.99', '2026-12-27T06:20:24Z', 'test', now())",
+    )
+    .execute(&mut sql)
+    .await?;
+    query(
+        "INSERT INTO reeval.runs (version, previous_version, mode, started_at, finished_at, outcome, \
+         not_reevaluated) VALUES ('v6.1.99_2026-12-27T06:20:24Z', $1, 'delta', now() - interval '40 minutes', \
+         now() - interval '38 minutes', 'evaluated', 0)",
+    )
+    .bind(DB_VERSION)
+    .execute(&mut sql)
+    .await?;
+    let run = "SELECT floor(extract(epoch FROM finished_at) * 1000000)::bigint FROM reeval.runs \
+         WHERE version LIKE 'v6.1.99%'";
+    let after = server.answered(&auditor, LOG4J)?;
+    assert_eq!(
+        answered(&after)?.as_microsecond(),
+        of(run).fetch_one(&mut sql).await?
+    );
+    assert_eq!(software(&after), software(&before));
     Ok(())
 }

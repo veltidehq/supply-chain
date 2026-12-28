@@ -38,7 +38,7 @@
 		/** The ID of the software that Review was opened from: the choice of Only this software. */
 		from?: string;
 		walk: ReviewWalk;
-		/** History hides the panel: no key saves answers that the person does not see. */
+		/** History or Exposure hides the panel: no key saves answers that the person does not see. */
 		history?: boolean;
 	} = $props();
 

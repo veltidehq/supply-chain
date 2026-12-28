@@ -6,7 +6,7 @@ use sqlx::PgPool;
 
 use crate::blackbox::{
     TestResult,
-    blast_radius::{caveats, findings, log4j, served, software},
+    blast_radius::{caveats, findings, groups, log4j, served, software},
     deployment::{A, fleet},
     findings::{Finding, checked, finding, place},
     graph::followed,
@@ -88,7 +88,7 @@ async fn a_package_gives_all_software_with_it(superuser: PgPool) -> TestResult {
     );
     assert_eq!(
         range["counts"],
-        json!({ "software": 2, "packages": 2, "findings": 2 })
+        json!({ "software": 2, "packages": 2, "findings": 2, "groups": groups(&[("critical", 1), ("medium", 1)]), "exploited": 0 })
     );
     assert_eq!(range["packages"][1]["findings"], 0);
     assert!(range.get("vulnerability").is_none());

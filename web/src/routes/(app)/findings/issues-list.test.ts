@@ -287,11 +287,11 @@ describe('an empty list', () => {
 });
 
 describe('the detail', () => {
-	test('the tabs Review, open, and History, with the position and its keys at the end of the bar', () => {
+	test('the tabs Review, open, Exposure and History, with the position and its keys at the end of the bar', () => {
 		const overview = section(view('issue=h3'), 'data-issue-overview');
 		const tabs = [...overview.matchAll(/role="tab"[^>]*>([\s\S]*?)<\/button>/g)];
-		expect(tabs.map((tab) => text(tab[1]))).toEqual(['Review', 'History']);
-		const [review, history] = overview.match(/<button[^>]*role="tab"[^>]*>/g) ?? [];
+		expect(tabs.map((tab) => text(tab[1]))).toEqual(['Review', 'Exposure 1', 'History']);
+		const [review, , history] = overview.match(/<button[^>]*role="tab"[^>]*>/g) ?? [];
 		expect(review).toMatch(/aria-selected="true".*tabindex="0"/);
 		expect(history).toMatch(/aria-selected="false".*tabindex="-1"/);
 		expect(text(part(overview, 'data-position', '</p>'))).toBe('5 of 210 J K');
@@ -428,7 +428,12 @@ describe('the detail', () => {
 		const tab = reviewTab(DECIDED, auditor);
 		expect(tab).toContain('data-technical-details');
 		expect(tab).not.toContain('data-review-panel');
-		expect(controls(tab)).toEqual(['button:Review', 'button:History', 'a:See the map']);
+		expect(controls(tab)).toEqual([
+			'button:Review',
+			'button:Exposure 14',
+			'button:History',
+			'a:See the map'
+		]);
 	});
 
 	test('a finding that is not on the page shows by its ID: no row is current and there is no position', () => {

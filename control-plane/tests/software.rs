@@ -6,7 +6,7 @@
 use crate::blackbox::{
     TestResult,
     findings::{Finding, finding, get, grype_db, place, served},
-    posture::{artifact, connection, sbom, scan},
+    posture::{artifact, connection, digest, sbom, scan},
     software::{entry, id, job_for, packages},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -107,7 +107,26 @@ async fn the_list_pages_states_steps_and_issue_counts(superuser: sqlx::PgPool) -
 
     let posture = get(&server, "/api/v1/posture", &auditor)?;
     assert_eq!(posture["provenance"]["coverage"]["in_scope"], 30);
-    for bad in ["cursor=not-a-cursor", "cursor=W10", "limit=0", "limit=101"] {
+    // The software of a fingerprint, with counts of its own; none for one that only left software has.
+    let of = |n: u32| {
+        let path = format!("/api/v1/artifacts?digest={}", digest(n));
+        get(&server, &path, &auditor)
+    };
+    let one = of(28)?;
+    assert_eq!(
+        (names(&one), &one["page"]),
+        (vec!["app-28".to_owned()], &json!({ "total": 1 }))
+    );
+    assert_eq!(of(31)?["page"]["total"], 0);
+    let upper = format!("digest={}", digest(28).replace("sha256:00", "sha256:AA"));
+    for bad in [
+        "cursor=not-a-cursor",
+        "cursor=W10",
+        "limit=0",
+        "limit=101",
+        "digest=sha256:12",
+        &upper,
+    ] {
         let path = format!("/api/v1/artifacts?{bad}");
         let response = server.with_session("GET", &path, &auditor)?;
         assert_eq!(response.status, 400, "{bad}: {}", response.body);

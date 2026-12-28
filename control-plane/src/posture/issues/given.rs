@@ -7,7 +7,7 @@ use supply_chain_httpapi::models;
 
 use super::{
     details::{self, Described},
-    item,
+    group, item,
     row::{RECORDS, Records, Row, SNAPSHOT_IDS, records, select},
     store::listed,
 };
@@ -25,6 +25,14 @@ pub struct Key {
     pub package_type: String,
     pub package_name: String,
     pub package_version: String,
+}
+
+/// A finding group in the order of the list, with what the order put first.
+#[derive(Clone, Debug)]
+pub struct Ranked {
+    pub key: Key,
+    pub group: models::SeverityGroup,
+    pub kev: bool,
 }
 
 /// The findings `f` of the keys that `bind` binds.
@@ -46,15 +54,29 @@ where
         .persistent(false)
 }
 
+#[derive(sqlx::FromRow)]
+struct Placed {
+    #[sqlx(flatten)]
+    key: Key,
+    rank: i32,
+    kev: bool,
+}
+
 /// `keys` in the order of the findings list, without those that no software in scope has.
-pub async fn ordered(sql: &mut PgConnection, keys: &[Key]) -> Result<Vec<Key>, Error> {
+pub async fn ordered(sql: &mut PgConnection, keys: &[Key]) -> Result<Vec<Ranked>, Error> {
     let statement = format!(
-        "{}SELECT vulnerability_id, package_type, package_name, package_version FROM listed l \
+        "{}SELECT vulnerability_id, package_type, package_name, package_version, rank, kev \
+         FROM listed l \
          ORDER BY {}",
         listed("NULL", "NULL", GIVEN),
         order_by("l")
     );
-    Ok(bind(statement, keys).fetch_all(sql).await?)
+    let rows: Vec<Placed> = bind(statement, keys).fetch_all(sql).await?;
+    let ranked = rows.into_iter().map(|Placed { key, rank, kev }| {
+        let group = group(rank)?;
+        Ok(Ranked { key, group, kev })
+    });
+    ranked.collect()
 }
 
 /// The finding groups of `keys` in the order of the list, each with the current claims of vendors.

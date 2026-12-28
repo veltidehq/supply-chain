@@ -1,4 +1,8 @@
-<!-- The selected issue (FR12, UX-DR9): Overview on Home, Review and History on Findings (Stories 5.4 and 5.5). The tab bar and what its end holds, the title, the record's first sentence with its source, severity, the Actively exploited pill with its KEV tag, the facts, what vendors say (Story 5.7, Review only), what the page adds (a Review link, the review panel) and the technical details, which also ask why the issue has its place in the order (Story 5.1). -->
+<!-- The selected issue (FR12, UX-DR9): Overview and Exposure on Home; Review, Exposure and History on Findings (Stories 5.4, 5.5 and 6.3). The tab bar and what its end holds, the title, the record's first sentence with its source, severity, the Actively exploited pill with its KEV tag, the facts, what vendors say (Story 5.7, Review only), what the page adds (a Review link, the review panel) and the technical details, which also ask why the issue has its place in the order (Story 5.1). -->
+<script module lang="ts">
+	export type IssueTab = 'first' | 'exposure' | 'history';
+</script>
+
 <script lang="ts">
 	import Activity from '@lucide/svelte/icons/activity';
 	import Scale from '@lucide/svelte/icons/scale';
@@ -8,11 +12,12 @@
 	import SeverityMarker from '$lib/design/SeverityMarker.svelte';
 	import StatusChip from '$lib/design/StatusChip.svelte';
 	import TechnicalDetails from '$lib/design/TechnicalDetails.svelte';
-	import { ageWords, pieces } from '$lib/messages/home';
+	import { ageWords, number, pieces } from '$lib/messages/home';
 	import { GROUP_WORDS, issueList, issues, SOURCE_TERMS, SOURCE_WORDS } from '$lib/messages/issues';
 	import { reviewFacts, reviewScope } from '$lib/messages/review';
 	import { history as historyWords } from '$lib/messages/trail';
 	import type { EnrichmentLoaded } from '$lib/posture/posture';
+	import ExposureSummary from '$lib/exposure/ExposureSummary.svelte';
 	import IssueHistory from './IssueHistory.svelte';
 	import { findingKey, fixWords, loadFinding, settled, type FindingGroup } from './issues';
 	import OwnDecisions from './OwnDecisions.svelte';
@@ -23,16 +28,16 @@
 		issue,
 		loaded,
 		tab = 'overview',
-		history = $bindable(false),
+		shown = $bindable('first'),
 		end,
 		children
 	}: {
 		issue: FindingGroup;
 		loaded: EnrichmentLoaded;
-		/** The first tab and its facts: Overview on Home, Review on Findings, where History follows it. */
+		/** The first tab and its facts: Overview on Home, Review on Findings, where History ends the tabs. */
 		tab?: 'overview' | 'review';
-		/** History shows in place of the first tab, whose answers stay. */
-		history?: boolean;
+		/** The open tab; the answers of the first one stay while another shows. */
+		shown?: IssueTab;
 		/** The end of the tab bar: the position and its keys on Findings. */
 		end?: Snippet;
 		/** Between the facts and the technical details; absent for an auditor. */
@@ -60,7 +65,14 @@
 			id: 'issue-tab',
 			panel: 'issue-panel',
 			label: tab === 'review' ? issueList.review : issues.overview,
-			history: false
+			shows: 'first'
+		},
+		{
+			id: 'issue-exposure-tab',
+			panel: 'issue-exposure',
+			label: reviewFacts.exposure,
+			count: issue.places,
+			shows: 'exposure'
 		},
 		...(tab === 'review'
 			? [
@@ -68,33 +80,38 @@
 						id: 'issue-history-tab',
 						panel: 'issue-history',
 						label: historyWords.tab,
-						history: true
+						shows: 'history'
 					}
 				]
 			: [])
-	]);
+	] as { id: string; panel: string; label: string; count?: number; shows: IssueTab }[]);
 	let bar = $state<HTMLElement>();
 	/** The keys of a tab list: the arrows go round, Home and End go to the ends; the focus follows. */
 	async function move(event: KeyboardEvent) {
 		// Alt and an arrow, or Command and one, are Back and Forward of the browser.
 		if (event.altKey || event.ctrlKey || event.metaKey) return;
-		const at = tabs.findIndex((item) => item.history === history);
+		const at = tabs.findIndex((item) => item.shows === shown);
 		const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: -1 }[event.key];
-		if (to === undefined || tabs.length === 1) return;
+		if (to === undefined) return;
 		event.preventDefault();
-		history = tabs.at(to % tabs.length)?.history ?? false;
+		shown = tabs.at(to % tabs.length)?.shows ?? 'first';
 		await tick();
 		bar?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
 	}
 </script>
 
-<!-- NOTE: Exposure arrives with Story 6.3; How to fix and Details wait for UX (EXPERIENCE Open item 14). -->
+<!-- NOTE: How to fix and Details wait for UX (EXPERIENCE Open item 14). -->
 <section aria-label={title} data-issue-overview>
 	<!-- On a narrow screen the end wraps under the tabs. -->
 	<div class="flex flex-wrap border-b border-rule">
-		<div bind:this={bar} role="tablist" aria-label={issues.tabs} class="flex min-h-tab-height">
+		<div
+			bind:this={bar}
+			role="tablist"
+			aria-label={issues.tabs}
+			class="flex min-h-tab-height flex-wrap"
+		>
 			{#each tabs as item (item.id)}
-				{@const current = item.history === history}
+				{@const current = item.shows === shown}
 				<button
 					type="button"
 					role="tab"
@@ -103,15 +120,20 @@
 					aria-controls={item.panel}
 					tabindex={current ? 0 : -1}
 					class={[
-						'px-6.5 text-15 font-semibold -outline-offset-2',
+						'min-h-tab-height px-6.5 text-15 font-semibold -outline-offset-2',
 						current
 							? 'bg-forest text-on-forest focus-visible:outline-lime dark:inset-ring dark:inset-ring-forest-2'
 							: 'text-text-2 hover:bg-row-hover'
 					]}
-					onclick={() => (history = item.history)}
+					onclick={() => (shown = item.shows)}
 					onkeydown={move}
 				>
 					{item.label}
+					{#if item.count !== undefined}
+						<span class={['font-normal', current ? 'text-sage' : 'text-text-3']}>
+							{number(item.count)}
+						</span>
+					{/if}
 				</button>
 			{/each}
 		</div>
@@ -121,17 +143,26 @@
 	<h2 tabindex="-1" class="mx-detail-cell-x mt-detail-cell-y text-24 font-semibold text-text">
 		{issue.package.name} <span class="font-normal text-text-3">{issue.package.version}</span>
 	</h2>
-	{#if history}
+	{#if shown === 'exposure'}
+		<div
+			role="tabpanel"
+			id="issue-exposure"
+			aria-labelledby="issue-exposure-tab"
+			class="px-detail-cell-x pt-4 pb-detail-cell-y"
+		>
+			{#key issue.id}<ExposureSummary {issue} first={10} />{/key}
+		</div>
+	{:else if shown === 'history'}
 		<div role="tabpanel" id="issue-history" aria-labelledby="issue-history-tab">
 			<IssueHistory id={issue.id} />
 		</div>
 	{/if}
-	<!-- Hidden, not removed: the answers that are not saved stay while the reader looks at History. -->
+	<!-- Hidden, not removed: the answers that are not saved stay while the reader looks at another tab. -->
 	<div
 		role="tabpanel"
 		id="issue-panel"
 		aria-labelledby="issue-tab"
-		hidden={history}
+		hidden={shown !== 'first'}
 		class="flex flex-col gap-4 px-detail-cell-x pt-4 pb-detail-cell-y"
 	>
 		{#if issue.sentence}
@@ -225,6 +256,14 @@
 			<VendorClaims claims={finding.data.vendor_claims} issue={finding.data.issue} />
 		{/if}
 		{@render children?.()}
+		{#if tab === 'overview' && shown === 'first'}
+			<div class="flex flex-col gap-3 border-t border-rule pt-4" data-exposure-cell>
+				<h3 class="text-17 font-semibold text-text">
+					{reviewFacts.exposure}
+				</h3>
+				{#key issue.id}<ExposureSummary {issue} first={4} cell />{/key}
+			</div>
+		{/if}
 		<TechnicalDetails
 			{issue}
 			{loaded}

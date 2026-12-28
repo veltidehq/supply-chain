@@ -13,6 +13,7 @@ import {
 	type FindingGroup,
 	type FindingList
 } from './issues';
+import { questionQuery } from '$lib/exposure/question';
 import { loadPlaces } from './places';
 
 type Schemas = components['schemas'];
@@ -209,12 +210,13 @@ export function showIssue(client: QueryClient, now: FindingGroup): void {
 	readAnew(client);
 }
 
-/** Asks for the lists, the Needs attention entry, the places and the audit trail again. */
+/** Asks for the lists, the Needs attention entry, the places, the audit trail and the Exposure answers again. */
 export function readAnew(client: QueryClient): void {
 	void client.invalidateQueries({ queryKey: ['findings', 'list'] });
 	void client.invalidateQueries({ queryKey: needsAttentionKey });
 	void client.invalidateQueries({ queryKey: ['findings', 'places'] });
 	void client.invalidateQueries({ queryKey: ['evidence', 'entries'] });
+	void client.invalidateQueries({ queryKey: ['exposure', 'question'] });
 }
 
 /** "What to do": the update when a fix is known, else the state of the fix. */
@@ -233,4 +235,4 @@ export function fixHint(issue: FindingGroup): string {
 
 /** The Exposure query of the issue's package version (EXPERIENCE: `?q=log4j-core@2.17.0`). */
 export const exposureQuery = ({ package: { name, version } }: FindingGroup): string =>
-	`?q=${encodeURIComponent(name)}@${encodeURIComponent(version)}`;
+	questionQuery(`${name}@${version}`);

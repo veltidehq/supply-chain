@@ -30,6 +30,10 @@ test.beforeAll(async ({ browser, baseURL, request }) => {
 	session = await openAdmin(browser, baseURL, request);
 	({ page, headers } = session);
 	// The shared admin may hold any saved preferences: start from Light with the shortcuts on.
+	// No finding matches, whatever the deployment holds; `palette-search.spec.ts` covers the search (Story 6.3).
+	await page.route(/\/api\/v1\/findings\?q=/, (route) =>
+		route.fulfill({ json: { items: [], page: { total: 0 } } })
+	);
 	before = await read();
 	await save({ theme: 'light', single_key_shortcuts: true });
 });

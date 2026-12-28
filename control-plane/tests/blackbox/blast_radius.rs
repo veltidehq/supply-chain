@@ -171,6 +171,16 @@ pub fn findings(answer: &Value) -> Vec<String> {
         .collect()
 }
 
+/// The counts by severity group with only the given ones above 0.
+pub fn groups(counted: &[(&str, u32)]) -> Value {
+    let mut all = json!({ "licence": 0, "critical": 0, "high": 0, "medium": 0, "low": 0,
+        "negligible": 0, "unrated": 0 });
+    for (group, count) in counted {
+        all[*group] = json!(count);
+    }
+    all
+}
+
 pub fn caveats(answer: &Value) -> Vec<String> {
     let all = answer["provenance"]["caveats"]
         .as_array()

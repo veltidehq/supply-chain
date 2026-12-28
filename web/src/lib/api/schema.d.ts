@@ -1455,6 +1455,7 @@ export interface components {
             triage_status: components["schemas"]["TriageStatus"];
             /** @description Its own decision; absent when the finding-wide status applies. */
             decision?: components["schemas"]["TriageDecision"];
+            deployment?: components["schemas"]["ArtifactDeployment"];
         };
         FindingPlaceReviewList: {
             items: components["schemas"]["FindingPlaceReview"][];
@@ -1960,7 +1961,19 @@ export interface components {
              * @description Finding groups.
              */
             findings: number;
+            /** @description Those finding groups by severity group. */
+            groups: components["schemas"]["SeverityGroupCounts"];
+            /**
+             * Format: int64
+             * @description Those finding groups that are actively exploited, of any severity.
+             */
+            exploited: number;
         };
+        /**
+         * @description What the software of an answer is sorted by. `place` is the first place where it runs, `severity` the highest severity group and `review` how much is Not reviewed yet among its findings of the answer.
+         * @enum {string}
+         */
+        BlastRadiusSoftwareSort: "name" | "version" | "deployed" | "place" | "copies" | "severity" | "review";
         /** @description What the sources say about the vulnerability of the question, also when no software has it. */
         BlastRadiusVulnerability: {
             /** @description The key ID (the CVE ID when the vulnerability has one, else the original ID). */
@@ -1997,7 +2010,7 @@ export interface components {
             vendor_claims: components["schemas"]["VendorClaim"][];
         };
         BlastRadiusSoftwareList: {
-            /** @description Deployed first, then by name and version. */
+            /** @description Deployed first, then by name and version, or in the order of `software_sort`. */
             items: components["schemas"]["BlastRadiusSoftware"][];
             page: components["schemas"]["Page"];
         };
@@ -2018,6 +2031,10 @@ export interface components {
             /** @description The `id` of the finding group. */
             id: string;
             vulnerability_id: string;
+            /** @description The severity group of the finding group. */
+            group: components["schemas"]["SeverityGroup"];
+            /** @description The finding group is actively exploited. */
+            kev: boolean;
             /** @description The review status that applies at this software. */
             status: components["schemas"]["TriageStatus"];
         };
@@ -3423,8 +3440,12 @@ export interface operations {
             query?: {
                 /** @description The `findings.page.next_cursor` of this answer; the first page when omitted. */
                 findings_cursor?: string;
-                /** @description The `software.page.next_cursor` of this answer; the first page when omitted. */
+                /** @description The `software.page.next_cursor` of this answer in the same order; the first page when omitted. */
                 software_cursor?: string;
+                /** @description Sorts the software of the whole answer, not of one page; deployed first, then by name and version, when omitted. An answer that is not `completed` keeps that first order. */
+                software_sort?: components["schemas"]["BlastRadiusSoftwareSort"];
+                /** @description Turns the order of `software_sort` around; software without a value (no place, no finding) stays last. */
+                software_descending?: boolean;
                 /** @description Findings, and pieces of software, per page; 25 when omitted. */
                 limit?: number;
             };
@@ -3446,7 +3467,7 @@ export interface operations {
                     "application/json": components["schemas"]["BlastRadiusQuery"];
                 };
             };
-            /** @description A cursor is not one that this answer gave, or the limit is not valid (code `invalid_request`). */
+            /** @description A cursor is not one that this answer gave in this order, or the order or limit is not valid (code `invalid_request`). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3723,6 +3744,8 @@ export interface operations {
     listArtifacts: {
         parameters: {
             query?: {
+                /** @description Only the software with this digest (`sha256:<64 hex>`); `page.total` and `deployment` then count only it. */
+                digest?: string;
                 /** @description The `next_cursor` of the previous page. */
                 cursor?: string;
                 /** @description Software per page; 25 when omitted. */
@@ -3743,7 +3766,7 @@ export interface operations {
                     "application/json": components["schemas"]["ArtifactList"];
                 };
             };
-            /** @description The cursor or limit is not valid (code `invalid_request`); a cursor from before Story 3.5 carries no `deployed` and is refused. */
+            /** @description The cursor, limit or digest is not valid (code `invalid_request`); a cursor from before Story 3.5 carries no `deployed` and is refused. */
             400: {
                 headers: {
                     [name: string]: unknown;

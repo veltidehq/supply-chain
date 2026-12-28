@@ -100,6 +100,7 @@ test('any outcome reads the documents, the claims of each finding and the audit 
 		documentsKey(),
 		statementsKey(DOCUMENT.id, 'c'),
 		['findings', 'detail', 'a'],
+		['exposure', 'question', 'CVE-2021-44228'],
 		['evidence', 'entries', null]
 	];
 	const kept = ['findings', 'list', 'a'];

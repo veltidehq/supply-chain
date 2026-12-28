@@ -25,6 +25,7 @@ mod backlog;
 mod blast_radius_coverage;
 mod blast_radius_digest;
 mod blast_radius_operations;
+mod blast_radius_order;
 mod blast_radius_package;
 mod blast_radius_unknown;
 mod blast_radius_vulnerability;

@@ -21,6 +21,7 @@ use supply_chain_httpapi::{
 
 use super::{
     BlastRadius,
+    found::Order,
     operations::{Pages, Read},
     question,
 };
@@ -64,6 +65,7 @@ impl BlastRadius {
         let first = Pages {
             findings: None,
             software: None,
+            order: None,
             limit: DEFAULT_PAGE as usize,
         };
         match self.ask(input.query.trim(), asked).await {
@@ -120,6 +122,10 @@ impl BlastRadiusApi for Api {
         let pages = Pages {
             findings: query.findings_cursor.as_deref(),
             software: query.software_cursor.as_deref(),
+            order: query.software_sort.map(|by| Order {
+                by,
+                descending: query.software_descending.unwrap_or(false),
+            }),
             limit: query.limit.unwrap_or(DEFAULT_PAGE).clamp(1, 100) as usize,
         };
         Ok(match operation.read(pages) {
@@ -127,10 +133,12 @@ impl BlastRadiusApi for Api {
             Read::NoRecord(body) => {
                 Response::Status422_TheVulnerabilityDataHasNoRecordOfTheVulnerability(*body)
             }
-            Read::BadCursor => Response::Status400_ACursorIsNotOneThatThisAnswerGave(error_body(
-                "invalid_request",
-                "The request is not valid: a cursor is not one that this answer gave.",
-            )),
+            Read::BadCursor => {
+                Response::Status400_ACursorIsNotOneThatThisAnswerGaveInThisOrder(error_body(
+                    "invalid_request",
+                    "The request is not valid: a cursor is not one that this answer gave in this order.",
+                ))
+            }
         })
     }
 }

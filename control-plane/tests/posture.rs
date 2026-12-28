@@ -196,7 +196,7 @@ async fn the_posture_counts_states_gaps_and_sources(superuser: PgPool) -> TestRe
     );
     let caveats = before["provenance"]["caveats"].to_string();
     assert!(
-        caveats.contains("1 artifacts are not scanned: no vulnerability database"),
+        caveats.contains("1 piece of software is not scanned: no vulnerability database"),
         "{caveats}"
     );
     assert!(

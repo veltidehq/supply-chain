@@ -69,7 +69,7 @@ pub fn item(
     reported: bool,
 ) -> Result<models::Artifact, Error> {
     let state = state(&row, db_present)?;
-    let deployment = deployment(&row, reported)?;
+    let deployment = deployment(&row.runs, &row.artifact_type, reported)?;
     let kind = row.kind.parse().map_err(|value| Error::UnknownValue {
         field: "kind",
         value,

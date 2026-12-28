@@ -1,6 +1,7 @@
 // Stories 5.4 and 5.8 (FR13, FR14, UX-DR16, UX-DR41): the status that each answer gives, what a save sends, why it failed in words, and what a second person's decision does.
 import { QueryClient } from '@tanstack/svelte-query';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { questionKey } from '$lib/exposure/ask';
 import { issuesKey, parseFilters } from './filters';
 import { findingKey, needsAttentionKey, type FindingDetail, type FindingGroup } from './issues';
 import { placesKey } from './places';
@@ -303,6 +304,7 @@ test('a decided finding replaces its row in every cached list and detail, and th
 	for (const key of lists) client.setQueryData(key, { items: [ISSUE, other], page: {} });
 	client.setQueryData(needsAttentionKey, { items: [ISSUE], page: {} });
 	client.setQueryData(placesKey(ISSUE), []);
+	client.setQueryData(questionKey('CVE-1'), {});
 	const earlier = decision({ id: SEEN });
 	client.setQueryData(findingKey(ISSUE), { issue: ISSUE, decisions: [earlier] });
 	const now: FindingGroup = { ...ISSUE, triage_status: 'accepted', decision: decision() };
@@ -315,6 +317,8 @@ test('a decided finding replaces its row in every cached list and detail, and th
 	expect(client.getQueryState(needsAttentionKey)?.isInvalidated).toBe(true);
 	// An own decision that replaces one with the same status changes no count, so no key.
 	expect(client.getQueryState(placesKey(ISSUE))?.isInvalidated).toBe(true);
+	// The Review column of Exposure.
+	expect(client.getQueryState(questionKey('CVE-1'))?.isInvalidated).toBe(true);
 	const detail = client.getQueryData<FindingDetail>(findingKey(ISSUE));
 	expect(detail?.issue).toEqual(now);
 	expect(detail?.decisions).toEqual([now.decision, earlier]);

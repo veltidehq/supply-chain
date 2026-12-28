@@ -41,8 +41,8 @@ pub enum GetBlastRadiusQueryResponse {
     Status200_TheQuestionAndItsAnswerSoFar
     (models::BlastRadiusQuery)
     ,
-    /// A cursor is not one that this answer gave, or the limit is not valid (code `invalid_request`).
-    Status400_ACursorIsNotOneThatThisAnswerGave
+    /// A cursor is not one that this answer gave in this order, or the order or limit is not valid (code `invalid_request`).
+    Status400_ACursorIsNotOneThatThisAnswerGaveInThisOrder
     (models::Error)
     ,
     /// No valid session (code `unauthenticated`).

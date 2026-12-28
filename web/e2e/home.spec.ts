@@ -11,6 +11,7 @@ test.describe.configure({ mode: 'serial', timeout: 120_000 });
 const POSTURE = '**/api/v1/posture';
 const FINDINGS = '**/api/v1/findings?*';
 const FINDING = '**/api/v1/findings/*';
+const PLACES = '**/api/v1/findings/*/places';
 const CLUSTERS = '/api/v1/clusters';
 const TRUST =
 	'Read-only on your workloads: list and watch only, never cluster-admin. It writes one Secret of its own.';
@@ -75,6 +76,18 @@ function noIssues() {
 	};
 }
 
+/** 12 places of a finding, the last two of them deployed (Story 6.3). */
+const places = () =>
+	Array.from({ length: 12 }, (_, at) => ({
+		artifact_id: `01930000-0000-7000-8000-${String(at + 1).padStart(12, '0')}`,
+		name: `app-${String(at + 1).padStart(2, '0')}`,
+		version: '1.0.0',
+		digest: `sha256:${String(at + 1).padStart(64, '0')}`,
+		triage_status: 'untriaged',
+		deployment:
+			at < 10 ? { copies: 0, clusters: 0 } : { copies: 2, clusters: 1, cluster: 'prod-eu-west' }
+	}));
+
 /** Why the issue `id` has its place (Story 5.1). */
 function detail(id: string) {
 	const inputs = [{ input: 'severity', source: 'grype_db', words: `Critical, from ${id}` }];
@@ -100,6 +113,8 @@ async function stub(active: boolean, findings: object = noIssues()) {
 	await page.route(FINDING, (route) =>
 		route.fulfill({ json: detail(route.request().url().split('/').at(-1) ?? '') })
 	);
+	await page.unroute(PLACES);
+	await page.route(PLACES, (route) => route.fulfill({ json: { items: places() } }));
 	return { posture: () => posture, findings: () => found };
 }
 
@@ -191,6 +206,34 @@ test('a Needs attention row selects its finding: the detail and the URL follow, 
 	).toEqual([]);
 	await page.setViewportSize({ width: 1280, height: 720 });
 	await page.unroute(FINDINGS);
+});
+
+test('the Exposure cell and tab show the first places, filter them and open Exposure for the package (Story 6.3)', async () => {
+	await stub(false, needsAttention());
+	await page.goto('/');
+	const cell = page.locator('[data-exposure-cell]');
+	const place = '[data-place]';
+	await expect(cell).toContainText('12 pieces of software have it: 2 deployed, 10 not deployed.');
+	await expect(cell.locator(place)).toHaveCount(4);
+	await expect(cell.locator(place).first()).toHaveText(/app-11 1\.0\.0\s+prod-eu-west · 2 copies/);
+	await cell.getByRole('button', { name: 'Not deployed 10' }).click();
+	await expect(cell.locator(place).first()).toHaveText(/app-01 1\.0\.0\s+Never deployed/);
+	const overview = page.locator('[data-issue-overview]');
+	await overview.getByRole('tab', { name: 'Overview' }).press('ArrowRight');
+	await expect(overview.getByRole('tab', { name: 'Exposure 3' })).toBeFocused();
+	const tab = overview.getByRole('tabpanel', { name: 'Exposure 3' });
+	await expect(tab.locator(place)).toHaveCount(10);
+	await tab.getByRole('button', { name: 'Deployed 2', exact: true }).click();
+	await expect(tab.locator(place)).toHaveCount(2);
+	// Another finding opens on Overview again.
+	await page.locator('[data-issue-row]').nth(1).click();
+	await expect(overview.getByRole('tab', { name: 'Overview' })).toHaveAttribute(
+		'aria-selected',
+		'true'
+	);
+	await overview.getByRole('tab', { name: /^Exposure/ }).click();
+	await overview.getByRole('link', { name: 'Open Exposure' }).click();
+	await expect(page).toHaveURL(/\/exposure\?q=pkg-b@1\.0\.0$/);
 });
 
 // Story 3.2 (AC 6, UX-DR28, UX-DR29): with nothing connected, Home offers two setup actions; the agent one shows

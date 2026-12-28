@@ -697,7 +697,7 @@ where
                                                       })).await.unwrap()?;
                                                   response.body(Body::from(body_content))
                                                 },
-                                                apis::artifacts::ListArtifactsResponse::Status400_TheCursorOrLimitIsNotValid
+                                                apis::artifacts::ListArtifactsResponse::Status400_TheCursor
                                                     (body)
                                                 => {
                                                 let mut response = Response::builder();
@@ -1818,7 +1818,7 @@ where
                                                       })).await.unwrap()?;
                                                   response.body(Body::from(body_content))
                                                 },
-                                                apis::blast_radius::GetBlastRadiusQueryResponse::Status400_ACursorIsNotOneThatThisAnswerGave
+                                                apis::blast_radius::GetBlastRadiusQueryResponse::Status400_ACursorIsNotOneThatThisAnswerGaveInThisOrder
                                                     (body)
                                                 => {
                                                 let mut response = Response::builder();

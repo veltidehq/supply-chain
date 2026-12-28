@@ -256,6 +256,9 @@ for (const theme of ['light', 'dark'] as const) {
 		test('Findings → History: the tabs and the link to Reports (Story 5.5)', async () => {
 			await open('/findings', issueTab());
 			await issueTab().focus();
+			// Past Exposure (Story 6.3).
+			await page.keyboard.press('ArrowRight');
+			await expect(page.getByRole('tab', { name: 'Exposure 14' })).toBeFocused();
 			await page.keyboard.press('ArrowRight');
 			const historyTab = page.getByRole('tab', { name: 'History' });
 			await expect(historyTab).toBeFocused();

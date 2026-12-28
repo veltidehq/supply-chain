@@ -8,7 +8,7 @@ use supply_chain_httpapi::{
     types::Object,
 };
 
-use super::found::{Found, count};
+use super::found::{Found, Order, count};
 use crate::{httpapi::error_body, inventory::MOST_LOCATIONS};
 
 #[derive(Debug)]
@@ -59,12 +59,16 @@ impl Answer {
         models::OperationProgress::new(done, self.total)
     }
 
-    /// The software of `range` that is read, and where the next page starts.
-    pub fn software(&self, range: Range) -> (Vec<models::BlastRadiusSoftware>, Option<usize>) {
+    /// The software of `range` in `order` that is read, and where the next page starts.
+    pub fn software(
+        &self,
+        range: Range,
+        order: Option<Order>,
+    ) -> (Vec<models::BlastRadiusSoftware>, Option<usize>) {
         let Some(found) = &self.found else {
             return (Vec::new(), None);
         };
-        let items = found.software(&self.software, range.start, range.limit);
+        let items = found.software(&self.software, order, range.start, range.limit);
         let next = range.start + items.len();
         (items, (next < found.size().0).then_some(next))
     }

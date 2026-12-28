@@ -28,6 +28,16 @@ fn limit(asked: Option<u32>) -> u32 {
     asked.unwrap_or(DEFAULT_PAGE).clamp(1, 100)
 }
 
+/// Postgres text refuses NUL, and no other text is a digest either.
+fn is_digest(text: &str) -> bool {
+    text.strip_prefix("sha256:").is_some_and(|hex| {
+        hex.len() == 64
+            && hex
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    })
+}
+
 fn bad_cursor() -> models::Error {
     error_body(
         "invalid_request",
@@ -78,15 +88,24 @@ impl Artifacts for Api {
         claims: &Claims,
         query: &models::ListArtifactsQueryParams,
     ) -> Result<ListArtifactsResponse, ()> {
+        if query.digest.as_deref().is_some_and(|text| !is_digest(text)) {
+            let refused = error_body(
+                "invalid_request",
+                "The list request is not valid: the digest is not sha256: and 64 hex digits.",
+            );
+            return Ok(ListArtifactsResponse::Status400_TheCursor(refused));
+        }
         match self
             .software
-            .list(query.cursor.as_deref(), limit(query.limit))
+            .list(
+                query.cursor.as_deref(),
+                limit(query.limit),
+                query.digest.as_deref(),
+            )
             .await
         {
             Ok(Read::Found(list)) => Ok(ListArtifactsResponse::Status200_OnePageOfSoftware(list)),
-            Ok(_) => Ok(ListArtifactsResponse::Status400_TheCursorOrLimitIsNotValid(
-                bad_cursor(),
-            )),
+            Ok(_) => Ok(ListArtifactsResponse::Status400_TheCursor(bad_cursor())),
             Err(error) => {
                 tracing::error!(%error, user_id = claims.user_id, "listing the software failed");
                 Err(())

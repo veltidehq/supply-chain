@@ -10,7 +10,9 @@
 	import Loaded from '$lib/design/Loaded.svelte';
 	import Surface from '$lib/design/Surface.svelte';
 	import { issuesQuery } from '$lib/issues/filters';
-	import IssueOverview from '$lib/issues/IssueOverview.svelte';
+	import { exposureQuery } from '$lib/issues/review';
+	import { exposure } from '$lib/messages/exposure';
+	import IssueOverview, { type IssueTab } from '$lib/issues/IssueOverview.svelte';
 	import {
 		loadFindings,
 		needsAttentionKey,
@@ -86,19 +88,32 @@
 			}
 		]);
 	});
+	// A new selection opens Overview again.
+	let shown = $state<IssueTab>('first');
+	const issueId = $derived(issue?.id);
+	$effect(() => {
+		void issueId;
+		shown = 'first';
+	});
 	const allClear = $derived(checked > 0 && findings.data?.page.counts.needs_attention === 0);
 </script>
 
-{#snippet reviewLink()}
-	<!-- eslint-disable svelte/no-navigation-without-resolve -- `reviewHref` is resolved -->
-	<a
-		href={reviewHref}
-		class="inline-flex min-h-button-height w-fit items-center rounded-sm border-b border-chip-hover bg-chip px-4 font-medium text-text hover:bg-chip-hover"
-		data-review
-	>
-		<!-- eslint-enable svelte/no-navigation-without-resolve -->
-		{review.open}
-	</a>
+<!-- An auditor has See exposure alone. -->
+{#snippet links()}
+	{@const grey =
+		'inline-flex min-h-button-height w-fit items-center rounded-sm border-b border-chip-hover bg-chip px-4 font-medium text-text hover:bg-chip-hover'}
+	<!-- eslint-disable svelte/no-navigation-without-resolve -- both paths are resolved, with their query -->
+	<div class="flex flex-wrap gap-3">
+		{#if reviewer}
+			<a href={reviewHref} class={grey} data-review>{review.open}</a>
+		{/if}
+		{#if issue}
+			<a href="{resolve('/exposure')}{exposureQuery(issue)}" class={grey} data-see-exposure>
+				{exposure.see}
+			</a>
+		{/if}
+	</div>
+	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 {/snippet}
 
 <Surface
@@ -169,11 +184,7 @@
 	{/snippet}
 	{#if answer && connected}
 		{#if issue && checked > 0}
-			<IssueOverview
-				{issue}
-				loaded={enrichmentLoaded(answer)}
-				children={reviewer ? reviewLink : undefined}
-			/>
+			<IssueOverview {issue} loaded={enrichmentLoaded(answer)} bind:shown children={links} />
 		{:else if allClear && findings.data}
 			<AllClear
 				heading={nothingNeedsYou(answer)}

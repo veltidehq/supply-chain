@@ -8,18 +8,26 @@ export class ApiError extends Error {
 	constructor(
 		readonly status: number,
 		message: string,
-		readonly request: string
+		readonly request: string,
+		/** The envelope's machine-readable `code` and `details`; absent when a proxy answered. */
+		readonly code?: string,
+		readonly details?: Readonly<Record<string, unknown>>
 	) {
 		super(message);
 		this.name = 'ApiError';
 	}
 }
 
-/** The envelope `message` of an openapi-fetch `error`; a proxy can answer with text, which has none. */
-function envelopeMessage(error: unknown): string | undefined {
-	if (typeof error !== 'object' || error === null) return undefined;
-	const message = (error as { error?: { message?: unknown } }).error?.message;
-	return typeof message === 'string' && message.trim() !== '' ? message : undefined;
+/** The envelope of an openapi-fetch `error`; a proxy can answer with text, which has none. */
+function envelopeOf(error: unknown): { message?: string; code?: string; details?: object } {
+	if (typeof error !== 'object' || error === null) return {};
+	const { message, code, details } =
+		(error as { error?: Record<string, unknown> | null }).error ?? {};
+	return {
+		message: typeof message === 'string' && message.trim() !== '' ? message : undefined,
+		code: typeof code === 'string' ? code : undefined,
+		details: typeof details === 'object' && details !== null ? details : undefined
+	};
 }
 
 /** The error for a failed call: the envelope message, else no answer (a proxy page, a bare error); the status stays for the logs. */
@@ -29,8 +37,10 @@ export function apiError(
 	error: unknown,
 	response: Response
 ): ApiError {
-	const message = envelopeMessage(error) ?? NO_ANSWER;
-	return new ApiError(response.status, message, `${method} ${path}`);
+	const { message = NO_ANSWER, code, details } = envelopeOf(error);
+	return new ApiError(response.status, message, `${method} ${path}`, code, {
+		...details
+	});
 }
 
 /** The words to show for any failure: an API error's message, else no answer (network, parse). */

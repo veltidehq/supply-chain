@@ -74,8 +74,8 @@ pub enum ListArtifactsResponse {
     Status200_OnePageOfSoftware
     (models::ArtifactList)
     ,
-    /// The cursor or limit is not valid (code `invalid_request`); a cursor from before Story 3.5 carries no `deployed` and is refused.
-    Status400_TheCursorOrLimitIsNotValid
+    /// The cursor, limit or digest is not valid (code `invalid_request`); a cursor from before Story 3.5 carries no `deployed` and is refused.
+    Status400_TheCursor
     (models::Error)
     ,
     /// No valid session (code `unauthenticated`).

@@ -431,7 +431,7 @@ test('a Software finding row opens that finding with its pill, KEV tag and techn
 	await rows().first().click();
 	await expect(page).toHaveURL(new RegExp(`/findings\\?review=all&issue=i1&software=${SOFTWARE}$`));
 	const detail = page.locator('[data-issue-overview]');
-	await expect(detail.getByRole('tab')).toHaveText(['Review', 'History']);
+	await expect(detail.getByRole('tab')).toHaveText(['Review', 'Exposure 1', 'History']);
 	await expect(detail.getByText('Actively exploited')).toBeVisible();
 	await expect(detail.locator('[data-kev-tag]')).toHaveText('KEV');
 	await expect(detail.locator('[data-technical-details]')).toContainText('CVE-2026-1000');

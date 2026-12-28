@@ -1,0 +1,116 @@
+// What ⌘K asks the server for a typed text (UX-DR6, ARCH38): the findings that match it, the software of a fingerprint, and the Exposure question that it is or leads to.
+import createClient from 'openapi-fetch';
+import type { paths } from '$lib/api/schema';
+import { apiError } from '$lib/envelope';
+import { digestIn, formOf, questionQuery, shortDigest } from '$lib/exposure/question';
+import { cleanSearch, issuesQuery } from '$lib/issues/filters';
+import { settled, type FindingGroup, type FindingList } from '$lib/issues/issues';
+import { exposure } from '$lib/messages/exposure';
+import { deploymentWords } from '$lib/software/deployment';
+import { loadArtifacts, title, type Artifact, type ArtifactList } from '$lib/software/software';
+import type { Found } from './registry';
+import { BEST, FOUND } from './search';
+
+const FINDINGS = '/api/v1/findings';
+const SHORTEST = 2;
+const SHOWN = 5;
+
+export type Lookup = {
+	/** The text is a complete question. */
+	question?: string;
+	/** Its first findings are asked for. */
+	findings?: string;
+	/** The software with this fingerprint is asked for. */
+	digest?: string;
+};
+
+export function lookupOf(typed: string): Lookup {
+	const text = cleanSearch(typed);
+	if ([...text].length < SHORTEST) return {};
+	const digest = digestIn(text);
+	// No finding has a fingerprint in its name.
+	if (digest) return { question: digest, digest };
+	return { question: formOf(text) && text, findings: text };
+}
+
+const loadMatches = async (fetch: typeof globalThis.fetch, q: string): Promise<FindingList> => {
+	const api = createClient<paths>({ fetch: (request) => fetch(request) });
+	const { data, error, response } = await api.GET(FINDINGS, {
+		params: { query: { q, limit: SHOWN } }
+	});
+	if (!data) throw apiError('GET', FINDINGS, error, response);
+	return data;
+};
+
+type Signal = { signal: AbortSignal };
+/** `settled` waits 250 ms and stops a superseded call, because the read is slow at scale (DW-109). */
+export const findingsLookup = (q: string | undefined) => ({
+	queryKey: ['findings', 'lookup', q ?? ''],
+	queryFn: ({ signal }: Signal) => loadMatches(settled(signal), q ?? ''),
+	enabled: q !== undefined,
+	staleTime: 10_000
+});
+export const softwareLookup = (digest: string | undefined) => ({
+	queryKey: ['artifacts', 'lookup', digest ?? ''],
+	queryFn: ({ signal }: Signal) => loadArtifacts(settled(signal), undefined, digest),
+	enabled: digest !== undefined,
+	staleTime: 10_000
+});
+
+type Go = (path: '/exposure' | '/findings' | '/software', query: string) => void;
+
+const ofFinding = (issue: FindingGroup, go: Go): Found => ({
+	id: `finding.${issue.id}`,
+	label: `${issue.package.name} ${issue.package.version}`,
+	group: 'issues',
+	score: FOUND,
+	aside: { severity: issue.group, id: issue.vulnerability_id, exploited: issue.kev },
+	// Every status, so that a reviewed finding opens too.
+	run: () => go('/findings', issuesQuery({ review: 'all' }, issue.id))
+});
+
+const ofSoftware = (item: Artifact, now: number, go: Go): Found => ({
+	id: `software.${item.id}`,
+	label: title(item),
+	group: 'software',
+	score: FOUND,
+	aside: { words: item.deployment ? deploymentWords(item.deployment, now) : item.source.host },
+	run: () => go('/software', `?software=${encodeURIComponent(item.id)}`)
+});
+
+const ofQuestion = (q: string, label: string, score: number, go: Go): Found => ({
+	// One ID, so that a better name of the same question keeps the highlight.
+	id: 'exposure.question',
+	label,
+	group: 'exposure',
+	score,
+	run: () => go('/exposure', questionQuery(q))
+});
+
+/** The rows of `lookup`, with what the server answered so far. */
+export function foundFor(
+	{ question, digest }: Lookup,
+	answers: { findings?: FindingList; software?: ArtifactList },
+	now: number,
+	go: Go
+): Found[] {
+	const findings = answers.findings?.items ?? [];
+	const software = answers.software?.items ?? [];
+	const rows = [
+		...findings.map((issue) => ofFinding(issue, go)),
+		...software.map((item) => ofSoftware(item, now, go))
+	];
+	if (digest) {
+		const name = software[0] ? title(software[0]) : shortDigest(digest);
+		return [ofQuestion(digest, exposure.inside(name), BEST, go), ...rows];
+	}
+	if (question) {
+		const at = question.lastIndexOf('@');
+		const subject = at > 0 ? question.slice(0, at) : question;
+		return [ofQuestion(question, exposure.where(subject), BEST, go), ...rows];
+	}
+	const first = findings[0]?.package;
+	if (!first) return rows;
+	const { name, version } = first;
+	return [...rows, ofQuestion(`${name}@${version}`, exposure.where(name), FOUND, go)];
+}

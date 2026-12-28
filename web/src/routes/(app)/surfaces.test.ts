@@ -1,4 +1,4 @@
-// Stories 1.6, 1.7, 1.9, 2.2, 2.9, 2.11, 3.2, 4.6, 4.10 and 5.5 (UX-DR5, UX-DR31, UX-DR32, UX-DR36): every surface renders for an auditor, an analyst and an
+// Stories 1.6, 1.7, 1.9, 2.2, 2.9, 2.11, 3.2, 4.6, 4.10, 5.5 and 6.3 (UX-DR5, UX-DR31, UX-DR32, UX-DR36): every surface renders for an auditor, an analyst and an
 // admin with the same controls except the gated actions, none disabled, and one lime action at most. Each surface's own tests live beside it (DW-58).
 import { QueryClient } from '@tanstack/svelte-query';
 import type { Component } from 'svelte';
@@ -34,6 +34,9 @@ import type { AuthConfig } from './settings/access/config';
 import { clock } from '$lib/software/deployment';
 import { artifactsKey, bandConnectionsKey } from '$lib/software/software';
 import { answer, counts, page } from './home-fixtures';
+import { questionKey } from '$lib/exposure/ask';
+import { ApiError } from '$lib/envelope';
+import { answerTo, CVE, DIGEST, row as softwareRow } from './exposure/exposure-fixtures';
 import { FAILING, ISSUES, seed } from './software/software-fixtures';
 import { ENTRY_WORDS, KIND_WORDS } from '$lib/messages/trail';
 import { KINDS } from '$lib/trail/filters';
@@ -153,6 +156,7 @@ const ISSUES_CONTROLS = [
 	'input:',
 	'a:log4j-core 2.14.1 Critical · 3 places CVE-2021-44228 Not reviewed yet',
 	'button:Review',
+	'button:Exposure 3',
 	'button:History',
 	'a:See the map'
 ];
@@ -197,6 +201,27 @@ function reports(name: string, open: boolean): Case {
 			...(open ? ['button:Back', 'a:Show only this subject', 'button:Copy'] : []),
 			'a:Open entry 12'
 		]
+	};
+}
+const READINGS = ['button:List', 'button:Table'];
+const EXPOSURE_ROWS = [
+	'a:payments-api 3.4.1 prod-eu-west · 4 copies Critical',
+	'a:billing 3.4.1 Last deployed 12 days ago Critical',
+	'a:See them in Software'
+];
+const FINGERPRINT_ROW =
+	'a:log4j-core 2.17.0 Critical · Actively exploited · CVE-2021-44228 Not reviewed yet';
+/** An answer about a CVE that two pieces of software have, in one of the two readings. */
+function exposure(name: string, view: 'list' | 'table', rows: string[]): Case {
+	const controls = [`button:Change the question: ${CVE} ⌘K`, ...READINGS, ...rows, 'button:Copy'];
+	return {
+		...empty('Exposure', Exposure, `Where are we exposed to ${CVE}?`),
+		name,
+		data: (user) => ({ user, q: CVE, view }),
+		seed: (client) => client.setQueryData(questionKey(CVE), answerTo(CVE)),
+		controls: [...controls, 'a:Open software'],
+		analystControls: [...controls, 'a:Review', 'a:Open software'],
+		adminControls: [...controls, 'a:Review', 'a:Open software']
 	};
 }
 const DEFAULT_FILTERS = parseFilters(new URLSearchParams());
@@ -249,7 +274,66 @@ const CASES: Case[] = [
 		analystControls: [...ISSUES_CONTROLS, ...REVIEW_PANEL],
 		adminControls: [...ISSUES_CONTROLS, ...REVIEW_PANEL]
 	},
-	empty('Exposure', Exposure),
+	{
+		// Without a question the query button opens ⌘K; nothing else is there yet.
+		...empty('Exposure', Exposure, 'Which software has it, and where does it run?'),
+		data: (user) => ({ user, q: '', view: 'list' }),
+		controls: ['button:Ask a question ⌘K']
+	},
+	exposure('Exposure, a list', 'list', EXPOSURE_ROWS),
+	exposure('Exposure, a table', 'table', [
+		...['Software', 'Version', 'Deployed?', 'Where it runs', 'Copies', 'Severity', 'Review'].map(
+			(header) => `button:${header}`
+		),
+		'a:payments-api',
+		'a:billing'
+	]),
+	{
+		// The one lime action is Open software, as the answer is about it (EXPERIENCE Exposure).
+		...empty('Exposure', Exposure, 'What is in payments-api 3.4.1, and where does it run?'),
+		name: 'Exposure, a fingerprint',
+		data: (user) => ({ user, q: DIGEST, view: 'list' }),
+		seed: (client) =>
+			client.setQueryData(
+				questionKey(DIGEST),
+				answerTo(DIGEST, { kind: 'digest', rows: [softwareRow(1, 'payments-api', { copies: 4 })] })
+			),
+		controls: [
+			'button:Change the question: payments-api 3.4.1 sha256:9f2c41ab9f2c… ⌘K',
+			...READINGS,
+			FINGERPRINT_ROW,
+			'a:Open software'
+		],
+		analystControls: [
+			'button:Change the question: payments-api 3.4.1 sha256:9f2c41ab9f2c… ⌘K',
+			...READINGS,
+			FINGERPRINT_ROW,
+			'a:Review',
+			'a:Open software'
+		],
+		adminControls: [
+			'button:Change the question: payments-api 3.4.1 sha256:9f2c41ab9f2c… ⌘K',
+			...READINGS,
+			FINGERPRINT_ROW,
+			'a:Review',
+			'a:Open software'
+		]
+	},
+	{
+		...empty('Exposure', Exposure, 'Where are we exposed to CVE-2026-0042?'),
+		name: 'Exposure, an ID without data',
+		data: (user) => ({ user, q: 'CVE-2026-0042', view: 'list' }),
+		seed: (client) => {
+			const error = new ApiError(422, 'No.', 'POST /x', 'no_vulnerability_record', {});
+			const queryKey = questionKey('CVE-2026-0042');
+			client.setQueryDefaults(queryKey, { retryOnMount: false });
+			client
+				.getQueryCache()
+				.build(client, { queryKey })
+				.setState({ status: 'error', error, fetchStatus: 'idle' });
+		},
+		controls: ['button:Change the question: CVE-2026-0042 ⌘K', 'button:Check again']
+	},
 	reports('Reports → Audit trail, a broken chain', false),
 	reports('Reports → Audit trail, an entry open', true),
 	empty('Help', Help, 'Help is coming.'),

@@ -13,6 +13,7 @@
 		baseActions,
 		createRegistry,
 		permits,
+		setPaletteOpener,
 		setRegistry,
 		type Action,
 		type PalettePage
@@ -65,6 +66,7 @@
 		paletteOpen = true;
 	}
 
+	setPaletteOpener(() => showPalette('search'));
 	const registry = setRegistry(createRegistry());
 	// Actions above the user's role are absent from the palette and their keys do nothing (DW-62).
 	const allowed = (action: Action | undefined): action is Action =>

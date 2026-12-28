@@ -1,12 +1,15 @@
 //! Given software in scope: its names in the order of the list, its list items, the software of a digest
 //! and the places that run a digest. The reads of a blast-radius answer (Story 6.2), in its snapshot.
 
+use std::collections::HashMap;
+
 use sqlx::{AssertSqlSafe, PgConnection};
 use supply_chain_httpapi::models;
 use uuid::Uuid;
 
 use super::{
-    Software, deployment,
+    Software,
+    deployment::{self, COLUMNS, Runs},
     row::{item, jobs_of},
     store::{self, ISSUES_OF_MANY, Row, VERSION},
 };
@@ -69,6 +72,38 @@ impl Software {
                 item(row, &open, db_present, reported)
             })
             .collect()
+    }
+
+    /// Where each of `ids` in scope runs; without an entry for software that cannot run, and empty before any
+    /// cluster agent has reported.
+    pub async fn deployments(
+        &self,
+        ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, models::ArtifactDeployment>, Error> {
+        #[derive(sqlx::FromRow)]
+        struct One {
+            id: Uuid,
+            artifact_type: String,
+            #[sqlx(flatten)]
+            runs: Runs,
+        }
+        let mut transaction = self.snapshot().await?;
+        let reported = deployment::reported(&mut transaction).await?;
+        let rows: Vec<One> = sqlx::query_as(AssertSqlSafe(format!(
+            "WITH {}SELECT a.id, a.artifact_type, {COLUMNS} FROM inventory.artifacts a {} \
+             WHERE {IN_SCOPE} AND a.id = ANY ($1)",
+            deployment::runtime(self.stale_after),
+            deployment::joined(),
+        )))
+        .bind(ids)
+        .fetch_all(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+        let known = rows.into_iter().filter_map(|one| {
+            let runs = deployment::deployment(&one.runs, &one.artifact_type, reported);
+            runs.transpose().map(|runs| Ok((one.id, runs?)))
+        });
+        known.collect()
     }
 
     /// The places that run `digest` now, whether it is of known software or not; 100 at most.

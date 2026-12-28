@@ -1,7 +1,9 @@
-<!-- The ⌘K palette (UX-DR6, DESIGN.md command-palette): search, Switch theme… and Keyboard shortcuts in the one 660px dialog. -->
+<!-- The ⌘K palette (UX-DR6, DESIGN.md command-palette): search over the actions and, on the server, the findings, the software of a fingerprint and the Exposure question; Switch theme… and Keyboard shortcuts in the one 660px dialog. -->
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
-	import { createMutation, useQueryClient } from '@tanstack/svelte-query';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { tick } from 'svelte';
 	import * as Command from '$lib/components/ui/command';
 	import InlineError from '$lib/design/InlineError.svelte';
@@ -10,6 +12,7 @@
 	import Overlay from '$lib/design/Overlay.svelte';
 	import { ApiError, errorMessage } from '$lib/envelope';
 	import { failures, palette, personal, shell } from '$lib/messages/catalogue';
+	import { lookup as lookupWords } from '$lib/messages/exposure';
 	import {
 		loadPreferences,
 		preferencesKey,
@@ -18,7 +21,9 @@
 		type Theme
 	} from '$lib/theme/preferences';
 	import KeyboardMap from './KeyboardMap.svelte';
-	import type { Action, Group, PalettePage, Role } from './registry';
+	import { findingsLookup, foundFor, lookupOf, softwareLookup } from './lookup';
+	import type { Action, Found, Group, PalettePage, Role } from './registry';
+	import ResultRow from './ResultRow.svelte';
 	import { resultCount, search } from './search';
 
 	let {
@@ -56,13 +61,51 @@
 
 	let query = $state('');
 	let input = $state<HTMLInputElement | null>(null);
+	/** The `value` of the highlighted row; a late result does not change it. */
+	let selected = $state('');
 	const searching = $derived(page === 'search' && query.trim() !== '');
-	const results = $derived(search(actions, query));
-	const count = $derived(resultCount(results));
-	const common = $derived(COMMON.flatMap((id) => actions.find((action) => action.id === id) ?? []));
-	const announcement = $derived(
-		searching ? (count > 0 ? palette.results(count) : palette.noMatch) : ''
+	const lookup = $derived(open && searching ? lookupOf(query) : {});
+	const findings = createQuery(() => findingsLookup(lookup.findings));
+	const software = createQuery(() => softwareLookup(lookup.digest));
+	const found = $derived(
+		foundFor(
+			lookup,
+			{
+				findings: lookup.findings ? findings.data : undefined,
+				software: lookup.digest ? software.data : undefined
+			},
+			software.dataUpdatedAt,
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolved, with its query
+			(path, search) => void goto(`${resolve(path)}${search}`)
+		)
 	);
+	const results = $derived(search(actions, query, found));
+	const count = $derived(resultCount(results));
+	const loading = $derived(
+		(lookup.findings !== undefined && findings.isPending) ||
+			(lookup.digest !== undefined && software.isPending)
+	);
+	const searchingWords = $derived(
+		lookup.digest ? lookupWords.searchingSoftware : lookupWords.searching
+	);
+	const failed = $derived.by(() => {
+		if (lookup.findings && findings.isError)
+			return lookupWords.searchFailed(errorMessage(findings.error));
+		return lookup.digest && software.isError
+			? lookupWords.softwareFailed(errorMessage(software.error))
+			: undefined;
+	});
+	/** The heading of Findings counts every match, not only the rows. */
+	const total = (group: Group, shown: number) =>
+		group === 'issues' && lookup.findings ? (findings.data?.page.total ?? shown) : shown;
+	const common = $derived(COMMON.flatMap((id) => actions.find((action) => action.id === id) ?? []));
+	const announcement = $derived(searching ? announced() : '');
+
+	function announced(): string {
+		if (count > 0) return palette.results(count);
+		if (loading) return searchingWords;
+		return failed ?? palette.noMatch;
+	}
 
 	const queryClient = useQueryClient();
 	const key = $derived(preferencesKey(username));
@@ -124,23 +167,28 @@
 	}
 </script>
 
-{#snippet matched(label: string, range: [number, number] | null)}
-	{#if range}
-		<!-- prettier-ignore -->
-		<span>{label.slice(0, range[0])}<span class="underline underline-offset-3">{label.slice(range[0], range[1])}</span>{label.slice(range[1])}</span>
-	{:else}
-		<span>{label}</span>
-	{/if}
-{/snippet}
-
-{#snippet item(action: Action, range: [number, number] | null)}
+{#snippet item(action: Action | Found, range: [number, number] | null)}
 	<Command.Item value={action.id} onSelect={() => select(action)}>
-		{@render matched(action.label, range)}
+		<ResultRow {action} {range} active={selected === action.id} />
 	</Command.Item>
 {/snippet}
 
+<!-- After the results, so that none of them moves when it goes. -->
+{#snippet progress()}
+	{#if loading}
+		<p class="px-5 py-2 text-14 text-text-2" data-searching>{searchingWords}</p>
+	{:else if failed}
+		<p class="px-5 py-2 text-14 text-text" data-search-failed>{failed}</p>
+	{/if}
+{/snippet}
+
 <Overlay bind:open label={palette.title} onCloseAutoFocus={closed}>
-	<Command.Root shouldFilter={false} vimBindings={false} label={palette.title}>
+	<Command.Root
+		bind:value={selected}
+		shouldFilter={false}
+		vimBindings={false}
+		label={palette.title}
+	>
 		<Command.Input
 			bind:ref={input}
 			bind:value={query}
@@ -182,6 +230,10 @@
 					{/each}
 				</Command.Group>
 			</Command.List>
+		{:else if searching && count === 0 && (loading || failed)}
+			<!-- The input's aria-controls needs the (empty) list in the page. -->
+			<Command.List class="hidden" aria-label={palette.title} />
+			<div class="py-2">{@render progress()}</div>
 		{:else if searching && count === 0}
 			<p class="px-5 pt-4 text-15 text-text-2">{palette.noMatch}</p>
 			<Command.List aria-label={palette.commonActions}>
@@ -194,13 +246,18 @@
 		{:else}
 			<Command.List aria-label={palette.title}>
 				{#each results as { group, items } (group)}
-					<Command.Group heading={GROUP_LABELS[group]} count={items.length} value={group}>
+					<Command.Group
+						heading={GROUP_LABELS[group]}
+						count={total(group, items.length)}
+						value={group}
+					>
 						{#each items as { id, action, range } (id)}
 							{@render item(action, searching ? range : null)}
 						{/each}
 					</Command.Group>
 				{/each}
 			</Command.List>
+			{@render progress()}
 		{/if}
 	</Command.Root>
 	{#if page === 'theme' && save.isError && save.variables}

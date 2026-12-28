@@ -16,6 +16,7 @@ use supply_chain_httpapi::{
     apis::triage::{ListFindingPlacesResponse, RecordDecisionResponse, Triage as TriageApi},
     models,
 };
+use uuid::Uuid;
 
 use super::{New, Triage, record::Outcome, vendor::api as vendor};
 use crate::{
@@ -141,9 +142,18 @@ impl TriageApi for Api {
             Ok(None)
         };
         match places {
-            Ok(Some(places)) => Ok(ListFindingPlacesResponse::Status200_EveryPlace(
-                models::FindingPlaceReviewList::new(places),
-            )),
+            Ok(Some(mut places)) => {
+                let ids: Vec<Uuid> = places.iter().map(|place| place.artifact_id).collect();
+                let mut runs = self.software.deployments(&ids).await.map_err(|error| {
+                    tracing::error!(%error, issue_id = path.id, user_id = claims.user_id, "reading where the places run failed");
+                })?;
+                for place in &mut places {
+                    place.deployment = runs.remove(&place.artifact_id);
+                }
+                Ok(ListFindingPlacesResponse::Status200_EveryPlace(
+                    models::FindingPlaceReviewList::new(places),
+                ))
+            }
             Ok(None) => Ok(
                 ListFindingPlacesResponse::Status404_NoFindingGroupInScopeHasThisID(error_body(
                     "not_found",

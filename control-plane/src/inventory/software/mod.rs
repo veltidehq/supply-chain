@@ -97,11 +97,12 @@ impl Software {
         Ok(self.feeds.current().map_err(posture_error)?.is_some())
     }
 
-    /// One page of software after `cursor`, with each row's state, step and issue count.
+    /// One page of software after `cursor`, with each row's state, step and issue count; only of `digest` with one.
     pub async fn list(
         &self,
         cursor: Option<&str>,
         limit: u32,
+        digest: Option<&str>,
     ) -> Result<Read<models::ArtifactList>, Error> {
         let after = cursor.map(decode::<After>);
         if matches!(after, Some(None)) {
@@ -122,6 +123,7 @@ impl Software {
             after.as_ref(),
             i64::from(limit),
             self.stale_after,
+            digest,
         )
         .await?;
         let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
@@ -131,7 +133,7 @@ impl Software {
         if rows.len() == limit as usize {
             page.next_cursor = rows.last().and_then(|row| {
                 encode(&After {
-                    deployed: row.deployed,
+                    deployed: row.runs.deployed,
                     name: row.name.clone(),
                     version: row.version.clone(),
                     id: row.id,
