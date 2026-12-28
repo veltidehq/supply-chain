@@ -173,7 +173,8 @@ function clustersItem(posture: Posture): FreshnessItem[] {
 	];
 }
 
-type FeedName = Posture['provenance']['freshness'][number]['feed'];
+/** Without `live_inventory`: only an Exposure answer lists it, and `clustersItem` shows the clusters here. */
+type FeedName = Exclude<Posture['provenance']['freshness'][number]['feed'], 'live_inventory'>;
 
 /** The strip words of each feed: plain words, the technical term small (UX-DR15). */
 const FEED_WORDS: Record<FeedName, { label: string; term: string; missing: string }> = {
@@ -219,7 +220,7 @@ export const hasBundle = (posture: Posture): boolean =>
 export function freshnessItems(posture: Posture): FreshnessItem[] {
 	const feeds = posture.provenance.freshness.flatMap((feed) => {
 		// A feed name newer than this build has no words: skip it rather than fail the strip.
-		const words: (typeof FEED_WORDS)[FeedName] | undefined = FEED_WORDS[feed.feed];
+		const words: (typeof FEED_WORDS)[FeedName] | undefined = FEED_WORDS[feed.feed as FeedName];
 		if (!words) return [];
 		return [
 			{

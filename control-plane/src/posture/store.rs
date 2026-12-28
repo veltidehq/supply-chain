@@ -99,29 +99,37 @@ pub struct Facts {
     pub graph: graph::Health,
 }
 
-/// Reads the facts in one repeatable-read, read-only transaction, so the parts agree.
+/// Reads the facts of the posture in one repeatable-read, read-only transaction, so the parts agree.
 pub async fn read(pool: &PgPool, current_db: Option<&str>) -> Result<Facts, Error> {
     let mut transaction = pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         .execute(&mut *transaction)
         .await?;
-    let facts = Facts {
-        counts: counts(&mut transaction).await?,
-        gaps: query_all(&mut transaction, GAPS).await?,
+    let mut facts = facts(&mut transaction, current_db).await?;
+    facts.trend = trend::read(&mut transaction, None).await?;
+    transaction.commit().await?;
+    Ok(facts)
+}
+
+/// The facts without the trend, in the snapshot of the caller's transaction.
+pub async fn facts(sql: &mut PgConnection, current_db: Option<&str>) -> Result<Facts, Error> {
+    Ok(Facts {
+        counts: counts(&mut *sql).await?,
+        gaps: query_all(&mut *sql, GAPS).await?,
         media_types: sqlx::query_scalar(AssertSqlSafe(format!("{SCOPE}{MEDIA_TYPES}")))
-            .fetch_all(&mut *transaction)
+            .fetch_all(&mut *sql)
             .await?,
         failing: sqlx::query_as(AssertSqlSafe(failing()))
-            .fetch_all(&mut *transaction)
+            .fetch_all(&mut *sql)
             .await?,
-        versions: query_all(&mut transaction, &versions()).await?,
+        versions: query_all(&mut *sql, &versions()).await?,
         current_db_at_us: match current_db {
             Some(version) => sqlx::query_scalar(AssertSqlSafe(format!(
                 "SELECT floor(extract(epoch FROM activated_at) {MICROS} \
                  FROM feeds.grype_databases WHERE version = $1"
             )))
             .bind(version)
-            .fetch_optional(&mut *transaction)
+            .fetch_optional(&mut *sql)
             .await?
             .flatten(),
             None => None,
@@ -129,25 +137,23 @@ pub async fn read(pool: &PgPool, current_db: Option<&str>) -> Result<Facts, Erro
         estimate_seconds: sqlx::query_scalar(
             "SELECT extract(epoch FROM pipeline_estimate)::float8 FROM scan.backlog() LIMIT 1",
         )
-        .fetch_optional(&mut *transaction)
+        .fetch_optional(&mut *sql)
         .await?
         .flatten(),
         reevaluating: sqlx::query_scalar(AssertSqlSafe(reevaluating()))
-            .fetch_one(&mut *transaction)
+            .fetch_one(&mut *sql)
             .await?,
-        trend: trend::read(&mut transaction, None).await?,
+        trend: Vec::new(),
         snapshots: sqlx::query_as(AssertSqlSafe(format!(
             "SELECT DISTINCT ON (source) source, version, \
              floor(extract(epoch FROM retrieved_at) {MICROS} AS retrieved_us \
              FROM enrichment.snapshots ORDER BY source, id DESC"
         )))
-        .fetch_all(&mut *transaction)
+        .fetch_all(&mut *sql)
         .await?,
-        runtime: runtime::read(&mut transaction).await?,
-        graph: graph::read_health(&mut transaction).await?,
-    };
-    transaction.commit().await?;
-    Ok(facts)
+        runtime: runtime::read(&mut *sql).await?,
+        graph: graph::read_health(&mut *sql).await?,
+    })
 }
 
 async fn counts(connection: &mut PgConnection) -> Result<Counts, Error> {

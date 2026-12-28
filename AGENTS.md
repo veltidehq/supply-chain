@@ -43,7 +43,8 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            bundle/: `supply-chain bundle scope`, `create` and `verify`, the offline feed bundle
                            (manifest, scope manifest, the five sources, the signed tar; Story 4.5);
                            bundle/import/: `POST /api/v1/feed-bundles`, the trusted keys, the not-newer
-                           rule and the one-transaction activation of a bundle (Story 4.6)
+                           rule and the one-transaction activation of a bundle (Story 4.6);
+                           search.rs: `grype db search`, the records of an ID that no finding has (Story 6.2)
   src/scan/                the scan job: Grype's one fixed call on a stored SBOM, typed findings with
                            their aliases, `scan.completed` (Story 2.4); on a new DB, resolved findings and
                            `scan.reevaluated` (Story 4.2); grype/cvss.rs: each finding's CVSS from the Grype
@@ -61,7 +62,8 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            trend from history; issues/: `GET /api/v1/findings`, the finding groups with
                            fleet-wide counts, keyset pages and the issue sentence (Story 2.10); runtime.rs:
                            runtime coverage (clusters by connection, running digests by match), the
-                           `not_reporting` and `unmatched` gaps and their caveats (Story 3.6)
+                           `not_reporting` and `unmatched` gaps and their caveats (Story 3.6); issues/given.rs: the
+                           finding groups of given keys, for a blast-radius answer (Story 6.2)
   src/graph/               the AGE graph as a projection (Story 6.1): tables.rs: what it must hold, from the
                            relational tables; write.rs, apply.rs: the follower that applies `graph.changes`
                            (filled by triggers) and the rebuild; compare.rs: the check on a schedule;
@@ -74,6 +76,10 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            vendor/: `/api/v1/vex-documents`, a vendor's OpenVEX or CycloneDX document, its match on
                            exact identifiers (purl.rs, matching.rs) and the current claims about a finding, which
                            never set a status (Story 5.7)
+  src/blastradius/         `/api/v1/blast-radius-queries`, a long operation (Story 6.2): question.rs: the parser and the
+                           version match; aliases.rs: the IDs of a vulnerability; paths.rs: the Cypher reads, with typed
+                           `agtype` parameters; read.rs: the work in one snapshot; found.rs, answer.rs: the answer, its
+                           pages and caveats; operations.rs: the last 32 answers, in memory for 10 minutes
   src/tools/               runs pinned CLIs (Syft, Grype, cosign) with a cleared environment, a timeout,
                            stderr capture and a run folder
   src/signing/             cosign `sign-blob` with a key and offline `verify-blob`, with a strict check of

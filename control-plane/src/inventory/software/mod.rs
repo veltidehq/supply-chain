@@ -7,6 +7,7 @@ mod check;
 pub(crate) mod deployment;
 mod detail;
 mod end_of_life;
+mod given;
 mod packages;
 mod row;
 mod signature;
@@ -28,6 +29,7 @@ use crate::{
     posture::{freshness, optional_time, trend},
 };
 pub use check::Requester;
+pub use given::Named;
 use packages::PackageAfter;
 pub(crate) use row::host;
 use row::{item, jobs_of};

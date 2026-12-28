@@ -5,6 +5,36 @@ use crate::{
     triage::{self, PLACE_VERSION},
 };
 
+/// What the enrichment sources say about a list of aliases, as `records` reads it.
+#[derive(Debug, Default, sqlx::FromRow)]
+pub struct Records {
+    /// The listed alias that `kev_added` is for.
+    pub kev_id: Option<String>,
+    pub kev_added: Option<String>,
+    pub kev_version: Option<String>,
+    pub kev_retrieved_us: Option<i64>,
+    pub epss_value: Option<f64>,
+    /// The same value as the exact decimal of its entry: the highest, which the order compares.
+    pub epss_text: Option<String>,
+    pub epss_id: Option<String>,
+    pub epss_version: Option<String>,
+    pub epss_retrieved_us: Option<i64>,
+    pub cna_id: Option<String>,
+    pub cna_assigner: Option<String>,
+    pub cna_description: Option<String>,
+    /// The CNA's CVSS entries as stored JSON.
+    pub cna_cvss: Option<String>,
+    pub cna_version: Option<String>,
+    pub cna_retrieved_us: Option<i64>,
+    pub osv_id: Option<String>,
+    pub osv_summary: Option<String>,
+    pub osv_details: Option<String>,
+    /// The OSV `severity[]` as stored JSON.
+    pub osv_severity: Option<String>,
+    pub osv_version: Option<String>,
+    pub osv_retrieved_us: Option<i64>,
+}
+
 /// One issue as `select` reads it.
 #[derive(Debug, sqlx::FromRow)]
 pub struct Row {
@@ -51,31 +81,8 @@ pub struct Row {
     pub aliases: Vec<String>,
     /// What found the places (`grype_db`, `osv`), sorted.
     pub sources: Vec<String>,
-    /// The listed alias that `kev_added` is for.
-    pub kev_id: Option<String>,
-    pub kev_added: Option<String>,
-    pub kev_version: Option<String>,
-    pub kev_retrieved_us: Option<i64>,
-    pub epss_value: Option<f64>,
-    /// The same value as the exact decimal of its entry: the highest, which the order compares.
-    pub epss_text: Option<String>,
-    pub epss_id: Option<String>,
-    pub epss_version: Option<String>,
-    pub epss_retrieved_us: Option<i64>,
-    pub cna_id: Option<String>,
-    pub cna_assigner: Option<String>,
-    pub cna_description: Option<String>,
-    /// The CNA's CVSS entries as stored JSON.
-    pub cna_cvss: Option<String>,
-    pub cna_version: Option<String>,
-    pub cna_retrieved_us: Option<i64>,
-    pub osv_id: Option<String>,
-    pub osv_summary: Option<String>,
-    pub osv_details: Option<String>,
-    /// The OSV `severity[]` as stored JSON.
-    pub osv_severity: Option<String>,
-    pub osv_version: Option<String>,
-    pub osv_retrieved_us: Option<i64>,
+    #[sqlx(flatten)]
+    pub records: Records,
 }
 
 /// The ID of the issue `alias`: 128 bits of the SHA-256 of its key as a JSON array. Stable while the
@@ -93,15 +100,55 @@ const PLACES_OF: &str = "f.vulnerability_id = g.vulnerability_id AND f.package_t
      AND f.package_name = g.package_name AND f.package_version = g.package_version \
      AND a.removed_at IS NULL AND a.connection_id IS NOT NULL";
 
+/// The CTE `snapshot_ids`: the current KEV and EPSS snapshots.
+pub const SNAPSHOT_IDS: &str = "snapshot_ids AS (SELECT max(id) FILTER (WHERE source = 'kev') AS kev, \
+     max(id) FILTER (WHERE source = 'epss') AS epss FROM enrichment.snapshots)";
+
+/// When the snapshot `s` was retrieved.
+const RETRIEVED: &str = "floor(extract(epoch FROM s.retrieved_at) * 1000000)::bigint";
+
+/// The columns that `records` joins.
+pub const RECORDS: &str = "kv.*, ep.*, cv.*, ov.*";
+
+/// Joins the columns of `Records` for the list `aliases`; the CVE List record of `key` comes first.
+/// NOTE: the statement has the CTE `snapshot_ids`.
+pub fn records(aliases: &str, key: &str) -> String {
+    let retrieved = RETRIEVED;
+    format!(
+        "LEFT JOIN LATERAL (SELECT k.cve_id AS kev_id, to_char(k.date_added, 'YYYY-MM-DD') AS kev_added, \
+         s.version AS kev_version, {retrieved} AS kev_retrieved_us \
+         FROM enrichment.kev k JOIN enrichment.snapshots s ON s.id = k.snapshot_id \
+         WHERE k.snapshot_id = (SELECT kev FROM snapshot_ids) AND k.cve_id = ANY ({aliases}) \
+         ORDER BY k.date_added, k.cve_id LIMIT 1) kv ON true \
+         LEFT JOIN LATERAL (SELECT e.value::float8 AS epss_value, e.value::text AS epss_text, \
+         e.cve_id AS epss_id, \
+         s.version AS epss_version, {retrieved} AS epss_retrieved_us \
+         FROM enrichment.epss e JOIN enrichment.snapshots s ON s.id = e.snapshot_id \
+         WHERE e.snapshot_id = (SELECT epss FROM snapshot_ids) AND e.cve_id = ANY ({aliases}) \
+         ORDER BY e.value DESC, e.cve_id LIMIT 1) ep ON true \
+         LEFT JOIN LATERAL (SELECT c.cve_id AS cna_id, c.assigner AS cna_assigner, \
+         c.description AS cna_description, c.cvss::text AS cna_cvss, s.version AS cna_version, \
+         {retrieved} AS cna_retrieved_us \
+         FROM enrichment.cve_records c JOIN enrichment.snapshots s ON s.id = c.snapshot_id \
+         WHERE c.cve_id = ANY ({aliases}) AND c.state = 'PUBLISHED' \
+         ORDER BY c.cve_id <> {key}, c.cve_id LIMIT 1) cv ON true \
+         LEFT JOIN LATERAL (SELECT o.id AS osv_id, o.summary AS osv_summary, o.details AS osv_details, \
+         o.severity::text AS osv_severity, s.version AS osv_version, {retrieved} AS osv_retrieved_us \
+         FROM enrichment.osv_records o JOIN enrichment.snapshots s ON s.id = o.snapshot_id \
+         WHERE o.keys && {aliases} AND o.withdrawn IS NULL \
+         ORDER BY o.id <> ALL ({aliases}), o.id LIKE 'CVE-%', o.id LIMIT 1) ov ON true"
+    )
+}
+
 /// Reads the ranked issues of the relation `page` in order, each with its representative place, its
 /// first place and the facts that join on any alias. `artifact` is a placeholder or `NULL`.
 pub fn select(artifact: &str) -> String {
-    let retrieved = "floor(extract(epoch FROM s.retrieved_at) * 1000000)::bigint";
+    let retrieved = RETRIEVED;
     let (id, order) = (id("g"), order_by("g"));
     let decision = triage::current("g", "x.aliases");
     format!(
         "SELECT g.*, {id} AS id, g.epss_rank::text AS epss_key, \
-         r.*, sv.*, p.*, x.*, dc.*, kv.*, ep.*, cv.*, ov.* FROM page g \
+         r.*, sv.*, p.*, x.*, dc.*, {RECORDS} FROM page g \
          CROSS JOIN LATERAL (SELECT split_part(split_part(f.purl, '?', 1), '#', 1) AS purl, \
          f.description, f.fix_state, f.fix_versions, f.cvss::text AS cvss, \
          f.source AS severity_by, f.severity_source, ev.db_version, \
@@ -125,28 +172,7 @@ pub fn select(artifact: &str) -> String {
          FROM scan.findings f JOIN inventory.artifacts a ON a.id = f.artifact_id \
          CROSS JOIN LATERAL unnest(f.aliases) AS alias WHERE {PLACES_OF}) x \
          LEFT JOIN LATERAL ({decision}) dc ON true \
-         LEFT JOIN LATERAL (SELECT k.cve_id AS kev_id, to_char(k.date_added, 'YYYY-MM-DD') AS kev_added, \
-         s.version AS kev_version, {retrieved} AS kev_retrieved_us \
-         FROM enrichment.kev k JOIN enrichment.snapshots s ON s.id = k.snapshot_id \
-         WHERE k.snapshot_id = (SELECT kev FROM snapshot_ids) AND k.cve_id = ANY (x.aliases) \
-         ORDER BY k.date_added, k.cve_id LIMIT 1) kv ON true \
-         LEFT JOIN LATERAL (SELECT e.value::float8 AS epss_value, e.value::text AS epss_text, \
-         e.cve_id AS epss_id, \
-         s.version AS epss_version, {retrieved} AS epss_retrieved_us \
-         FROM enrichment.epss e JOIN enrichment.snapshots s ON s.id = e.snapshot_id \
-         WHERE e.snapshot_id = (SELECT epss FROM snapshot_ids) AND e.cve_id = ANY (x.aliases) \
-         ORDER BY e.value DESC, e.cve_id LIMIT 1) ep ON true \
-         LEFT JOIN LATERAL (SELECT c.cve_id AS cna_id, c.assigner AS cna_assigner, \
-         c.description AS cna_description, c.cvss::text AS cna_cvss, s.version AS cna_version, \
-         {retrieved} AS cna_retrieved_us \
-         FROM enrichment.cve_records c JOIN enrichment.snapshots s ON s.id = c.snapshot_id \
-         WHERE c.cve_id = ANY (x.aliases) AND c.state = 'PUBLISHED' \
-         ORDER BY c.cve_id <> g.vulnerability_id, c.cve_id LIMIT 1) cv ON true \
-         LEFT JOIN LATERAL (SELECT o.id AS osv_id, o.summary AS osv_summary, o.details AS osv_details, \
-         o.severity::text AS osv_severity, s.version AS osv_version, {retrieved} AS osv_retrieved_us \
-         FROM enrichment.osv_records o JOIN enrichment.snapshots s ON s.id = o.snapshot_id \
-         WHERE o.keys && x.aliases AND o.withdrawn IS NULL \
-         ORDER BY o.id <> ALL (x.aliases), o.id LIKE 'CVE-%', o.id LIMIT 1) ov ON true \
-         ORDER BY {order}"
+         {records} ORDER BY {order}",
+        records = records("x.aliases", "g.vulnerability_id")
     )
 }

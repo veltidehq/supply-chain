@@ -13,6 +13,8 @@ use crate::{
     inventory::{COPY, running_match},
 };
 
+const LIVE: &str = "live_inventory";
+
 /// The running inventory in the posture's snapshot.
 #[derive(Debug, Default)]
 pub struct Facts {
@@ -88,6 +90,29 @@ pub fn coverage(facts: &Facts, config: &agentgw::Config) -> models::RuntimeCover
         digests.unmatched,
         digests.unresolved,
     )
+}
+
+/// The live inventory as a source and its freshness, for an answer that says where software runs (Story 6.2).
+/// Agents report no version, so the source names the protocol of their reports.
+pub fn live_inventory(
+    facts: &Facts,
+    config: &agentgw::Config,
+) -> Result<Option<(models::ProvenanceSource, models::FreshnessFeed)>, Error> {
+    let seen: Vec<i64> = enrolled(facts, config)
+        .filter_map(|(cluster, _)| cluster.last_seen_us)
+        .collect();
+    let (Some(oldest), Some(newest)) = (seen.iter().min().copied(), seen.iter().max().copied())
+    else {
+        return Ok(None);
+    };
+    let clusters = i64::try_from(seen.len()).unwrap_or(i64::MAX);
+    let mut source =
+        models::ProvenanceSource::new(LIVE.to_owned(), "agent/v1".to_owned(), clusters);
+    source.at = optional_time(Some(newest))?;
+    let quiet = enrolled(facts, config).any(|(_, state)| state != Connection::Reporting);
+    let mut feed = models::FreshnessFeed::new(LIVE.to_owned(), quiet);
+    feed.as_of = optional_time(Some(oldest))?;
+    Ok(Some((source, feed)))
 }
 
 /// One `not_reporting` gap per stale or disconnected cluster, then the unmatched digests.

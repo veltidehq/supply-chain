@@ -14,7 +14,7 @@ use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 
 use crate::postgres::interval_setting;
 
-pub use health::{Health, read as read_health};
+pub use health::{Health, read as read_health, waiting};
 
 /// How often the follower looks for waiting changes and for a check that is due.
 const TICK: Duration = Duration::from_secs(2);

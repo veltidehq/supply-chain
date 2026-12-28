@@ -1,7 +1,9 @@
 //! What is wrong with the graph now: the health warnings (code `graph`) and the provenance caveats.
 
-use sqlx::PgConnection;
+use sqlx::{AssertSqlSafe, PgConnection};
 use supply_chain_httpapi::models::HealthWarning;
+
+use crate::{enrichment::records::IN_SCOPE, inventory::links};
 
 /// NOTE: the oldest change has the lowest ID, so no index on the time is necessary.
 const READ: &str = "WITH oldest AS (SELECT recorded_at FROM graph.changes ORDER BY id LIMIT 1) \
@@ -25,6 +27,31 @@ pub struct Health {
 
 pub async fn read(sql: &mut PgConnection) -> Result<Health, sqlx::Error> {
     sqlx::query_as(READ).fetch_one(sql).await
+}
+
+/// The caveat of the software in scope with a change that the graph does not have yet: its own, or one of a
+/// workload that runs it. None when no change waits.
+/// NOTE: a copy that ended before its change was recorded still counts, for the hour before it.
+pub async fn waiting(sql: &mut PgConnection) -> Result<Option<String>, sqlx::Error> {
+    let count: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
+        "SELECT count(*) FROM (SELECT a.id FROM graph.changes c \
+         JOIN inventory.artifacts a ON a.id = c.artifact_id WHERE {IN_SCOPE} UNION \
+         SELECT a.id FROM graph.changes c JOIN agentgw.containers k ON k.cluster_id = c.cluster_id \
+         AND (c.namespace IS NULL OR (k.namespace, k.workload_kind, k.workload_name) \
+         = (c.namespace, c.workload_kind, c.workload_name)) \
+         AND (k.ended_at IS NULL OR k.ended_at > c.recorded_at - interval '1 hour') \
+         JOIN inventory.artifacts a ON {}) changed",
+        links("a", "k.digest")
+    )))
+    .fetch_one(sql)
+    .await?;
+    Ok((count > 0).then(|| {
+        let software = match count {
+            1 => "1 piece of software".to_owned(),
+            count => format!("{count} pieces of software"),
+        };
+        format!("The last changes of {software} are not in the exposure data yet.")
+    }))
 }
 
 const REBUILD: &str = "Run `supply-chain graph rebuild` in the control-plane Pod.";

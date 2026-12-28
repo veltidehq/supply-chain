@@ -5,6 +5,7 @@
 pub mod bundle;
 mod listing;
 mod schedule;
+pub mod search;
 mod update;
 
 pub use listing::Source;
@@ -41,6 +42,8 @@ pub enum Error {
     Download(String),
     #[error("Grype's DB status is not usable: {0}")]
     Status(String),
+    #[error("Grype's search output is not usable: {0}")]
+    Search(String),
 }
 
 /// An activated Grype DB: its version and the folder that Grype gets as `GRYPE_DB_CACHE_DIR`.

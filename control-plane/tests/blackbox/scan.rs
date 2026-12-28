@@ -60,6 +60,15 @@ db)
       && /bin/cp "$3" "$GRYPE_DB_CACHE_DIR/6/status.json" ;;
   status)
     if [ -f "$here/status.json" ]; then /bin/cat "$here/status.json"; else /bin/cat "$GRYPE_DB_CACHE_DIR/6/status.json"; fi ;;
+  search)
+    if [ "$GRYPE_DB_AUTO_UPDATE" != false ] || [ ! -d "$GRYPE_DB_CACHE_DIR/6" ]; then exit 8; fi
+    while [ -f "$here/slow-search" ]; do /bin/sleep 0.2; done
+    if [ -f "$here/fail-search" ]; then echo "[0001] ERROR unable to read the DB" >&2; exit 1; fi
+    for word in "$@"; do
+      known="$here/search-$(echo "$word" | /usr/bin/tr 'A-Z:' 'a-z_').json"
+      if [ -f "$known" ]; then /bin/cat "$known"; exit 0; fi
+    done
+    echo '[]' ;;
   *) echo "ERROR unexpected grype db $2" >&2; exit 9 ;;
   esac ;;
 *)
@@ -114,6 +123,36 @@ esac
         std::fs::write(&next, output)?;
         std::fs::rename(next, self.folder.join("scan.json"))?;
         Ok(())
+    }
+
+    /// What `db search` gives for `id` in any case: one record with an affected package.
+    pub fn knows(&self, id: &str, aliases: &[&str], description: &str) -> TestResult {
+        let file = format!("search-{}.json", id.to_lowercase().replace(':', "_"));
+        let cvss = serde_json::json!({ "scheme": "CVSS", "source": "nvd@nist.gov", "value": {
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", "version": "3.1",
+            "metrics": { "baseScore": 9.8 } } });
+        let record = serde_json::json!([{ "vulnerability": { "id": id, "aliases": aliases,
+            "provider": "nvd", "description": description, "severities": [cvss] },
+            "packages": [{ "package": { "name": "other", "ecosystem": "npm" } }] }]);
+        std::fs::write(self.folder.join(file), record.to_string())?;
+        Ok(())
+    }
+
+    /// Switches `slow-search` (each search waits) or `fail-search` (each search exits 1).
+    pub fn searches(&self, switch: &str, on: bool) -> TestResult {
+        let path = self.folder.join(switch);
+        if on {
+            std::fs::write(path, "")?;
+        } else {
+            std::fs::remove_file(path)?;
+        }
+        Ok(())
+    }
+
+    /// The argv of every `db search` so far.
+    pub fn searched(&self) -> Vec<String> {
+        let calls = self.calls().into_iter();
+        calls.filter(|call| call.starts_with("db search")).collect()
     }
 
     /// Makes every scan fail with `stderr`, or succeed again with None.

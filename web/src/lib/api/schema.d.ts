@@ -407,6 +407,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/blast-radius-queries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask which software has a vulnerability or a package, or what an image digest has, and where it runs
+         * @description A long operation (ARCH33): the answer is `completed` when it is ready within 1.5 s, else `running` with what is read so far (later when the coverage itself takes longer), and `getBlastRadiusQuery` reads it again. Nothing is stored in the database: an answer stays in memory for 10 minutes, and at most 32 answers.
+         */
+        post: operations["createBlastRadiusQuery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/blast-radius-queries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a blast-radius answer again, or another page of its findings or software */
+        get: operations["getBlastRadiusQuery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vex": {
         parameters: {
             query?: never;
@@ -1051,10 +1088,10 @@ export interface components {
             /** @description Plain technical sentences on what the answer does not cover. */
             caveats: string[];
         };
-        /** @description One tool or feed version behind the checked artifacts. `at` is the latest SBOM (syft) or scan (grype) with it, or when the DB (grype_db) or the newest enrichment snapshot (kev, epss, cve_list, osv, end_of_life) was retrieved. In the posture answer, the enrichment sources are listed for every checked artifact, whose finding groups join their snapshots and records at read time. `end_of_life` (endoflife.date) is listed only by Software detail, whose packages join it at read time; its `count` is 1 when the artifact has a stored SBOM. */
+        /** @description One tool or feed version behind the checked artifacts. `at` is the latest SBOM (syft) or scan (grype) with it, or when the DB (grype_db) or the newest enrichment snapshot (kev, epss, cve_list, osv, end_of_life) was retrieved. In the posture answer, the enrichment sources are listed for every checked artifact, whose finding groups join their snapshots and records at read time. `end_of_life` (endoflife.date) is listed only by Software detail, whose packages join it at read time; its `count` is 1 when the artifact has a stored SBOM. `live_inventory` is listed only by a blast-radius answer: `version` is the protocol of the cluster agents' reports, `count` the clusters that have reported and `at` the newest heartbeat. */
         ProvenanceSource: {
             /** @enum {string} */
-            name: "syft" | "grype" | "grype_db" | "kev" | "epss" | "cve_list" | "osv" | "end_of_life";
+            name: "syft" | "grype" | "grype_db" | "kev" | "epss" | "cve_list" | "osv" | "end_of_life" | "live_inventory";
             version: string;
             /**
              * Format: int64
@@ -1101,10 +1138,10 @@ export interface components {
             /** Format: int64 */
             unresolved: number;
         };
-        /** @description The age of one source. `vulnerability_db`: the current DB's build time, stale after its threshold, when there is none, or when its last update failed. `sbom_index`: the oldest connection's last enumeration, stale after 4 re-enumeration intervals. `kev`, `epss`, `cve_list`, `osv` and `end_of_life`: the last successful check of the source (else its newest snapshot's retrieval), stale after its threshold, when there is no snapshot, or when its last fetch or validation failed; `end_of_life` is listed only by Software detail. `bundle` (air-gapped only, listed last): the newest imported offline bundle's creation time, stale after the bundle threshold, when none was imported, or when the last import failed. Thresholds are chart values: each daily feed 48 h by default (`control-plane.freshness.staleAfter`); air-gapped, every feed uses the bundle threshold, 7 days by default (`control-plane.freshness.bundleStaleAfter`). */
+        /** @description The age of one source. `vulnerability_db`: the current DB's build time, stale after its threshold, when there is none, or when its last update failed. `sbom_index`: the oldest connection's last enumeration, stale after 4 re-enumeration intervals. `kev`, `epss`, `cve_list`, `osv` and `end_of_life`: the last successful check of the source (else its newest snapshot's retrieval), stale after its threshold, when there is no snapshot, or when its last fetch or validation failed; `end_of_life` is listed only by Software detail. `bundle` (air-gapped only, listed last): the newest imported offline bundle's creation time, stale after the bundle threshold, when none was imported, or when the last import failed. `live_inventory` (a blast-radius answer only): the last heartbeat of the cluster that was heard longest ago, stale while a cluster is not reporting (`provenance.caveats` names each one). Thresholds are chart values: each daily feed 48 h by default (`control-plane.freshness.staleAfter`); air-gapped, every feed uses the bundle threshold, 7 days by default (`control-plane.freshness.bundleStaleAfter`). */
         FreshnessFeed: {
             /** @enum {string} */
-            feed: "vulnerability_db" | "sbom_index" | "kev" | "epss" | "cve_list" | "osv" | "end_of_life" | "bundle";
+            feed: "vulnerability_db" | "sbom_index" | "kev" | "epss" | "cve_list" | "osv" | "end_of_life" | "bundle" | "live_inventory";
             /**
              * Format: date-time
              * @description Absent when the source has no data yet.
@@ -1847,6 +1884,153 @@ export interface components {
              * @description While it has copies in a `stale` or `disconnected` cluster: that cluster's last heartbeat. The copies still count; they read as of this time.
              */
             as_of?: string;
+        };
+        /**
+         * @description The state of a long operation; only a `running` one changes.
+         * @enum {string}
+         */
+        OperationStatus: "running" | "completed" | "failed";
+        OperationProgress: {
+            /** Format: int64 */
+            done: number;
+            /** Format: int64 */
+            total: number;
+        };
+        BlastRadiusQueryInput: {
+            /** @description A vulnerability ID (a CVE ID or any alias, for example a GHSA ID), `name@version`, a version range `name@2.x` or `name@2.*`, or an image digest `sha256:<64 hex>`, alone or after `name@`. At most 300 characters. */
+            query: string;
+        };
+        /** @description A blast-radius question and its answer so far (FR17), from one snapshot of the database. While it is `running` the counts and lists hold what is read so far, so a 0 is an answer only when the status is `completed`; the counts are then scoped by `provenance.coverage`. */
+        BlastRadiusQuery: {
+            /** Format: uuid */
+            id: string;
+            query: components["schemas"]["BlastRadiusQuestion"];
+            status: components["schemas"]["OperationStatus"];
+            /** @description Software: `total` is what the question can cover (checked software for a vulnerability, software with an SBOM for a package, software in scope for a digest) and `done` is `total` without the affected software that is not read yet. The findings can still follow, so only `status` says that the answer is complete. */
+            progress: components["schemas"]["OperationProgress"];
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When it completed or failed; absent while it runs.
+             */
+            completed_at?: string;
+            /**
+             * Format: date-time
+             * @description The latest finished check of any software in scope; absent before the first.
+             */
+            checked_at?: string;
+            /** @description `failed` only: why, in plain words. The lists then hold what was read before it. */
+            failure?: string;
+            counts: components["schemas"]["BlastRadiusCounts"];
+            vulnerability?: components["schemas"]["BlastRadiusVulnerability"];
+            /** @description The packages of the answer by name, version and type, without pages. */
+            packages: components["schemas"]["BlastRadiusPackage"][];
+            findings: components["schemas"]["BlastRadiusFindingList"];
+            software: components["schemas"]["BlastRadiusSoftwareList"];
+            /** @description The places that run the digest of the question while no software in scope has it; 100 at most. Empty for every other question. */
+            unmatched_places: components["schemas"]["BlastRadiusPlace"][];
+            provenance: components["schemas"]["Provenance"];
+        };
+        /** @description The question as it was read. */
+        BlastRadiusQuestion: {
+            text: string;
+            /** @enum {string} */
+            kind: "vulnerability" | "package" | "digest";
+            /** @description `vulnerability` only: the asked ID and the IDs that share a record with it, sorted. A finding with one of them is part of the answer. */
+            ids: string[];
+        };
+        /** @description The whole answer, not one page. `deployed`, `not_deployed` and `copies` are absent before any cluster agent has reported. */
+        BlastRadiusCounts: {
+            /** Format: int64 */
+            software: number;
+            /** Format: int64 */
+            deployed?: number;
+            /** Format: int64 */
+            not_deployed?: number;
+            /**
+             * Format: int64
+             * @description The running containers of the software of the answer, each one time.
+             */
+            copies?: number;
+            /** Format: int64 */
+            packages: number;
+            /**
+             * Format: int64
+             * @description Finding groups.
+             */
+            findings: number;
+        };
+        /** @description What the sources say about the vulnerability of the question, also when no software has it. */
+        BlastRadiusVulnerability: {
+            /** @description The key ID (the CVE ID when the vulnerability has one, else the original ID). */
+            id: string;
+            /** @description The same IDs as `query.ids`. */
+            aliases: string[];
+            /** @description The current KEV snapshot lists one of the IDs. */
+            kev: boolean;
+            sentence?: components["schemas"]["IssueSentence"];
+            details: components["schemas"]["IssueDetails"];
+        };
+        BlastRadiusPackage: {
+            package: components["schemas"]["FindingPackage"];
+            /**
+             * Format: int64
+             * @description The software of the answer that contains it.
+             */
+            software: number;
+            /**
+             * Format: int64
+             * @description The finding groups of the answer on it.
+             */
+            findings: number;
+        };
+        BlastRadiusFindingList: {
+            /** @description In the order of the findings list. */
+            items: components["schemas"]["BlastRadiusFinding"][];
+            page: components["schemas"]["Page"];
+        };
+        BlastRadiusFinding: {
+            /** @description The finding group over all its places in the fleet. */
+            issue: components["schemas"]["FindingGroup"];
+            /** @description The current claims of vendors about it, as the finding's detail gives them. */
+            vendor_claims: components["schemas"]["VendorClaim"][];
+        };
+        BlastRadiusSoftwareList: {
+            /** @description Deployed first, then by name and version. */
+            items: components["schemas"]["BlastRadiusSoftware"][];
+            page: components["schemas"]["Page"];
+        };
+        BlastRadiusSoftware: {
+            software: components["schemas"]["Artifact"];
+            digest: string;
+            /** @description Where it runs now, by cluster, namespace and workload; empty when it is not deployed. */
+            places: components["schemas"]["BlastRadiusPlace"][];
+            /** @description The packages of the answer that it contains. */
+            packages: components["schemas"]["BlastRadiusSoftwarePackage"][];
+        };
+        BlastRadiusSoftwarePackage: {
+            package: components["schemas"]["FindingPackage"];
+            findings: components["schemas"]["BlastRadiusFindingStatus"][];
+        };
+        /** @description One finding group at one piece of software. */
+        BlastRadiusFindingStatus: {
+            /** @description The `id` of the finding group. */
+            id: string;
+            vulnerability_id: string;
+            /** @description The review status that applies at this software. */
+            status: components["schemas"]["TriageStatus"];
+        };
+        /** @description One workload with running copies. */
+        BlastRadiusPlace: {
+            /** Format: uuid */
+            cluster_id: string;
+            cluster: string;
+            namespace: string;
+            workload_kind: string;
+            workload_name: string;
+            /** Format: int64 */
+            copies: number;
         };
         /** @description The packages of the stored SBOM; `direct` are those no other package depends on, absent when the SBOM records no dependency (or was made before Supply Chain read them). `past_end_of_life` and `no_end_of_life_data` count the distinct packages (as the packages list) whose end-of-life status is `past` or `unknown`; both are absent without a stored SBOM or an end-of-life snapshot. */
         ArtifactPackageCounts: {
@@ -3164,6 +3348,132 @@ export interface operations {
                 };
             };
             /** @description The status or scope is not one that can be recorded, the status needs a justification, the justification or `supersedes` is not valid, `artifact_id` does not go with the scope or names software without the finding, or the body has another field (code `invalid_decision`). Nothing is stored. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createBlastRadiusQuery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlastRadiusQueryInput"];
+            };
+        };
+        responses: {
+            /** @description The question and its answer so far, with the first page of findings and software. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlastRadiusQuery"];
+                };
+            };
+            /** @description The body is not JSON or has no text `query` (code `invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session (code `unauthenticated`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The body is not `application/json` (code `unsupported_media_type`). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The text is not a question that can be asked (code `invalid_identifier`), or the vulnerability data has no record of the vulnerability or of any alias of it (code `no_vulnerability_record`, with `id`, `db_version`, `sources` and `freshness` in `details`). It never means that no software has it. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getBlastRadiusQuery: {
+        parameters: {
+            query?: {
+                /** @description The `findings.page.next_cursor` of this answer; the first page when omitted. */
+                findings_cursor?: string;
+                /** @description The `software.page.next_cursor` of this answer; the first page when omitted. */
+                software_cursor?: string;
+                /** @description Findings, and pieces of software, per page; 25 when omitted. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The `id` that the question got. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The question and its answer so far. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlastRadiusQuery"];
+                };
+            };
+            /** @description A cursor is not one that this answer gave, or the limit is not valid (code `invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session (code `unauthenticated`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No answer has this ID now; ask again (code `not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The vulnerability data has no record of the vulnerability (code `no_vulnerability_record`), found after the first response; the same envelope as that of the question. */
             422: {
                 headers: {
                     [name: string]: unknown;

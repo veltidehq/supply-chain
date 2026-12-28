@@ -1,0 +1,100 @@
+//! Given software in scope: its names in the order of the list, its list items, the software of a digest
+//! and the places that run a digest. The reads of a blast-radius answer (Story 6.2), in its snapshot.
+
+use sqlx::{AssertSqlSafe, PgConnection};
+use supply_chain_httpapi::models;
+use uuid::Uuid;
+
+use super::{
+    Software, deployment,
+    row::{item, jobs_of},
+    store::{self, ISSUES_OF_MANY, Row, VERSION},
+};
+use crate::{enrichment::records::IN_SCOPE, inventory::Error};
+
+/// One piece of software and its digest.
+#[derive(Clone, Debug, sqlx::FromRow)]
+pub struct Named {
+    pub id: Uuid,
+    pub digest: String,
+}
+
+impl Software {
+    /// `ids` in scope by name and version: the order of the list without its deployed-first part.
+    pub async fn named(&self, sql: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<Named>, Error> {
+        Ok(sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT a.id, a.digest FROM inventory.artifacts a WHERE {IN_SCOPE} AND a.id = ANY ($1) \
+             ORDER BY a.repository, {VERSION}, a.id"
+        )))
+        .bind(ids)
+        .fetch_all(sql)
+        .await?)
+    }
+
+    /// The software in scope with `digest`: one for each connection that has it.
+    pub async fn with_digest(
+        &self,
+        sql: &mut PgConnection,
+        digest: &str,
+    ) -> Result<Vec<Uuid>, Error> {
+        Ok(sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT a.id FROM inventory.artifacts a WHERE {IN_SCOPE} AND a.digest = $1"
+        )))
+        .bind(digest)
+        .fetch_all(sql)
+        .await?)
+    }
+
+    /// The list items of `ids` in scope, in no order.
+    pub async fn items(
+        &self,
+        sql: &mut PgConnection,
+        ids: &[Uuid],
+    ) -> Result<Vec<models::Artifact>, Error> {
+        let db_present = self.db_present()?;
+        let reported = deployment::reported(&mut *sql).await?;
+        let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(format!(
+            "{}SELECT l.*, coalesce(i.issues, 0) AS issues FROM listed l \
+             LEFT JOIN ({ISSUES_OF_MANY}) i ON i.artifact_id = l.id WHERE l.id = ANY ($1)",
+            store::listed(self.stale_after)
+        )))
+        .bind(ids)
+        .persistent(false)
+        .fetch_all(&mut *sql)
+        .await?;
+        let jobs = store::jobs(sql, ids).await?;
+        rows.into_iter()
+            .map(|row| {
+                let open = jobs_of(&jobs, row.id);
+                item(row, &open, db_present, reported)
+            })
+            .collect()
+    }
+
+    /// The places that run `digest` now, whether it is of known software or not; 100 at most.
+    pub async fn places_of(
+        &self,
+        sql: &mut PgConnection,
+        digest: &str,
+    ) -> Result<Vec<models::BlastRadiusPlace>, Error> {
+        let locations = deployment::locations(sql, digest, self.stale_after).await?;
+        let running = locations.into_iter().filter(|place| place.copies > 0);
+        Ok(running
+            .map(|place| {
+                models::BlastRadiusPlace::new(
+                    place.cluster_id,
+                    place.cluster,
+                    place.namespace,
+                    place.workload_kind,
+                    place.workload_name,
+                    place.copies,
+                )
+            })
+            .collect())
+    }
+
+    /// True once any cluster agent has reported.
+    pub async fn reported(&self, sql: &mut PgConnection) -> Result<bool, Error> {
+        deployment::reported(sql).await
+    }
+}

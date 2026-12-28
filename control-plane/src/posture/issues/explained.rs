@@ -13,6 +13,7 @@ use crate::{
 
 pub fn order(one: &One) -> Result<FindingOrder, Error> {
     let row = &one.row;
+    let records = &row.records;
     let group = group(row.rank)?;
     let severity_from = row
         .severity_by
@@ -24,7 +25,7 @@ pub fn order(one: &One) -> Result<FindingOrder, Error> {
             (&row.severity_osv_version, row.severity_osv_retrieved_us)
         }
         // Without a severity there is no record of it: the snapshot of the advisory that was read.
-        FindingSource::Osv => (&row.osv_version, row.osv_retrieved_us),
+        FindingSource::Osv => (&records.osv_version, records.osv_retrieved_us),
     };
     let rated = !matches!(group, SeverityGroup::Licence | SeverityGroup::Unrated);
     let severity = Input {
@@ -39,8 +40,8 @@ pub fn order(one: &One) -> Result<FindingOrder, Error> {
         group_size: one.group_size,
         severity,
         severity_from,
-        exploited: input(&row.kev_added, &row.kev_id, one.kev.as_ref())?,
-        epss: input(&row.epss_text, &row.epss_id, one.epss.as_ref())?,
+        exploited: input(&records.kev_added, &records.kev_id, one.kev.as_ref())?,
+        epss: input(&records.epss_text, &records.epss_id, one.epss.as_ref())?,
     }))
 }
 

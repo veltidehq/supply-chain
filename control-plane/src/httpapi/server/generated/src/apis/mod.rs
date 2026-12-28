@@ -1,5 +1,6 @@
 pub mod artifacts;
 pub mod auth;
+pub mod blast_radius;
 pub mod clusters;
 pub mod connections;
 pub mod evidence;

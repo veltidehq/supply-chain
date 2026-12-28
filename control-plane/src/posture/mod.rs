@@ -3,7 +3,7 @@
 mod api;
 pub(crate) mod caveats;
 pub(crate) mod freshness;
-mod issues;
+pub(crate) mod issues;
 mod runtime;
 mod sources;
 mod store;
@@ -16,7 +16,7 @@ pub(crate) use store::SCOPE;
 use std::time::Duration;
 
 use jiff::Timestamp;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use supply_chain_httpapi::models::{self, GapKind};
 
 use crate::{agentgw, enrichment, feeds, triage};
@@ -95,11 +95,32 @@ impl Posture {
         let current = self.feeds.current()?;
         let version = current.as_ref().map(|database| database.version.as_str());
         let facts = store::read(&self.pool, version).await?;
-        let built = version.and_then(feeds::built);
+        self.of(&facts, version)
+    }
+
+    /// How an answer in the snapshot of `sql` is made, and the last finished check in scope.
+    pub async fn provenance(
+        &self,
+        sql: &mut PgConnection,
+    ) -> Result<(models::Provenance, Option<Timestamp>), Error> {
+        let current = self.feeds.current()?;
+        let version = current.as_ref().map(|database| database.version.as_str());
+        let facts = store::facts(sql, version).await?;
+        let mut posture = self.of(&facts, version)?;
+        if let Some(running) = &facts.runtime
+            && let Some((source, feed)) = runtime::live_inventory(running, &self.agents)?
+        {
+            posture.provenance.sources.push(source);
+            posture.provenance.freshness.push(feed);
+        }
+        Ok((posture.provenance, posture.last_checked_at))
+    }
+
+    fn of(&self, facts: &Facts, version: Option<&str>) -> Result<models::Posture, Error> {
         answer(
-            &facts,
+            facts,
             version,
-            built,
+            version.and_then(feeds::built),
             &Settings {
                 feeds: &self.feeds,
                 enrichment: &self.enrichment,

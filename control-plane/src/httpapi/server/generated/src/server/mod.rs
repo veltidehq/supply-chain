@@ -25,7 +25,7 @@ use crate::{
 pub fn new<I, A, E, C>(api_impl: I) -> Router
 where
     I: AsRef<A> + Clone + Send + Sync + 'static,
-    A: apis::artifacts::Artifacts<E, Claims = C> + apis::auth::Auth<E, Claims = C> + apis::clusters::Clusters<E, Claims = C> + apis::connections::Connections<E, Claims = C> + apis::evidence::Evidence<E, Claims = C> + apis::feeds::Feeds<E, Claims = C> + apis::findings::Findings<E, Claims = C> + apis::health::Health<E, Claims = C> + apis::instance::Instance<E> + apis::posture::Posture<E, Claims = C> + apis::preferences::Preferences<E, Claims = C> + apis::signatures::Signatures<E, Claims = C> + apis::software::Software<E, Claims = C> + apis::sources::Sources<E, Claims = C> + apis::triage::Triage<E, Claims = C> + apis::vex::Vex<E, Claims = C> + apis::CookieAuthentication<Claims = C> + Send + Sync + 'static,
+    A: apis::artifacts::Artifacts<E, Claims = C> + apis::auth::Auth<E, Claims = C> + apis::blast_radius::BlastRadius<E, Claims = C> + apis::clusters::Clusters<E, Claims = C> + apis::connections::Connections<E, Claims = C> + apis::evidence::Evidence<E, Claims = C> + apis::feeds::Feeds<E, Claims = C> + apis::findings::Findings<E, Claims = C> + apis::health::Health<E, Claims = C> + apis::instance::Instance<E> + apis::posture::Posture<E, Claims = C> + apis::preferences::Preferences<E, Claims = C> + apis::signatures::Signatures<E, Claims = C> + apis::software::Software<E, Claims = C> + apis::sources::Sources<E, Claims = C> + apis::triage::Triage<E, Claims = C> + apis::vex::Vex<E, Claims = C> + apis::CookieAuthentication<Claims = C> + Send + Sync + 'static,
     E: std::fmt::Debug + Send + Sync + 'static,
     C: Send + Sync + 'static,
 {
@@ -54,6 +54,12 @@ where
         )
         .route("/api/v1/auth/oidc/callback",
             get(finish_oidc_sign_in::<I, A, E, C>)
+        )
+        .route("/api/v1/blast-radius-queries",
+            post(create_blast_radius_query::<I, A, E, C>)
+        )
+        .route("/api/v1/blast-radius-queries/{id}",
+            get(get_blast_radius_query::<I, A, E, C>)
         )
         .route("/api/v1/clusters",
             get(list_clusters::<I, A, E, C>).post(create_cluster::<I, A, E, C>)
@@ -1506,6 +1512,374 @@ where
                                                 => {
                                                 let mut response = Response::builder();
                                                   let mut response = response.status(429);
+                                                  {
+                                                    let mut response_headers = response.headers_mut().unwrap();
+                                                    response_headers.insert(
+                                                        CONTENT_TYPE,
+                                                        HeaderValue::from_static("application/json"));
+                                                  }
+
+                                                  let body_content =  tokio::task::spawn_blocking(move ||
+                                                      serde_json::to_vec(&body).map_err(|e| {
+                                                        error!(error = ?e);
+                                                        StatusCode::INTERNAL_SERVER_ERROR
+                                                      })).await.unwrap()?;
+                                                  response.body(Body::from(body_content))
+                                                },
+                                            },
+                                            Err(why) => {
+                                                    // Application code returned an error. This should not happen, as the implementation should
+                                                    // return a valid response.
+                                                    return api_impl.as_ref().handle_error(&method, &host, &cookies, why).await;
+                                            },
+                                        };
+
+
+                                        resp.map_err(|e| { error!(error = ?e); StatusCode::INTERNAL_SERVER_ERROR })
+}
+
+    #[derive(validator::Validate)]
+    #[allow(dead_code)]
+    struct CreateBlastRadiusQueryBodyValidator<'a> {
+          #[validate(nested)]
+          body: &'a models::BlastRadiusQueryInput,
+    }
+
+
+#[tracing::instrument(skip_all)]
+fn create_blast_radius_query_validation(
+        body: models::BlastRadiusQueryInput,
+) -> std::result::Result<(
+        models::BlastRadiusQueryInput,
+), ValidationErrors>
+{
+              let b = CreateBlastRadiusQueryBodyValidator { body: &body };
+              b.validate()?;
+
+Ok((
+    body,
+))
+}
+/// CreateBlastRadiusQuery - POST /api/v1/blast-radius-queries
+#[tracing::instrument(skip_all)]
+async fn create_blast_radius_query<I, A, E, C>(
+  method: Method,
+  TypedHeader(host): TypedHeader<Host>,
+  cookies: CookieJar,
+ State(api_impl): State<I>,
+          Json(body): Json<models::BlastRadiusQueryInput>,
+) -> Result<Response, StatusCode>
+where
+    I: AsRef<A> + Send + Sync,
+    A: apis::blast_radius::BlastRadius<E, Claims = C>+ apis::CookieAuthentication<Claims = C> + Send + Sync,
+    E: std::fmt::Debug + Send + Sync + 'static,
+        {
+
+
+    // Authentication
+    let claims_in_cookie = api_impl.as_ref().extract_claims_from_cookie(&cookies, "supply_chain_session").await;
+    let claims = None
+             .or(claims_in_cookie)
+          ;
+    let Some(claims) = claims else {
+        return response_with_status_code_only(StatusCode::UNAUTHORIZED);
+    };
+
+
+      #[allow(clippy::redundant_closure)]
+      let validation = tokio::task::spawn_blocking(move ||
+    create_blast_radius_query_validation(
+          body,
+    )
+  ).await.unwrap();
+
+  let Ok((
+      body,
+  )) = validation else {
+    return Response::builder()
+            .status(StatusCode::BAD_REQUEST)
+            .body(Body::from(validation.unwrap_err().to_string()))
+            .map_err(|_| StatusCode::BAD_REQUEST);
+  };
+
+
+
+  let result = api_impl.as_ref().create_blast_radius_query(
+      
+      &method,
+      &host,
+      &cookies,
+        &claims,
+              &body,
+  ).await;
+
+  let resp = match result {
+                                            Ok(rsp) => match rsp {
+                                                apis::blast_radius::CreateBlastRadiusQueryResponse::Status200_TheQuestionAndItsAnswerSoFar
+                                                    (body)
+                                                => {
+                                                let mut response = Response::builder();
+                                                  let mut response = response.status(200);
+                                                  {
+                                                    let mut response_headers = response.headers_mut().unwrap();
+                                                    response_headers.insert(
+                                                        CONTENT_TYPE,
+                                                        HeaderValue::from_static("application/json"));
+                                                  }
+
+                                                  let body_content =  tokio::task::spawn_blocking(move ||
+                                                      serde_json::to_vec(&body).map_err(|e| {
+                                                        error!(error = ?e);
+                                                        StatusCode::INTERNAL_SERVER_ERROR
+                                                      })).await.unwrap()?;
+                                                  response.body(Body::from(body_content))
+                                                },
+                                                apis::blast_radius::CreateBlastRadiusQueryResponse::Status400_TheBodyIsNotJSONOrHasNoText
+                                                    (body)
+                                                => {
+                                                let mut response = Response::builder();
+                                                  let mut response = response.status(400);
+                                                  {
+                                                    let mut response_headers = response.headers_mut().unwrap();
+                                                    response_headers.insert(
+                                                        CONTENT_TYPE,
+                                                        HeaderValue::from_static("application/json"));
+                                                  }
+
+                                                  let body_content =  tokio::task::spawn_blocking(move ||
+                                                      serde_json::to_vec(&body).map_err(|e| {
+                                                        error!(error = ?e);
+                                                        StatusCode::INTERNAL_SERVER_ERROR
+                                                      })).await.unwrap()?;
+                                                  response.body(Body::from(body_content))
+                                                },
+                                                apis::blast_radius::CreateBlastRadiusQueryResponse::Status401_NoValidSession
+                                                    (body)
+                                                => {
+                                                let mut response = Response::builder();
+                                                  let mut response = response.status(401);
+                                                  {
+                                                    let mut response_headers = response.headers_mut().unwrap();
+                                                    response_headers.insert(
+                                                        CONTENT_TYPE,
+                                                        HeaderValue::from_static("application/json"));
+                                                  }
+
+                                                  let body_content =  tokio::task::spawn_blocking(move ||
+                                                      serde_json::to_vec(&body).map_err(|e| {
+                                                        error!(error = ?e);
+                                                        StatusCode::INTERNAL_SERVER_ERROR
+                                                      })).await.unwrap()?;
+                                                  response.body(Body::from(body_content))
+                                                },
+                                                apis::blast_radius::CreateBlastRadiusQueryResponse::Status415_TheBodyIsNot
+                                                    (body)
+                                                => {
+                                                let mut response = Response::builder();
+                                                  let mut response = response.status(415);
+                                                  {
+                                                    let mut response_headers = response.headers_mut().unwrap();
+                                                    response_headers.insert(
+                                                        CONTENT_TYPE,
+                                                        HeaderValue::from_static("application/json"));
+                                                  }
+
+                                                  let body_content =  tokio::task::spawn_blocking(move ||
+                                                      serde_json::to_vec(&body).map_err(|e| {
+                                                        error!(error = ?e);
+                                                        StatusCode::INTERNAL_SERVER_ERROR
+                                                      })).await.unwrap()?;
+                                                  response.body(Body::from(body_content))
+                                                },
+                                                apis::blast_radius::CreateBlastRadiusQueryResponse::Status422_TheTextIsNotAQuestionThatCanBeAsked
+                                                    (body)
+                                                => {
+                                                let mut response = Response::builder();
+                                                  let mut response = response.status(422);
+                                                  {
+                                                    let mut response_headers = response.headers_mut().unwrap();
+                                                    response_headers.insert(
+                                                        CONTENT_TYPE,
+                                                        HeaderValue::from_static("application/json"));
+                                                  }
+
+                                                  let body_content =  tokio::task::spawn_blocking(move ||
+                                                      serde_json::to_vec(&body).map_err(|e| {
+                                                        error!(error = ?e);
+                                                        StatusCode::INTERNAL_SERVER_ERROR
+                                                      })).await.unwrap()?;
+                                                  response.body(Body::from(body_content))
+                                                },
+                                            },
+                                            Err(why) => {
+                                                    // Application code returned an error. This should not happen, as the implementation should
+                                                    // return a valid response.
+                                                    return api_impl.as_ref().handle_error(&method, &host, &cookies, why).await;
+                                            },
+                                        };
+
+
+                                        resp.map_err(|e| { error!(error = ?e); StatusCode::INTERNAL_SERVER_ERROR })
+}
+
+
+#[tracing::instrument(skip_all)]
+fn get_blast_radius_query_validation(
+  path_params: models::GetBlastRadiusQueryPathParams,
+  query_params: models::GetBlastRadiusQueryQueryParams,
+) -> std::result::Result<(
+  models::GetBlastRadiusQueryPathParams,
+  models::GetBlastRadiusQueryQueryParams,
+), ValidationErrors>
+{
+  path_params.validate()?;
+  query_params.validate()?;
+
+Ok((
+  path_params,
+  query_params,
+))
+}
+/// GetBlastRadiusQuery - GET /api/v1/blast-radius-queries/{id}
+#[tracing::instrument(skip_all)]
+async fn get_blast_radius_query<I, A, E, C>(
+  method: Method,
+  TypedHeader(host): TypedHeader<Host>,
+  cookies: CookieJar,
+  Path(path_params): Path<models::GetBlastRadiusQueryPathParams>,
+  QueryExtra(query_params): QueryExtra<models::GetBlastRadiusQueryQueryParams>,
+ State(api_impl): State<I>,
+) -> Result<Response, StatusCode>
+where
+    I: AsRef<A> + Send + Sync,
+    A: apis::blast_radius::BlastRadius<E, Claims = C>+ apis::CookieAuthentication<Claims = C> + Send + Sync,
+    E: std::fmt::Debug + Send + Sync + 'static,
+        {
+
+
+    // Authentication
+    let claims_in_cookie = api_impl.as_ref().extract_claims_from_cookie(&cookies, "supply_chain_session").await;
+    let claims = None
+             .or(claims_in_cookie)
+          ;
+    let Some(claims) = claims else {
+        return response_with_status_code_only(StatusCode::UNAUTHORIZED);
+    };
+
+
+      #[allow(clippy::redundant_closure)]
+      let validation = tokio::task::spawn_blocking(move ||
+    get_blast_radius_query_validation(
+        path_params,
+        query_params,
+    )
+  ).await.unwrap();
+
+  let Ok((
+    path_params,
+    query_params,
+  )) = validation else {
+    return Response::builder()
+            .status(StatusCode::BAD_REQUEST)
+            .body(Body::from(validation.unwrap_err().to_string()))
+            .map_err(|_| StatusCode::BAD_REQUEST);
+  };
+
+
+
+  let result = api_impl.as_ref().get_blast_radius_query(
+      
+      &method,
+      &host,
+      &cookies,
+        &claims,
+        &path_params,
+        &query_params,
+  ).await;
+
+  let resp = match result {
+                                            Ok(rsp) => match rsp {
+                                                apis::blast_radius::GetBlastRadiusQueryResponse::Status200_TheQuestionAndItsAnswerSoFar
+                                                    (body)
+                                                => {
+                                                let mut response = Response::builder();
+                                                  let mut response = response.status(200);
+                                                  {
+                                                    let mut response_headers = response.headers_mut().unwrap();
+                                                    response_headers.insert(
+                                                        CONTENT_TYPE,
+                                                        HeaderValue::from_static("application/json"));
+                                                  }
+
+                                                  let body_content =  tokio::task::spawn_blocking(move ||
+                                                      serde_json::to_vec(&body).map_err(|e| {
+                                                        error!(error = ?e);
+                                                        StatusCode::INTERNAL_SERVER_ERROR
+                                                      })).await.unwrap()?;
+                                                  response.body(Body::from(body_content))
+                                                },
+                                                apis::blast_radius::GetBlastRadiusQueryResponse::Status400_ACursorIsNotOneThatThisAnswerGave
+                                                    (body)
+                                                => {
+                                                let mut response = Response::builder();
+                                                  let mut response = response.status(400);
+                                                  {
+                                                    let mut response_headers = response.headers_mut().unwrap();
+                                                    response_headers.insert(
+                                                        CONTENT_TYPE,
+                                                        HeaderValue::from_static("application/json"));
+                                                  }
+
+                                                  let body_content =  tokio::task::spawn_blocking(move ||
+                                                      serde_json::to_vec(&body).map_err(|e| {
+                                                        error!(error = ?e);
+                                                        StatusCode::INTERNAL_SERVER_ERROR
+                                                      })).await.unwrap()?;
+                                                  response.body(Body::from(body_content))
+                                                },
+                                                apis::blast_radius::GetBlastRadiusQueryResponse::Status401_NoValidSession
+                                                    (body)
+                                                => {
+                                                let mut response = Response::builder();
+                                                  let mut response = response.status(401);
+                                                  {
+                                                    let mut response_headers = response.headers_mut().unwrap();
+                                                    response_headers.insert(
+                                                        CONTENT_TYPE,
+                                                        HeaderValue::from_static("application/json"));
+                                                  }
+
+                                                  let body_content =  tokio::task::spawn_blocking(move ||
+                                                      serde_json::to_vec(&body).map_err(|e| {
+                                                        error!(error = ?e);
+                                                        StatusCode::INTERNAL_SERVER_ERROR
+                                                      })).await.unwrap()?;
+                                                  response.body(Body::from(body_content))
+                                                },
+                                                apis::blast_radius::GetBlastRadiusQueryResponse::Status404_NoAnswerHasThisIDNow
+                                                    (body)
+                                                => {
+                                                let mut response = Response::builder();
+                                                  let mut response = response.status(404);
+                                                  {
+                                                    let mut response_headers = response.headers_mut().unwrap();
+                                                    response_headers.insert(
+                                                        CONTENT_TYPE,
+                                                        HeaderValue::from_static("application/json"));
+                                                  }
+
+                                                  let body_content =  tokio::task::spawn_blocking(move ||
+                                                      serde_json::to_vec(&body).map_err(|e| {
+                                                        error!(error = ?e);
+                                                        StatusCode::INTERNAL_SERVER_ERROR
+                                                      })).await.unwrap()?;
+                                                  response.body(Body::from(body_content))
+                                                },
+                                                apis::blast_radius::GetBlastRadiusQueryResponse::Status422_TheVulnerabilityDataHasNoRecordOfTheVulnerability
+                                                    (body)
+                                                => {
+                                                let mut response = Response::builder();
+                                                  let mut response = response.status(422);
                                                   {
                                                     let mut response_headers = response.headers_mut().unwrap();
                                                     response_headers.insert(

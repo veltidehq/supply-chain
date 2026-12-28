@@ -33,7 +33,7 @@ pub use providers::Endpoints;
 pub use reenumerate::{Reenumerator, interval_from_env, periodic_job};
 #[cfg(test)]
 pub(crate) use sbom::keys::package_keys;
-pub(crate) use sbom::keys::{cpe_product, match_keys};
+pub(crate) use sbom::keys::{cpe_product, match_key, match_keys};
 pub use sbom::{
     Generator, SBOM_QUEUE, index_missing_keys, sweep_run_folders, syft_timeout,
     workers as sbom_workers,
@@ -42,10 +42,10 @@ pub use signatures::{
     Checker as SignatureChecker, QUEUE as SIGNATURE_QUEUE, Signatures,
     WORKERS as SIGNATURE_WORKERS, sweep_run_folders as sweep_signature_folders,
 };
-pub use software::Software;
 pub(crate) use software::VERSION as SOFTWARE_VERSION;
-pub(crate) use software::deployment::{COPY, links, running_match};
+pub(crate) use software::deployment::{COPY, MOST_LOCATIONS, links, running_match};
 pub(crate) use software::host;
+pub use software::{Named, Software};
 pub use store::Store;
 
 use crate::{

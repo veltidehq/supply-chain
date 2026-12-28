@@ -198,6 +198,42 @@ pub fn check_xss_map<T>(v: &std::collections::HashMap<String, T>) -> std::result
 
     #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
     #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+    pub struct GetBlastRadiusQueryPathParams {
+            /// The `id` that the question got.
+                pub id: uuid::Uuid,
+    }
+
+
+    #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+    #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+    pub struct GetBlastRadiusQueryQueryParams {
+            /// The `findings.page.next_cursor` of this answer; the first page when omitted.
+                #[serde(rename = "findings_cursor")]
+                #[validate(
+                        length(max = 2048),
+              )]
+                    #[serde(skip_serializing_if="Option::is_none")]
+                    pub findings_cursor: Option<String>,
+            /// The `software.page.next_cursor` of this answer; the first page when omitted.
+                #[serde(rename = "software_cursor")]
+                #[validate(
+                        length(max = 2048),
+              )]
+                    #[serde(skip_serializing_if="Option::is_none")]
+                    pub software_cursor: Option<String>,
+            /// Findings, and pieces of software, per page; 25 when omitted.
+                #[serde(rename = "limit")]
+                #[validate(
+                        range(min = 1u32, max = 100u32),
+              )]
+                    #[serde(skip_serializing_if="Option::is_none")]
+                    pub limit: Option<u32>,
+    }
+
+
+
+    #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+    #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
     pub struct CreateClusterEnrollmentPathParams {
                 pub id: uuid::Uuid,
     }
@@ -3591,6 +3627,2016 @@ impl std::str::FromStr for AuthType {
         }
     }
 }
+
+
+/// The whole answer, not one page. `deployed`, `not_deployed` and `copies` are absent before any cluster agent has reported.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct BlastRadiusCounts {
+    #[serde(rename = "software")]
+    pub software: i64,
+
+    #[serde(rename = "deployed")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub deployed: Option<i64>,
+
+    #[serde(rename = "not_deployed")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub not_deployed: Option<i64>,
+
+    /// The running containers of the software of the answer, each one time.
+    #[serde(rename = "copies")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub copies: Option<i64>,
+
+    #[serde(rename = "packages")]
+    pub packages: i64,
+
+    /// Finding groups.
+    #[serde(rename = "findings")]
+    pub findings: i64,
+
+}
+
+
+
+impl BlastRadiusCounts {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(software: i64, packages: i64, findings: i64, ) -> BlastRadiusCounts {
+        BlastRadiusCounts {
+ software,
+ deployed: None,
+ not_deployed: None,
+ copies: None,
+ packages,
+ findings,
+        }
+    }
+}
+
+/// Converts the BlastRadiusCounts value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for BlastRadiusCounts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+
+            Some("software".to_string()),
+            Some(self.software.to_string()),
+
+
+            self.deployed.as_ref().map(|deployed| {
+                [
+                    "deployed".to_string(),
+                    deployed.to_string(),
+                ].join(",")
+            }),
+
+
+            self.not_deployed.as_ref().map(|not_deployed| {
+                [
+                    "not_deployed".to_string(),
+                    not_deployed.to_string(),
+                ].join(",")
+            }),
+
+
+            self.copies.as_ref().map(|copies| {
+                [
+                    "copies".to_string(),
+                    copies.to_string(),
+                ].join(",")
+            }),
+
+
+            Some("packages".to_string()),
+            Some(self.packages.to_string()),
+
+
+            Some("findings".to_string()),
+            Some(self.findings.to_string()),
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a BlastRadiusCounts value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for BlastRadiusCounts {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub software: Vec<i64>,
+            pub deployed: Vec<i64>,
+            pub not_deployed: Vec<i64>,
+            pub copies: Vec<i64>,
+            pub packages: Vec<i64>,
+            pub findings: Vec<i64>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing BlastRadiusCounts".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "software" => intermediate_rep.software.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "deployed" => intermediate_rep.deployed.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "not_deployed" => intermediate_rep.not_deployed.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "copies" => intermediate_rep.copies.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "packages" => intermediate_rep.packages.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "findings" => intermediate_rep.findings.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing BlastRadiusCounts".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(BlastRadiusCounts {
+            software: intermediate_rep.software.into_iter().next().ok_or_else(|| "software missing in BlastRadiusCounts".to_string())?,
+            deployed: intermediate_rep.deployed.into_iter().next(),
+            not_deployed: intermediate_rep.not_deployed.into_iter().next(),
+            copies: intermediate_rep.copies.into_iter().next(),
+            packages: intermediate_rep.packages.into_iter().next().ok_or_else(|| "packages missing in BlastRadiusCounts".to_string())?,
+            findings: intermediate_rep.findings.into_iter().next().ok_or_else(|| "findings missing in BlastRadiusCounts".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<BlastRadiusCounts> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<BlastRadiusCounts>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<BlastRadiusCounts>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for BlastRadiusCounts - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusCounts> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <BlastRadiusCounts as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into BlastRadiusCounts - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct BlastRadiusFinding {
+    /// The finding group over all its places in the fleet.
+    #[serde(rename = "issue")]
+          #[validate(nested)]
+    pub issue: models::FindingGroup,
+
+    /// The current claims of vendors about it, as the finding's detail gives them.
+    #[serde(rename = "vendor_claims")]
+          #[validate(nested)]
+    pub vendor_claims: Vec<models::VendorClaim>,
+
+}
+
+
+
+impl BlastRadiusFinding {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(issue: models::FindingGroup, vendor_claims: Vec<models::VendorClaim>, ) -> BlastRadiusFinding {
+        BlastRadiusFinding {
+ issue,
+ vendor_claims,
+        }
+    }
+}
+
+/// Converts the BlastRadiusFinding value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for BlastRadiusFinding {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+            // Skipping issue in query parameter serialization
+
+            // Skipping vendor_claims in query parameter serialization
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a BlastRadiusFinding value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for BlastRadiusFinding {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub issue: Vec<models::FindingGroup>,
+            pub vendor_claims: Vec<Vec<models::VendorClaim>>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing BlastRadiusFinding".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "issue" => intermediate_rep.issue.push(<models::FindingGroup as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    "vendor_claims" => return std::result::Result::Err("Parsing a container in this style is not supported in BlastRadiusFinding".to_string()),
+                    _ => return std::result::Result::Err("Unexpected key while parsing BlastRadiusFinding".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(BlastRadiusFinding {
+            issue: intermediate_rep.issue.into_iter().next().ok_or_else(|| "issue missing in BlastRadiusFinding".to_string())?,
+            vendor_claims: intermediate_rep.vendor_claims.into_iter().next().ok_or_else(|| "vendor_claims missing in BlastRadiusFinding".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<BlastRadiusFinding> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<BlastRadiusFinding>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<BlastRadiusFinding>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for BlastRadiusFinding - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusFinding> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <BlastRadiusFinding as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into BlastRadiusFinding - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct BlastRadiusFindingList {
+    /// In the order of the findings list.
+    #[serde(rename = "items")]
+          #[validate(nested)]
+    pub items: Vec<models::BlastRadiusFinding>,
+
+    #[serde(rename = "page")]
+          #[validate(nested)]
+    pub page: models::Page,
+
+}
+
+
+
+impl BlastRadiusFindingList {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(items: Vec<models::BlastRadiusFinding>, page: models::Page, ) -> BlastRadiusFindingList {
+        BlastRadiusFindingList {
+ items,
+ page,
+        }
+    }
+}
+
+/// Converts the BlastRadiusFindingList value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for BlastRadiusFindingList {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+            // Skipping items in query parameter serialization
+
+            // Skipping page in query parameter serialization
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a BlastRadiusFindingList value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for BlastRadiusFindingList {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub items: Vec<Vec<models::BlastRadiusFinding>>,
+            pub page: Vec<models::Page>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing BlastRadiusFindingList".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    "items" => return std::result::Result::Err("Parsing a container in this style is not supported in BlastRadiusFindingList".to_string()),
+                    #[allow(clippy::redundant_clone)]
+                    "page" => intermediate_rep.page.push(<models::Page as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing BlastRadiusFindingList".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(BlastRadiusFindingList {
+            items: intermediate_rep.items.into_iter().next().ok_or_else(|| "items missing in BlastRadiusFindingList".to_string())?,
+            page: intermediate_rep.page.into_iter().next().ok_or_else(|| "page missing in BlastRadiusFindingList".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<BlastRadiusFindingList> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<BlastRadiusFindingList>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<BlastRadiusFindingList>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for BlastRadiusFindingList - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusFindingList> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <BlastRadiusFindingList as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into BlastRadiusFindingList - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+/// One finding group at one piece of software.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct BlastRadiusFindingStatus {
+    /// The `id` of the finding group.
+    #[serde(rename = "id")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub id: String,
+
+    #[serde(rename = "vulnerability_id")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub vulnerability_id: String,
+
+    /// The review status that applies at this software.
+    #[serde(rename = "status")]
+          #[validate(nested)]
+    pub status: models::TriageStatus,
+
+}
+
+
+
+impl BlastRadiusFindingStatus {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(id: String, vulnerability_id: String, status: models::TriageStatus, ) -> BlastRadiusFindingStatus {
+        BlastRadiusFindingStatus {
+ id,
+ vulnerability_id,
+ status,
+        }
+    }
+}
+
+/// Converts the BlastRadiusFindingStatus value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for BlastRadiusFindingStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+
+            Some("id".to_string()),
+            Some(self.id.to_string()),
+
+
+            Some("vulnerability_id".to_string()),
+            Some(self.vulnerability_id.to_string()),
+
+            // Skipping status in query parameter serialization
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a BlastRadiusFindingStatus value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for BlastRadiusFindingStatus {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub id: Vec<String>,
+            pub vulnerability_id: Vec<String>,
+            pub status: Vec<models::TriageStatus>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing BlastRadiusFindingStatus".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "id" => intermediate_rep.id.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "vulnerability_id" => intermediate_rep.vulnerability_id.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "status" => intermediate_rep.status.push(<models::TriageStatus as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing BlastRadiusFindingStatus".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(BlastRadiusFindingStatus {
+            id: intermediate_rep.id.into_iter().next().ok_or_else(|| "id missing in BlastRadiusFindingStatus".to_string())?,
+            vulnerability_id: intermediate_rep.vulnerability_id.into_iter().next().ok_or_else(|| "vulnerability_id missing in BlastRadiusFindingStatus".to_string())?,
+            status: intermediate_rep.status.into_iter().next().ok_or_else(|| "status missing in BlastRadiusFindingStatus".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<BlastRadiusFindingStatus> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<BlastRadiusFindingStatus>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<BlastRadiusFindingStatus>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for BlastRadiusFindingStatus - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusFindingStatus> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <BlastRadiusFindingStatus as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into BlastRadiusFindingStatus - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct BlastRadiusPackage {
+    #[serde(rename = "package")]
+          #[validate(nested)]
+    pub package: models::FindingPackage,
+
+    /// The software of the answer that contains it.
+    #[serde(rename = "software")]
+    pub software: i64,
+
+    /// The finding groups of the answer on it.
+    #[serde(rename = "findings")]
+    pub findings: i64,
+
+}
+
+
+
+impl BlastRadiusPackage {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(package: models::FindingPackage, software: i64, findings: i64, ) -> BlastRadiusPackage {
+        BlastRadiusPackage {
+ package,
+ software,
+ findings,
+        }
+    }
+}
+
+/// Converts the BlastRadiusPackage value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for BlastRadiusPackage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+            // Skipping package in query parameter serialization
+
+
+            Some("software".to_string()),
+            Some(self.software.to_string()),
+
+
+            Some("findings".to_string()),
+            Some(self.findings.to_string()),
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a BlastRadiusPackage value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for BlastRadiusPackage {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub package: Vec<models::FindingPackage>,
+            pub software: Vec<i64>,
+            pub findings: Vec<i64>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing BlastRadiusPackage".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "package" => intermediate_rep.package.push(<models::FindingPackage as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "software" => intermediate_rep.software.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "findings" => intermediate_rep.findings.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing BlastRadiusPackage".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(BlastRadiusPackage {
+            package: intermediate_rep.package.into_iter().next().ok_or_else(|| "package missing in BlastRadiusPackage".to_string())?,
+            software: intermediate_rep.software.into_iter().next().ok_or_else(|| "software missing in BlastRadiusPackage".to_string())?,
+            findings: intermediate_rep.findings.into_iter().next().ok_or_else(|| "findings missing in BlastRadiusPackage".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<BlastRadiusPackage> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<BlastRadiusPackage>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<BlastRadiusPackage>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for BlastRadiusPackage - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusPackage> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <BlastRadiusPackage as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into BlastRadiusPackage - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+/// One workload with running copies.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct BlastRadiusPlace {
+    #[serde(rename = "cluster_id")]
+    pub cluster_id: uuid::Uuid,
+
+    #[serde(rename = "cluster")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub cluster: String,
+
+    #[serde(rename = "namespace")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub namespace: String,
+
+    #[serde(rename = "workload_kind")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub workload_kind: String,
+
+    #[serde(rename = "workload_name")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub workload_name: String,
+
+    #[serde(rename = "copies")]
+    pub copies: i64,
+
+}
+
+
+
+impl BlastRadiusPlace {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(cluster_id: uuid::Uuid, cluster: String, namespace: String, workload_kind: String, workload_name: String, copies: i64, ) -> BlastRadiusPlace {
+        BlastRadiusPlace {
+ cluster_id,
+ cluster,
+ namespace,
+ workload_kind,
+ workload_name,
+ copies,
+        }
+    }
+}
+
+/// Converts the BlastRadiusPlace value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for BlastRadiusPlace {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+            // Skipping cluster_id in query parameter serialization
+
+
+            Some("cluster".to_string()),
+            Some(self.cluster.to_string()),
+
+
+            Some("namespace".to_string()),
+            Some(self.namespace.to_string()),
+
+
+            Some("workload_kind".to_string()),
+            Some(self.workload_kind.to_string()),
+
+
+            Some("workload_name".to_string()),
+            Some(self.workload_name.to_string()),
+
+
+            Some("copies".to_string()),
+            Some(self.copies.to_string()),
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a BlastRadiusPlace value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for BlastRadiusPlace {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub cluster_id: Vec<uuid::Uuid>,
+            pub cluster: Vec<String>,
+            pub namespace: Vec<String>,
+            pub workload_kind: Vec<String>,
+            pub workload_name: Vec<String>,
+            pub copies: Vec<i64>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing BlastRadiusPlace".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "cluster_id" => intermediate_rep.cluster_id.push(<uuid::Uuid as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "cluster" => intermediate_rep.cluster.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "namespace" => intermediate_rep.namespace.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "workload_kind" => intermediate_rep.workload_kind.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "workload_name" => intermediate_rep.workload_name.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "copies" => intermediate_rep.copies.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing BlastRadiusPlace".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(BlastRadiusPlace {
+            cluster_id: intermediate_rep.cluster_id.into_iter().next().ok_or_else(|| "cluster_id missing in BlastRadiusPlace".to_string())?,
+            cluster: intermediate_rep.cluster.into_iter().next().ok_or_else(|| "cluster missing in BlastRadiusPlace".to_string())?,
+            namespace: intermediate_rep.namespace.into_iter().next().ok_or_else(|| "namespace missing in BlastRadiusPlace".to_string())?,
+            workload_kind: intermediate_rep.workload_kind.into_iter().next().ok_or_else(|| "workload_kind missing in BlastRadiusPlace".to_string())?,
+            workload_name: intermediate_rep.workload_name.into_iter().next().ok_or_else(|| "workload_name missing in BlastRadiusPlace".to_string())?,
+            copies: intermediate_rep.copies.into_iter().next().ok_or_else(|| "copies missing in BlastRadiusPlace".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<BlastRadiusPlace> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<BlastRadiusPlace>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<BlastRadiusPlace>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for BlastRadiusPlace - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusPlace> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <BlastRadiusPlace as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into BlastRadiusPlace - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+/// A blast-radius question and its answer so far (FR17), from one snapshot of the database. While it is `running` the counts and lists hold what is read so far, so a 0 is an answer only when the status is `completed`; the counts are then scoped by `provenance.coverage`.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct BlastRadiusQuery {
+    #[serde(rename = "id")]
+    pub id: uuid::Uuid,
+
+    #[serde(rename = "query")]
+          #[validate(nested)]
+    pub query: models::BlastRadiusQuestion,
+
+    #[serde(rename = "status")]
+          #[validate(nested)]
+    pub status: models::OperationStatus,
+
+    /// Software: `total` is what the question can cover (checked software for a vulnerability, software with an SBOM for a package, software in scope for a digest) and `done` is `total` without the affected software that is not read yet. The findings can still follow, so only `status` says that the answer is complete.
+    #[serde(rename = "progress")]
+          #[validate(nested)]
+    pub progress: models::OperationProgress,
+
+    #[serde(rename = "created_at")]
+    pub created_at: jiff::Timestamp,
+
+    /// When it completed or failed; absent while it runs.
+    #[serde(rename = "completed_at")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub completed_at: Option<jiff::Timestamp>,
+
+    /// The latest finished check of any software in scope; absent before the first.
+    #[serde(rename = "checked_at")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub checked_at: Option<jiff::Timestamp>,
+
+    /// `failed` only: why, in plain words. The lists then hold what was read before it.
+    #[serde(rename = "failure")]
+          #[validate(custom(function = "check_xss_string"))]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub failure: Option<String>,
+
+    #[serde(rename = "counts")]
+          #[validate(nested)]
+    pub counts: models::BlastRadiusCounts,
+
+    #[serde(rename = "vulnerability")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub vulnerability: Option<models::BlastRadiusVulnerability>,
+
+    /// The packages of the answer by name, version and type, without pages.
+    #[serde(rename = "packages")]
+          #[validate(nested)]
+    pub packages: Vec<models::BlastRadiusPackage>,
+
+    #[serde(rename = "findings")]
+          #[validate(nested)]
+    pub findings: models::BlastRadiusFindingList,
+
+    #[serde(rename = "software")]
+          #[validate(nested)]
+    pub software: models::BlastRadiusSoftwareList,
+
+    /// The places that run the digest of the question while no software in scope has it; 100 at most. Empty for every other question.
+    #[serde(rename = "unmatched_places")]
+          #[validate(nested)]
+    pub unmatched_places: Vec<models::BlastRadiusPlace>,
+
+    #[serde(rename = "provenance")]
+          #[validate(nested)]
+    pub provenance: models::Provenance,
+
+}
+
+
+
+impl BlastRadiusQuery {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(id: uuid::Uuid, query: models::BlastRadiusQuestion, status: models::OperationStatus, progress: models::OperationProgress, created_at: jiff::Timestamp, counts: models::BlastRadiusCounts, packages: Vec<models::BlastRadiusPackage>, findings: models::BlastRadiusFindingList, software: models::BlastRadiusSoftwareList, unmatched_places: Vec<models::BlastRadiusPlace>, provenance: models::Provenance, ) -> BlastRadiusQuery {
+        BlastRadiusQuery {
+ id,
+ query,
+ status,
+ progress,
+ created_at,
+ completed_at: None,
+ checked_at: None,
+ failure: None,
+ counts,
+ vulnerability: None,
+ packages,
+ findings,
+ software,
+ unmatched_places,
+ provenance,
+        }
+    }
+}
+
+/// Converts the BlastRadiusQuery value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for BlastRadiusQuery {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+            // Skipping id in query parameter serialization
+
+            // Skipping query in query parameter serialization
+
+            // Skipping status in query parameter serialization
+
+            // Skipping progress in query parameter serialization
+
+            // Skipping created_at in query parameter serialization
+
+            // Skipping completed_at in query parameter serialization
+
+            // Skipping checked_at in query parameter serialization
+
+
+            self.failure.as_ref().map(|failure| {
+                [
+                    "failure".to_string(),
+                    failure.to_string(),
+                ].join(",")
+            }),
+
+            // Skipping counts in query parameter serialization
+
+            // Skipping vulnerability in query parameter serialization
+
+            // Skipping packages in query parameter serialization
+
+            // Skipping findings in query parameter serialization
+
+            // Skipping software in query parameter serialization
+
+            // Skipping unmatched_places in query parameter serialization
+
+            // Skipping provenance in query parameter serialization
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a BlastRadiusQuery value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for BlastRadiusQuery {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub id: Vec<uuid::Uuid>,
+            pub query: Vec<models::BlastRadiusQuestion>,
+            pub status: Vec<models::OperationStatus>,
+            pub progress: Vec<models::OperationProgress>,
+            pub created_at: Vec<jiff::Timestamp>,
+            pub completed_at: Vec<jiff::Timestamp>,
+            pub checked_at: Vec<jiff::Timestamp>,
+            pub failure: Vec<String>,
+            pub counts: Vec<models::BlastRadiusCounts>,
+            pub vulnerability: Vec<models::BlastRadiusVulnerability>,
+            pub packages: Vec<Vec<models::BlastRadiusPackage>>,
+            pub findings: Vec<models::BlastRadiusFindingList>,
+            pub software: Vec<models::BlastRadiusSoftwareList>,
+            pub unmatched_places: Vec<Vec<models::BlastRadiusPlace>>,
+            pub provenance: Vec<models::Provenance>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing BlastRadiusQuery".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "id" => intermediate_rep.id.push(<uuid::Uuid as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "query" => intermediate_rep.query.push(<models::BlastRadiusQuestion as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "status" => intermediate_rep.status.push(<models::OperationStatus as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "progress" => intermediate_rep.progress.push(<models::OperationProgress as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "created_at" => intermediate_rep.created_at.push(<jiff::Timestamp as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "completed_at" => intermediate_rep.completed_at.push(<jiff::Timestamp as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "checked_at" => intermediate_rep.checked_at.push(<jiff::Timestamp as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "failure" => intermediate_rep.failure.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "counts" => intermediate_rep.counts.push(<models::BlastRadiusCounts as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "vulnerability" => intermediate_rep.vulnerability.push(<models::BlastRadiusVulnerability as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    "packages" => return std::result::Result::Err("Parsing a container in this style is not supported in BlastRadiusQuery".to_string()),
+                    #[allow(clippy::redundant_clone)]
+                    "findings" => intermediate_rep.findings.push(<models::BlastRadiusFindingList as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "software" => intermediate_rep.software.push(<models::BlastRadiusSoftwareList as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    "unmatched_places" => return std::result::Result::Err("Parsing a container in this style is not supported in BlastRadiusQuery".to_string()),
+                    #[allow(clippy::redundant_clone)]
+                    "provenance" => intermediate_rep.provenance.push(<models::Provenance as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing BlastRadiusQuery".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(BlastRadiusQuery {
+            id: intermediate_rep.id.into_iter().next().ok_or_else(|| "id missing in BlastRadiusQuery".to_string())?,
+            query: intermediate_rep.query.into_iter().next().ok_or_else(|| "query missing in BlastRadiusQuery".to_string())?,
+            status: intermediate_rep.status.into_iter().next().ok_or_else(|| "status missing in BlastRadiusQuery".to_string())?,
+            progress: intermediate_rep.progress.into_iter().next().ok_or_else(|| "progress missing in BlastRadiusQuery".to_string())?,
+            created_at: intermediate_rep.created_at.into_iter().next().ok_or_else(|| "created_at missing in BlastRadiusQuery".to_string())?,
+            completed_at: intermediate_rep.completed_at.into_iter().next(),
+            checked_at: intermediate_rep.checked_at.into_iter().next(),
+            failure: intermediate_rep.failure.into_iter().next(),
+            counts: intermediate_rep.counts.into_iter().next().ok_or_else(|| "counts missing in BlastRadiusQuery".to_string())?,
+            vulnerability: intermediate_rep.vulnerability.into_iter().next(),
+            packages: intermediate_rep.packages.into_iter().next().ok_or_else(|| "packages missing in BlastRadiusQuery".to_string())?,
+            findings: intermediate_rep.findings.into_iter().next().ok_or_else(|| "findings missing in BlastRadiusQuery".to_string())?,
+            software: intermediate_rep.software.into_iter().next().ok_or_else(|| "software missing in BlastRadiusQuery".to_string())?,
+            unmatched_places: intermediate_rep.unmatched_places.into_iter().next().ok_or_else(|| "unmatched_places missing in BlastRadiusQuery".to_string())?,
+            provenance: intermediate_rep.provenance.into_iter().next().ok_or_else(|| "provenance missing in BlastRadiusQuery".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<BlastRadiusQuery> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<BlastRadiusQuery>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<BlastRadiusQuery>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for BlastRadiusQuery - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusQuery> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <BlastRadiusQuery as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into BlastRadiusQuery - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct BlastRadiusQueryInput {
+    /// A vulnerability ID (a CVE ID or any alias, for example a GHSA ID), `name@version`, a version range `name@2.x` or `name@2.*`, or an image digest `sha256:<64 hex>`, alone or after `name@`. At most 300 characters.
+    #[serde(rename = "query")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub query: String,
+
+}
+
+
+
+impl BlastRadiusQueryInput {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(query: String, ) -> BlastRadiusQueryInput {
+        BlastRadiusQueryInput {
+ query,
+        }
+    }
+}
+
+/// Converts the BlastRadiusQueryInput value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for BlastRadiusQueryInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+
+            Some("query".to_string()),
+            Some(self.query.to_string()),
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a BlastRadiusQueryInput value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for BlastRadiusQueryInput {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub query: Vec<String>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing BlastRadiusQueryInput".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "query" => intermediate_rep.query.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing BlastRadiusQueryInput".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(BlastRadiusQueryInput {
+            query: intermediate_rep.query.into_iter().next().ok_or_else(|| "query missing in BlastRadiusQueryInput".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<BlastRadiusQueryInput> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<BlastRadiusQueryInput>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<BlastRadiusQueryInput>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for BlastRadiusQueryInput - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusQueryInput> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <BlastRadiusQueryInput as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into BlastRadiusQueryInput - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+/// The question as it was read.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct BlastRadiusQuestion {
+    #[serde(rename = "text")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub text: String,
+
+    /// Note: inline enums are not fully supported by openapi-generator
+    #[serde(rename = "kind")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub kind: String,
+
+    /// `vulnerability` only: the asked ID and the IDs that share a record with it, sorted. A finding with one of them is part of the answer.
+    #[serde(rename = "ids")]
+          #[validate(custom(function = "check_xss_vec_string"))]
+    pub ids: Vec<String>,
+
+}
+
+
+
+impl BlastRadiusQuestion {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(text: String, kind: String, ids: Vec<String>, ) -> BlastRadiusQuestion {
+        BlastRadiusQuestion {
+ text,
+ kind,
+ ids,
+        }
+    }
+}
+
+/// Converts the BlastRadiusQuestion value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for BlastRadiusQuestion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+
+            Some("text".to_string()),
+            Some(self.text.to_string()),
+
+
+            Some("kind".to_string()),
+            Some(self.kind.to_string()),
+
+
+            Some("ids".to_string()),
+            Some(self.ids.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")),
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a BlastRadiusQuestion value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for BlastRadiusQuestion {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub text: Vec<String>,
+            pub kind: Vec<String>,
+            pub ids: Vec<Vec<String>>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing BlastRadiusQuestion".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "text" => intermediate_rep.text.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "kind" => intermediate_rep.kind.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    "ids" => return std::result::Result::Err("Parsing a container in this style is not supported in BlastRadiusQuestion".to_string()),
+                    _ => return std::result::Result::Err("Unexpected key while parsing BlastRadiusQuestion".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(BlastRadiusQuestion {
+            text: intermediate_rep.text.into_iter().next().ok_or_else(|| "text missing in BlastRadiusQuestion".to_string())?,
+            kind: intermediate_rep.kind.into_iter().next().ok_or_else(|| "kind missing in BlastRadiusQuestion".to_string())?,
+            ids: intermediate_rep.ids.into_iter().next().ok_or_else(|| "ids missing in BlastRadiusQuestion".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<BlastRadiusQuestion> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<BlastRadiusQuestion>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<BlastRadiusQuestion>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for BlastRadiusQuestion - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusQuestion> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <BlastRadiusQuestion as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into BlastRadiusQuestion - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct BlastRadiusSoftware {
+    #[serde(rename = "software")]
+          #[validate(nested)]
+    pub software: models::Artifact,
+
+    #[serde(rename = "digest")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub digest: String,
+
+    /// Where it runs now, by cluster, namespace and workload; empty when it is not deployed.
+    #[serde(rename = "places")]
+          #[validate(nested)]
+    pub places: Vec<models::BlastRadiusPlace>,
+
+    /// The packages of the answer that it contains.
+    #[serde(rename = "packages")]
+          #[validate(nested)]
+    pub packages: Vec<models::BlastRadiusSoftwarePackage>,
+
+}
+
+
+
+impl BlastRadiusSoftware {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(software: models::Artifact, digest: String, places: Vec<models::BlastRadiusPlace>, packages: Vec<models::BlastRadiusSoftwarePackage>, ) -> BlastRadiusSoftware {
+        BlastRadiusSoftware {
+ software,
+ digest,
+ places,
+ packages,
+        }
+    }
+}
+
+/// Converts the BlastRadiusSoftware value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for BlastRadiusSoftware {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+            // Skipping software in query parameter serialization
+
+
+            Some("digest".to_string()),
+            Some(self.digest.to_string()),
+
+            // Skipping places in query parameter serialization
+
+            // Skipping packages in query parameter serialization
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a BlastRadiusSoftware value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for BlastRadiusSoftware {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub software: Vec<models::Artifact>,
+            pub digest: Vec<String>,
+            pub places: Vec<Vec<models::BlastRadiusPlace>>,
+            pub packages: Vec<Vec<models::BlastRadiusSoftwarePackage>>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing BlastRadiusSoftware".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "software" => intermediate_rep.software.push(<models::Artifact as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "digest" => intermediate_rep.digest.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    "places" => return std::result::Result::Err("Parsing a container in this style is not supported in BlastRadiusSoftware".to_string()),
+                    "packages" => return std::result::Result::Err("Parsing a container in this style is not supported in BlastRadiusSoftware".to_string()),
+                    _ => return std::result::Result::Err("Unexpected key while parsing BlastRadiusSoftware".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(BlastRadiusSoftware {
+            software: intermediate_rep.software.into_iter().next().ok_or_else(|| "software missing in BlastRadiusSoftware".to_string())?,
+            digest: intermediate_rep.digest.into_iter().next().ok_or_else(|| "digest missing in BlastRadiusSoftware".to_string())?,
+            places: intermediate_rep.places.into_iter().next().ok_or_else(|| "places missing in BlastRadiusSoftware".to_string())?,
+            packages: intermediate_rep.packages.into_iter().next().ok_or_else(|| "packages missing in BlastRadiusSoftware".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<BlastRadiusSoftware> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<BlastRadiusSoftware>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<BlastRadiusSoftware>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for BlastRadiusSoftware - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusSoftware> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <BlastRadiusSoftware as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into BlastRadiusSoftware - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct BlastRadiusSoftwareList {
+    /// Deployed first, then by name and version.
+    #[serde(rename = "items")]
+          #[validate(nested)]
+    pub items: Vec<models::BlastRadiusSoftware>,
+
+    #[serde(rename = "page")]
+          #[validate(nested)]
+    pub page: models::Page,
+
+}
+
+
+
+impl BlastRadiusSoftwareList {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(items: Vec<models::BlastRadiusSoftware>, page: models::Page, ) -> BlastRadiusSoftwareList {
+        BlastRadiusSoftwareList {
+ items,
+ page,
+        }
+    }
+}
+
+/// Converts the BlastRadiusSoftwareList value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for BlastRadiusSoftwareList {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+            // Skipping items in query parameter serialization
+
+            // Skipping page in query parameter serialization
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a BlastRadiusSoftwareList value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for BlastRadiusSoftwareList {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub items: Vec<Vec<models::BlastRadiusSoftware>>,
+            pub page: Vec<models::Page>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing BlastRadiusSoftwareList".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    "items" => return std::result::Result::Err("Parsing a container in this style is not supported in BlastRadiusSoftwareList".to_string()),
+                    #[allow(clippy::redundant_clone)]
+                    "page" => intermediate_rep.page.push(<models::Page as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing BlastRadiusSoftwareList".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(BlastRadiusSoftwareList {
+            items: intermediate_rep.items.into_iter().next().ok_or_else(|| "items missing in BlastRadiusSoftwareList".to_string())?,
+            page: intermediate_rep.page.into_iter().next().ok_or_else(|| "page missing in BlastRadiusSoftwareList".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<BlastRadiusSoftwareList> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<BlastRadiusSoftwareList>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<BlastRadiusSoftwareList>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for BlastRadiusSoftwareList - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusSoftwareList> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <BlastRadiusSoftwareList as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into BlastRadiusSoftwareList - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct BlastRadiusSoftwarePackage {
+    #[serde(rename = "package")]
+          #[validate(nested)]
+    pub package: models::FindingPackage,
+
+    #[serde(rename = "findings")]
+          #[validate(nested)]
+    pub findings: Vec<models::BlastRadiusFindingStatus>,
+
+}
+
+
+
+impl BlastRadiusSoftwarePackage {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(package: models::FindingPackage, findings: Vec<models::BlastRadiusFindingStatus>, ) -> BlastRadiusSoftwarePackage {
+        BlastRadiusSoftwarePackage {
+ package,
+ findings,
+        }
+    }
+}
+
+/// Converts the BlastRadiusSoftwarePackage value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for BlastRadiusSoftwarePackage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+            // Skipping package in query parameter serialization
+
+            // Skipping findings in query parameter serialization
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a BlastRadiusSoftwarePackage value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for BlastRadiusSoftwarePackage {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub package: Vec<models::FindingPackage>,
+            pub findings: Vec<Vec<models::BlastRadiusFindingStatus>>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing BlastRadiusSoftwarePackage".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "package" => intermediate_rep.package.push(<models::FindingPackage as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    "findings" => return std::result::Result::Err("Parsing a container in this style is not supported in BlastRadiusSoftwarePackage".to_string()),
+                    _ => return std::result::Result::Err("Unexpected key while parsing BlastRadiusSoftwarePackage".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(BlastRadiusSoftwarePackage {
+            package: intermediate_rep.package.into_iter().next().ok_or_else(|| "package missing in BlastRadiusSoftwarePackage".to_string())?,
+            findings: intermediate_rep.findings.into_iter().next().ok_or_else(|| "findings missing in BlastRadiusSoftwarePackage".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<BlastRadiusSoftwarePackage> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<BlastRadiusSoftwarePackage>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<BlastRadiusSoftwarePackage>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for BlastRadiusSoftwarePackage - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusSoftwarePackage> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <BlastRadiusSoftwarePackage as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into BlastRadiusSoftwarePackage - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+/// What the sources say about the vulnerability of the question, also when no software has it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct BlastRadiusVulnerability {
+    /// The key ID (the CVE ID when the vulnerability has one, else the original ID).
+    #[serde(rename = "id")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub id: String,
+
+    /// The same IDs as `query.ids`.
+    #[serde(rename = "aliases")]
+          #[validate(custom(function = "check_xss_vec_string"))]
+    pub aliases: Vec<String>,
+
+    /// The current KEV snapshot lists one of the IDs.
+    #[serde(rename = "kev")]
+    pub kev: bool,
+
+    #[serde(rename = "sentence")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub sentence: Option<models::IssueSentence>,
+
+    #[serde(rename = "details")]
+          #[validate(nested)]
+    pub details: models::IssueDetails,
+
+}
+
+
+
+impl BlastRadiusVulnerability {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(id: String, aliases: Vec<String>, kev: bool, details: models::IssueDetails, ) -> BlastRadiusVulnerability {
+        BlastRadiusVulnerability {
+ id,
+ aliases,
+ kev,
+ sentence: None,
+ details,
+        }
+    }
+}
+
+/// Converts the BlastRadiusVulnerability value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for BlastRadiusVulnerability {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+
+            Some("id".to_string()),
+            Some(self.id.to_string()),
+
+
+            Some("aliases".to_string()),
+            Some(self.aliases.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")),
+
+
+            Some("kev".to_string()),
+            Some(self.kev.to_string()),
+
+            // Skipping sentence in query parameter serialization
+
+            // Skipping details in query parameter serialization
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a BlastRadiusVulnerability value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for BlastRadiusVulnerability {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub id: Vec<String>,
+            pub aliases: Vec<Vec<String>>,
+            pub kev: Vec<bool>,
+            pub sentence: Vec<models::IssueSentence>,
+            pub details: Vec<models::IssueDetails>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing BlastRadiusVulnerability".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "id" => intermediate_rep.id.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    "aliases" => return std::result::Result::Err("Parsing a container in this style is not supported in BlastRadiusVulnerability".to_string()),
+                    #[allow(clippy::redundant_clone)]
+                    "kev" => intermediate_rep.kev.push(<bool as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "sentence" => intermediate_rep.sentence.push(<models::IssueSentence as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "details" => intermediate_rep.details.push(<models::IssueDetails as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing BlastRadiusVulnerability".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(BlastRadiusVulnerability {
+            id: intermediate_rep.id.into_iter().next().ok_or_else(|| "id missing in BlastRadiusVulnerability".to_string())?,
+            aliases: intermediate_rep.aliases.into_iter().next().ok_or_else(|| "aliases missing in BlastRadiusVulnerability".to_string())?,
+            kev: intermediate_rep.kev.into_iter().next().ok_or_else(|| "kev missing in BlastRadiusVulnerability".to_string())?,
+            sentence: intermediate_rep.sentence.into_iter().next(),
+            details: intermediate_rep.details.into_iter().next().ok_or_else(|| "details missing in BlastRadiusVulnerability".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<BlastRadiusVulnerability> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<BlastRadiusVulnerability>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<BlastRadiusVulnerability>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for BlastRadiusVulnerability - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusVulnerability> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <BlastRadiusVulnerability as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into BlastRadiusVulnerability - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
 
 
 /// The bootstrap admin; the password is never part of an answer.
@@ -10607,7 +12653,7 @@ impl std::str::FromStr for FindingSource {
 }
 
 
-/// The age of one source. `vulnerability_db`: the current DB's build time, stale after its threshold, when there is none, or when its last update failed. `sbom_index`: the oldest connection's last enumeration, stale after 4 re-enumeration intervals. `kev`, `epss`, `cve_list`, `osv` and `end_of_life`: the last successful check of the source (else its newest snapshot's retrieval), stale after its threshold, when there is no snapshot, or when its last fetch or validation failed; `end_of_life` is listed only by Software detail. `bundle` (air-gapped only, listed last): the newest imported offline bundle's creation time, stale after the bundle threshold, when none was imported, or when the last import failed. Thresholds are chart values: each daily feed 48 h by default (`control-plane.freshness.staleAfter`); air-gapped, every feed uses the bundle threshold, 7 days by default (`control-plane.freshness.bundleStaleAfter`).
+/// The age of one source. `vulnerability_db`: the current DB's build time, stale after its threshold, when there is none, or when its last update failed. `sbom_index`: the oldest connection's last enumeration, stale after 4 re-enumeration intervals. `kev`, `epss`, `cve_list`, `osv` and `end_of_life`: the last successful check of the source (else its newest snapshot's retrieval), stale after its threshold, when there is no snapshot, or when its last fetch or validation failed; `end_of_life` is listed only by Software detail. `bundle` (air-gapped only, listed last): the newest imported offline bundle's creation time, stale after the bundle threshold, when none was imported, or when the last import failed. `live_inventory` (a blast-radius answer only): the last heartbeat of the cluster that was heard longest ago, stale while a cluster is not reporting (`provenance.caveats` names each one). Thresholds are chart values: each daily feed 48 h by default (`control-plane.freshness.staleAfter`); air-gapped, every feed uses the bundle threshold, 7 days by default (`control-plane.freshness.bundleStaleAfter`).
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
 #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
 pub struct FreshnessFeed {
@@ -12642,6 +14688,181 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<OidcRoleMapp
 
 
 
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct OperationProgress {
+    #[serde(rename = "done")]
+    pub done: i64,
+
+    #[serde(rename = "total")]
+    pub total: i64,
+
+}
+
+
+
+impl OperationProgress {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(done: i64, total: i64, ) -> OperationProgress {
+        OperationProgress {
+ done,
+ total,
+        }
+    }
+}
+
+/// Converts the OperationProgress value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for OperationProgress {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+
+            Some("done".to_string()),
+            Some(self.done.to_string()),
+
+
+            Some("total".to_string()),
+            Some(self.total.to_string()),
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a OperationProgress value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for OperationProgress {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub done: Vec<i64>,
+            pub total: Vec<i64>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing OperationProgress".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "done" => intermediate_rep.done.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "total" => intermediate_rep.total.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing OperationProgress".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(OperationProgress {
+            done: intermediate_rep.done.into_iter().next().ok_or_else(|| "done missing in OperationProgress".to_string())?,
+            total: intermediate_rep.total.into_iter().next().ok_or_else(|| "total missing in OperationProgress".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<OperationProgress> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<OperationProgress>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<OperationProgress>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for OperationProgress - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<OperationProgress> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <OperationProgress as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into OperationProgress - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+/// The state of a long operation; only a `running` one changes.
+/// Enumeration of values.
+/// Since this enum's variants do not hold data, we can easily define them as `#[repr(C)]`
+/// which helps with FFI.
+#[allow(non_camel_case_types, clippy::large_enum_variant)]
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "conversion", derive(frunk_enum_derive::LabelledGenericEnum))]
+pub enum OperationStatus {
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "completed")]
+    Completed,
+    #[serde(rename = "failed")]
+    Failed,
+}
+
+impl validator::Validate for OperationStatus
+{
+    fn validate(&self) -> std::result::Result<(), validator::ValidationErrors> {
+        std::result::Result::Ok(())
+    }
+}
+
+impl std::fmt::Display for OperationStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match *self {
+            OperationStatus::Running => write!(f, "running"),
+            OperationStatus::Completed => write!(f, "completed"),
+            OperationStatus::Failed => write!(f, "failed"),
+        }
+    }
+}
+
+impl std::str::FromStr for OperationStatus {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        match s {
+            "running" => std::result::Result::Ok(OperationStatus::Running),
+            "completed" => std::result::Result::Ok(OperationStatus::Completed),
+            "failed" => std::result::Result::Ok(OperationStatus::Failed),
+            _ => std::result::Result::Err(format!(r#"Value not valid: {s}"#)),
+        }
+    }
+}
+
+
 /// One input of the order, from the snapshot that was read. Without `value` the source has none for the finding group; without `version` too, no data of the source is loaded.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
 #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
@@ -14248,7 +16469,7 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<Provenance> 
 
 
 
-/// One tool or feed version behind the checked artifacts. `at` is the latest SBOM (syft) or scan (grype) with it, or when the DB (grype_db) or the newest enrichment snapshot (kev, epss, cve_list, osv, end_of_life) was retrieved. In the posture answer, the enrichment sources are listed for every checked artifact, whose finding groups join their snapshots and records at read time. `end_of_life` (endoflife.date) is listed only by Software detail, whose packages join it at read time; its `count` is 1 when the artifact has a stored SBOM.
+/// One tool or feed version behind the checked artifacts. `at` is the latest SBOM (syft) or scan (grype) with it, or when the DB (grype_db) or the newest enrichment snapshot (kev, epss, cve_list, osv, end_of_life) was retrieved. In the posture answer, the enrichment sources are listed for every checked artifact, whose finding groups join their snapshots and records at read time. `end_of_life` (endoflife.date) is listed only by Software detail, whose packages join it at read time; its `count` is 1 when the artifact has a stored SBOM. `live_inventory` is listed only by a blast-radius answer: `version` is the protocol of the cluster agents' reports, `count` the clusters that have reported and `at` the newest heartbeat.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
 #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
 pub struct ProvenanceSource {

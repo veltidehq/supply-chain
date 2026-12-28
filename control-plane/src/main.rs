@@ -2,6 +2,7 @@
 
 mod agentgw;
 mod auth;
+mod blastradius;
 mod blob;
 mod commands;
 mod enrichment;
@@ -323,6 +324,24 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
     tokio::spawn(reeval.follow());
     tokio::spawn(graph::Graph::new(pool.clone()).follow(graph_check));
     tokio::spawn(scan::follow_osv(pool.clone(), osv_mode));
+    let posture = posture::Posture::new(
+        pool.clone(),
+        feeds.clone(),
+        enrichment.clone(),
+        reenumerate,
+        agent_settings.clone(),
+        thresholds,
+        osv_mode,
+    );
+    let software = inventory::Software::new(
+        pool.clone(),
+        queue.clone(),
+        feeds.clone(),
+        enrichment.clone(),
+        reenumerate,
+        &agent_settings,
+        &thresholds,
+    );
     let api = httpapi::Api {
         readiness: health::Readiness::new(
             pool.clone(),
@@ -335,28 +354,18 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
         auth: auth::Auth::new(auth_config, pool.clone()).context("OIDC client")?,
         preferences: preferences::Store::new(pool.clone()),
         ledger: evidence::Ledger::new(pool.clone(), seal),
-        bundles: feeds::bundle::Importer::from_env(feeds.clone(), enrichment.clone())
+        bundles: feeds::bundle::Importer::from_env(feeds.clone(), enrichment)
             .map_err(anyhow::Error::msg)?,
-        posture: posture::Posture::new(
+        blast_radius: blastradius::BlastRadius::new(
             pool.clone(),
+            posture.clone(),
             feeds.clone(),
-            enrichment.clone(),
-            reenumerate,
-            agent_settings.clone(),
-            thresholds,
-            osv_mode,
+            software.clone(),
         ),
+        posture,
         issues: posture::Issues::new(pool.clone()),
         triage: triage::Triage::new(pool.clone(), store.clone()),
-        software: inventory::Software::new(
-            pool.clone(),
-            queue.clone(),
-            feeds,
-            enrichment,
-            reenumerate,
-            &agent_settings,
-            &thresholds,
-        ),
+        software,
         storage: health::Storage::new(pool, capacity, storage.warn_percent, checkpoint_failure),
         agents,
         inventory,

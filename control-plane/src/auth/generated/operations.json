@@ -234,6 +234,24 @@
     "ci_token": false
   },
   {
+    "method": "POST",
+    "path": "/api/v1/blast-radius-queries",
+    "operation_id": "createBlastRadiusQuery",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/blast-radius-queries/{id}",
+    "operation_id": "getBlastRadiusQuery",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
     "method": "GET",
     "path": "/api/v1/vex",
     "operation_id": "exportVex",

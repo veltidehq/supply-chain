@@ -95,6 +95,24 @@ pub(super) fn api(address_attempts: usize) -> Api {
         },
         store.clone(),
     );
+    let posture = crate::posture::Posture::new(
+        pool.clone(),
+        feeds.clone(),
+        crate::enrichment::Enrichment::new(pool.clone()),
+        minutes,
+        agents.clone(),
+        crate::posture::freshness::Thresholds::default(),
+        crate::enrichment::OsvMode::default(),
+    );
+    let software = crate::inventory::Software::new(
+        pool.clone(),
+        queue.clone(),
+        feeds.clone(),
+        crate::enrichment::Enrichment::new(pool.clone()),
+        minutes,
+        &agents,
+        &crate::posture::freshness::Thresholds::default(),
+    );
     Api {
         readiness: Readiness::new(pool.clone(), store.clone(), "127.0.0.1:9".to_owned(), 1),
         air_gapped: false,
@@ -113,26 +131,16 @@ pub(super) fn api(address_attempts: usize) -> Api {
             crate::enrichment::Enrichment::new(pool.clone()),
         )
         .unwrap(),
-        posture: crate::posture::Posture::new(
+        blast_radius: crate::blastradius::BlastRadius::new(
             pool.clone(),
+            posture.clone(),
             feeds.clone(),
-            crate::enrichment::Enrichment::new(pool.clone()),
-            minutes,
-            agents.clone(),
-            crate::posture::freshness::Thresholds::default(),
-            crate::enrichment::OsvMode::default(),
+            software.clone(),
         ),
+        posture,
         issues: crate::posture::Issues::new(pool.clone()),
         triage: crate::triage::Triage::new(pool.clone(), store.clone()),
-        software: crate::inventory::Software::new(
-            pool.clone(),
-            queue.clone(),
-            feeds,
-            crate::enrichment::Enrichment::new(pool.clone()),
-            minutes,
-            &agents,
-            &crate::posture::freshness::Thresholds::default(),
-        ),
+        software,
         agents: crate::agentgw::Gateway::new(
             pool.clone(),
             crate::keyring::MasterKeys::new(&hex::encode(password), None).unwrap(),

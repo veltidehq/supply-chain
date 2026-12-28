@@ -937,6 +937,129 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/blast-radius-queries:
+    post:
+      operationId: createBlastRadiusQuery
+      x-supply-chain-role: auditor
+      tags:
+        - blast-radius
+      summary: Ask which software has a vulnerability or a package, or what an image digest has, and where it runs
+      description: >-
+        A long operation (ARCH33): the answer is `completed` when it is ready within 1.5 s, else `running`
+        with what is read so far (later when the coverage itself takes longer), and `getBlastRadiusQuery` reads it again. Nothing is stored in the
+        database: an answer stays in memory for 10 minutes, and at most 32 answers.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BlastRadiusQueryInput'
+      responses:
+        '200':
+          description: The question and its answer so far, with the first page of findings and software.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlastRadiusQuery'
+        '400':
+          description: The body is not JSON or has no text `query` (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: The body is not `application/json` (code `unsupported_media_type`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: >-
+            The text is not a question that can be asked (code `invalid_identifier`), or the vulnerability
+            data has no record of the vulnerability or of any alias of it (code `no_vulnerability_record`,
+            with `id`, `db_version`, `sources` and `freshness` in `details`). It never means that no
+            software has it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/blast-radius-queries/{id}:
+    get:
+      operationId: getBlastRadiusQuery
+      x-supply-chain-role: auditor
+      tags:
+        - blast-radius
+      summary: Read a blast-radius answer again, or another page of its findings or software
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The `id` that the question got.
+          schema:
+            type: string
+            format: uuid
+        - name: findings_cursor
+          in: query
+          required: false
+          description: The `findings.page.next_cursor` of this answer; the first page when omitted.
+          schema:
+            type: string
+            maxLength: 2048
+        - name: software_cursor
+          in: query
+          required: false
+          description: The `software.page.next_cursor` of this answer; the first page when omitted.
+          schema:
+            type: string
+            maxLength: 2048
+        - name: limit
+          in: query
+          required: false
+          description: Findings, and pieces of software, per page; 25 when omitted.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: The question and its answer so far.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlastRadiusQuery'
+        '400':
+          description: A cursor is not one that this answer gave, or the limit is not valid (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No answer has this ID now; ask again (code `not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: >-
+            The vulnerability data has no record of the vulnerability (code `no_vulnerability_record`), found
+            after the first response; the same envelope as that of the question.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/vex:
     get:
       operationId: exportVex
@@ -2494,7 +2617,9 @@ components:
         osv, end_of_life) was retrieved. In the posture answer, the enrichment sources are listed for every
         checked artifact, whose finding groups join their snapshots and records at read time. `end_of_life`
         (endoflife.date) is listed only by Software detail, whose packages join it at read time; its
-        `count` is 1 when the artifact has a stored SBOM.
+        `count` is 1 when the artifact has a stored SBOM. `live_inventory` is listed only by a blast-radius answer:
+        `version` is the protocol of the cluster agents' reports, `count` the clusters that have reported
+        and `at` the newest heartbeat.
       type: object
       required:
         - name
@@ -2512,6 +2637,7 @@ components:
             - cve_list
             - osv
             - end_of_life
+            - live_inventory
         version:
           type: string
         count:
@@ -2609,6 +2735,8 @@ components:
         validation failed; `end_of_life` is listed only by Software detail.
         `bundle` (air-gapped only, listed last): the newest imported offline bundle's creation time,
         stale after the bundle threshold, when none was imported, or when the last import failed.
+        `live_inventory` (a blast-radius answer only): the last heartbeat of the cluster that was heard
+        longest ago, stale while a cluster is not reporting (`provenance.caveats` names each one).
         Thresholds are chart values: each daily feed 48 h by default (`control-plane.freshness.staleAfter`);
         air-gapped, every feed uses the bundle threshold, 7 days by default
         (`control-plane.freshness.bundleStaleAfter`).
@@ -2628,6 +2756,7 @@ components:
             - osv
             - end_of_life
             - bundle
+            - live_inventory
         as_of:
           description: Absent when the source has no data yet.
           type: string
@@ -4041,6 +4170,317 @@ components:
             The copies still count; they read as of this time.
           type: string
           format: date-time
+    OperationStatus:
+      description: The state of a long operation; only a `running` one changes.
+      type: string
+      enum:
+        - running
+        - completed
+        - failed
+    OperationProgress:
+      type: object
+      required:
+        - done
+        - total
+      properties:
+        done:
+          type: integer
+          format: int64
+        total:
+          type: integer
+          format: int64
+    BlastRadiusQueryInput:
+      type: object
+      required:
+        - query
+      properties:
+        query:
+          description: >-
+            A vulnerability ID (a CVE ID or any alias, for example a GHSA ID), `name@version`, a version range
+            `name@2.x` or `name@2.*`, or an image digest `sha256:<64 hex>`, alone or after `name@`. At most
+            300 characters.
+          type: string
+    BlastRadiusQuery:
+      description: >-
+        A blast-radius question and its answer so far (FR17), from one snapshot of the database. While it is
+        `running` the counts and lists hold what is read so far, so a 0 is an answer only when the status is
+        `completed`; the counts are then scoped by `provenance.coverage`.
+      type: object
+      required:
+        - id
+        - query
+        - status
+        - progress
+        - created_at
+        - counts
+        - packages
+        - findings
+        - software
+        - unmatched_places
+        - provenance
+      properties:
+        id:
+          type: string
+          format: uuid
+        query:
+          $ref: '#/components/schemas/BlastRadiusQuestion'
+        status:
+          $ref: '#/components/schemas/OperationStatus'
+        progress:
+          description: >-
+            Software: `total` is what the question can cover (checked software for a vulnerability, software
+            with an SBOM for a package, software in scope for a digest) and `done` is `total` without
+            the affected software that is not read yet. The findings can still follow, so only
+            `status` says that the answer is complete.
+          allOf:
+            - $ref: '#/components/schemas/OperationProgress'
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          description: When it completed or failed; absent while it runs.
+          type: string
+          format: date-time
+        checked_at:
+          description: The latest finished check of any software in scope; absent before the first.
+          type: string
+          format: date-time
+        failure:
+          description: '`failed` only: why, in plain words. The lists then hold what was read before it.'
+          type: string
+        counts:
+          $ref: '#/components/schemas/BlastRadiusCounts'
+        vulnerability:
+          $ref: '#/components/schemas/BlastRadiusVulnerability'
+        packages:
+          description: The packages of the answer by name, version and type, without pages.
+          type: array
+          items:
+            $ref: '#/components/schemas/BlastRadiusPackage'
+        findings:
+          $ref: '#/components/schemas/BlastRadiusFindingList'
+        software:
+          $ref: '#/components/schemas/BlastRadiusSoftwareList'
+        unmatched_places:
+          description: >-
+            The places that run the digest of the question while no software in scope has it; 100 at
+            most. Empty for every other question.
+          type: array
+          items:
+            $ref: '#/components/schemas/BlastRadiusPlace'
+        provenance:
+          $ref: '#/components/schemas/Provenance'
+    BlastRadiusQuestion:
+      description: The question as it was read.
+      type: object
+      required:
+        - text
+        - kind
+        - ids
+      properties:
+        text:
+          type: string
+        kind:
+          type: string
+          enum:
+            - vulnerability
+            - package
+            - digest
+        ids:
+          description: >-
+            `vulnerability` only: the asked ID and the IDs that share a record with it, sorted. A finding with
+            one of them is part of the answer.
+          type: array
+          items:
+            type: string
+    BlastRadiusCounts:
+      description: >-
+        The whole answer, not one page. `deployed`, `not_deployed` and `copies` are absent before any
+        cluster agent has reported.
+      type: object
+      required:
+        - software
+        - packages
+        - findings
+      properties:
+        software:
+          type: integer
+          format: int64
+        deployed:
+          type: integer
+          format: int64
+        not_deployed:
+          type: integer
+          format: int64
+        copies:
+          description: The running containers of the software of the answer, each one time.
+          type: integer
+          format: int64
+        packages:
+          type: integer
+          format: int64
+        findings:
+          description: Finding groups.
+          type: integer
+          format: int64
+    BlastRadiusVulnerability:
+      description: What the sources say about the vulnerability of the question, also when no software has it.
+      type: object
+      required:
+        - id
+        - aliases
+        - kev
+        - details
+      properties:
+        id:
+          description: The key ID (the CVE ID when the vulnerability has one, else the original ID).
+          type: string
+        aliases:
+          description: The same IDs as `query.ids`.
+          type: array
+          items:
+            type: string
+        kev:
+          description: The current KEV snapshot lists one of the IDs.
+          type: boolean
+        sentence:
+          $ref: '#/components/schemas/IssueSentence'
+        details:
+          $ref: '#/components/schemas/IssueDetails'
+    BlastRadiusPackage:
+      type: object
+      required:
+        - package
+        - software
+        - findings
+      properties:
+        package:
+          $ref: '#/components/schemas/FindingPackage'
+        software:
+          description: The software of the answer that contains it.
+          type: integer
+          format: int64
+        findings:
+          description: The finding groups of the answer on it.
+          type: integer
+          format: int64
+    BlastRadiusFindingList:
+      type: object
+      required:
+        - items
+        - page
+      properties:
+        items:
+          description: In the order of the findings list.
+          type: array
+          items:
+            $ref: '#/components/schemas/BlastRadiusFinding'
+        page:
+          $ref: '#/components/schemas/Page'
+    BlastRadiusFinding:
+      type: object
+      required:
+        - issue
+        - vendor_claims
+      properties:
+        issue:
+          description: The finding group over all its places in the fleet.
+          allOf:
+            - $ref: '#/components/schemas/FindingGroup'
+        vendor_claims:
+          description: The current claims of vendors about it, as the finding's detail gives them.
+          type: array
+          items:
+            $ref: '#/components/schemas/VendorClaim'
+    BlastRadiusSoftwareList:
+      type: object
+      required:
+        - items
+        - page
+      properties:
+        items:
+          description: Deployed first, then by name and version.
+          type: array
+          items:
+            $ref: '#/components/schemas/BlastRadiusSoftware'
+        page:
+          $ref: '#/components/schemas/Page'
+    BlastRadiusSoftware:
+      type: object
+      required:
+        - software
+        - digest
+        - places
+        - packages
+      properties:
+        software:
+          $ref: '#/components/schemas/Artifact'
+        digest:
+          type: string
+        places:
+          description: Where it runs now, by cluster, namespace and workload; empty when it is not deployed.
+          type: array
+          items:
+            $ref: '#/components/schemas/BlastRadiusPlace'
+        packages:
+          description: The packages of the answer that it contains.
+          type: array
+          items:
+            $ref: '#/components/schemas/BlastRadiusSoftwarePackage'
+    BlastRadiusSoftwarePackage:
+      type: object
+      required:
+        - package
+        - findings
+      properties:
+        package:
+          $ref: '#/components/schemas/FindingPackage'
+        findings:
+          type: array
+          items:
+            $ref: '#/components/schemas/BlastRadiusFindingStatus'
+    BlastRadiusFindingStatus:
+      description: One finding group at one piece of software.
+      type: object
+      required:
+        - id
+        - vulnerability_id
+        - status
+      properties:
+        id:
+          description: The `id` of the finding group.
+          type: string
+        vulnerability_id:
+          type: string
+        status:
+          description: The review status that applies at this software.
+          allOf:
+            - $ref: '#/components/schemas/TriageStatus'
+    BlastRadiusPlace:
+      description: One workload with running copies.
+      type: object
+      required:
+        - cluster_id
+        - cluster
+        - namespace
+        - workload_kind
+        - workload_name
+        - copies
+      properties:
+        cluster_id:
+          type: string
+          format: uuid
+        cluster:
+          type: string
+        namespace:
+          type: string
+        workload_kind:
+          type: string
+        workload_name:
+          type: string
+        copies:
+          type: integer
+          format: int64
     ArtifactPackageCounts:
       description: >-
         The packages of the stored SBOM; `direct` are those no other package depends on, absent when

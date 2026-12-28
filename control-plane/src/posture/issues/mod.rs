@@ -5,6 +5,7 @@ mod api;
 mod counts;
 mod details;
 mod explained;
+mod given;
 mod row;
 mod sentence;
 mod store;
@@ -15,6 +16,8 @@ use supply_chain_httpapi::models::{self, SeverityGroup, TriageStatus};
 
 use super::{Error, time};
 use crate::triage;
+use details::Described;
+pub(crate) use given::{Key, Stored, described_by, groups, ordered, retrieved, vulnerability};
 use row::Row;
 pub(crate) use row::id as issue_id;
 use store::{After, Filters};
@@ -195,8 +198,13 @@ fn item(row: Row) -> Result<models::FindingGroup, Error> {
         sources,
     );
     issue.artifact_status = row.artifact_status.as_deref().map(status).transpose()?;
-    issue.sentence = details::sentence(&row)?;
-    issue.details = Some(details::details(&row)?);
+    let described = Described {
+        description: row.description.as_deref(),
+        cvss: row.cvss.as_deref(),
+        retrieved_us: row.retrieved_us,
+    };
+    issue.sentence = details::sentence(described, &row.records)?;
+    issue.details = Some(details::details(&row.aliases, described, &row.records)?);
     issue.decision = row.decision.0.map(triage::Decision::model).transpose()?;
     Ok(issue)
 }

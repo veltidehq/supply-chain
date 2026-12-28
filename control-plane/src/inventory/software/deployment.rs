@@ -15,6 +15,8 @@ use crate::{inventory::Error, posture::time};
 
 /// A copy: an open row (`k`) in a cluster (`cl`) that is not revoked; stale and disconnected count.
 pub(crate) const COPY: &str = "k.ended_at IS NULL AND cl.revoked_at IS NULL";
+/// The most locations of one digest that a read gives.
+pub(crate) const MOST_LOCATIONS: usize = 100;
 /// When a row stopped: its end, or the revocation of its cluster for an open row.
 const END: &str = "coalesce(k.ended_at, cl.revoked_at)";
 
@@ -114,7 +116,7 @@ pub struct Location {
     pub as_of_us: Option<i64>,
 }
 
-/// The locations of `digest`: running ones first by name, then past ones by the latest end; 100 at most.
+/// The locations of `digest`: running ones first by name, then past ones by the latest end; `MOST_LOCATIONS` at most.
 /// While it has copies, last seen is the cluster's last heartbeat, else its newest copy's first sighting.
 pub async fn locations(
     connection: &mut PgConnection,
@@ -133,7 +135,7 @@ pub async fn locations(
          LEFT JOIN agentgw.heartbeats h ON h.cluster_id = k.cluster_id WHERE k.digest = $1 \
          GROUP BY k.cluster_id, cl.name, k.namespace, k.workload_kind, k.workload_name) l \
          ORDER BY copies > 0 DESC, CASE WHEN copies = 0 THEN last_end_us END DESC NULLS LAST, \
-         cluster, namespace, workload_kind, workload_name LIMIT 100",
+         cluster, namespace, workload_kind, workload_name LIMIT {MOST_LOCATIONS}",
         micros("min(k.first_seen_at)"),
         micros(&format!(
             "coalesce(max(h.last_heartbeat_at), max(k.first_seen_at) FILTER (WHERE {COPY}))"

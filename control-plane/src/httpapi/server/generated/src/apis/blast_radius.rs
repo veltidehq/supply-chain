@@ -1,0 +1,96 @@
+use async_trait::async_trait;
+use axum::extract::*;
+use axum_extra::extract::CookieJar;
+use bytes::Bytes;
+use headers::Host;
+use http::Method;
+use serde::{Deserialize, Serialize};
+
+use crate::{models, types::*};
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[must_use]
+#[allow(clippy::large_enum_variant)]
+pub enum CreateBlastRadiusQueryResponse {
+    /// The question and its answer so far, with the first page of findings and software.
+    Status200_TheQuestionAndItsAnswerSoFar
+    (models::BlastRadiusQuery)
+    ,
+    /// The body is not JSON or has no text `query` (code `invalid_request`).
+    Status400_TheBodyIsNotJSONOrHasNoText
+    (models::Error)
+    ,
+    /// No valid session (code `unauthenticated`).
+    Status401_NoValidSession
+    (models::Error)
+    ,
+    /// The body is not `application/json` (code `unsupported_media_type`).
+    Status415_TheBodyIsNot
+    (models::Error)
+    ,
+    /// The text is not a question that can be asked (code `invalid_identifier`), or the vulnerability data has no record of the vulnerability or of any alias of it (code `no_vulnerability_record`, with `id`, `db_version`, `sources` and `freshness` in `details`). It never means that no software has it.
+    Status422_TheTextIsNotAQuestionThatCanBeAsked
+    (models::Error)
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[must_use]
+#[allow(clippy::large_enum_variant)]
+pub enum GetBlastRadiusQueryResponse {
+    /// The question and its answer so far.
+    Status200_TheQuestionAndItsAnswerSoFar
+    (models::BlastRadiusQuery)
+    ,
+    /// A cursor is not one that this answer gave, or the limit is not valid (code `invalid_request`).
+    Status400_ACursorIsNotOneThatThisAnswerGave
+    (models::Error)
+    ,
+    /// No valid session (code `unauthenticated`).
+    Status401_NoValidSession
+    (models::Error)
+    ,
+    /// No answer has this ID now; ask again (code `not_found`).
+    Status404_NoAnswerHasThisIDNow
+    (models::Error)
+    ,
+    /// The vulnerability data has no record of the vulnerability (code `no_vulnerability_record`), found after the first response; the same envelope as that of the question.
+    Status422_TheVulnerabilityDataHasNoRecordOfTheVulnerability
+    (models::Error)
+}
+
+
+
+
+/// BlastRadius
+#[async_trait]
+#[allow(clippy::ptr_arg)]
+pub trait BlastRadius<E: std::fmt::Debug + Send + Sync + 'static = ()>: super::ErrorHandler<E> {
+    type Claims;
+
+    /// Ask which software has a vulnerability or a package, or what an image digest has, and where it runs.
+    ///
+    /// CreateBlastRadiusQuery - POST /api/v1/blast-radius-queries
+    async fn create_blast_radius_query(
+    &self,
+    
+    method: &Method,
+    host: &Host,
+    cookies: &CookieJar,
+        claims: &Self::Claims,
+            body: &models::BlastRadiusQueryInput,
+    ) -> Result<CreateBlastRadiusQueryResponse, E>;
+
+    /// Read a blast-radius answer again, or another page of its findings or software.
+    ///
+    /// GetBlastRadiusQuery - GET /api/v1/blast-radius-queries/{id}
+    async fn get_blast_radius_query(
+    &self,
+    
+    method: &Method,
+    host: &Host,
+    cookies: &CookieJar,
+        claims: &Self::Claims,
+      path_params: &models::GetBlastRadiusQueryPathParams,
+      query_params: &models::GetBlastRadiusQueryQueryParams,
+    ) -> Result<GetBlastRadiusQueryResponse, E>;
+}

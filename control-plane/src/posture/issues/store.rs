@@ -12,7 +12,7 @@ use super::{
     super::Error,
     counts::{self, Counts},
     rank_of,
-    row::{Row, id, select},
+    row::{Row, SNAPSHOT_IDS, id, select},
 };
 use crate::{
     enrichment::records::IN_SCOPE,
@@ -29,14 +29,14 @@ use crate::{
 /// the finding-wide status, and `artifact_status` that of the place on `artifact`.
 /// `artifact` and `search` are filters, each a placeholder or `NULL`: `on_artifact` is NULL without the
 /// first, `matches` true without the second. `strpos`, never a pattern, so `%` and `_` are characters.
-fn listed(artifact: &str, search: &str) -> String {
+/// `only` is empty, or a condition (`AND …`) on the key of the finding `f` that keeps whole issues.
+pub fn listed(artifact: &str, search: &str, only: &str) -> String {
     let (ranked, decided, applied) = (ranked("grouped"), triage::decided(), triage::applied("p"));
     format!(
-        "WITH snapshot_ids AS (SELECT max(id) FILTER (WHERE source = 'kev') AS kev, \
-     max(id) FILTER (WHERE source = 'epss') AS epss FROM enrichment.snapshots), \
+        "WITH {SNAPSHOT_IDS}, \
      alias_lists AS (SELECT d.aliases, bool_or(k.cve_id IS NOT NULL) AS kev, max(e.value) AS epss, \
      bool_or(strpos(lower(alias), lower({search}::text)) > 0) AS matches \
-     FROM (SELECT DISTINCT aliases FROM scan.findings) d CROSS JOIN LATERAL unnest(d.aliases) AS alias \
+     FROM (SELECT DISTINCT f.aliases FROM scan.findings f WHERE true {only}) d CROSS JOIN LATERAL unnest(d.aliases) AS alias \
      LEFT JOIN enrichment.kev k ON k.snapshot_id = (SELECT kev FROM snapshot_ids) \
      AND k.cve_id = alias \
      LEFT JOIN enrichment.epss e ON e.snapshot_id = (SELECT epss FROM snapshot_ids) \
@@ -47,7 +47,7 @@ fn listed(artifact: &str, search: &str) -> String {
      bool_or(l.matches) AS alias_matches, 'vulnerability'::text AS kind \
      FROM scan.findings f JOIN inventory.artifacts a ON a.id = f.artifact_id \
      LEFT JOIN alias_lists l ON l.aliases = f.aliases \
-     WHERE a.removed_at IS NULL AND a.connection_id IS NOT NULL \
+     WHERE a.removed_at IS NULL AND a.connection_id IS NOT NULL {only} \
      GROUP BY f.artifact_id, f.vulnerability_id, f.package_type, f.package_name, f.package_version), \
      {decided}, \
      grouped AS (SELECT vulnerability_id, package_type, package_name, package_version, \
@@ -169,7 +169,7 @@ pub async fn read(
     limit: i64,
     filters: &Filters,
 ) -> Result<(Vec<Row>, Counts), Error> {
-    let listed = listed("$2", "$6");
+    let listed = listed("$2", "$6", "");
     let count = format!("{listed}{}", counts::select());
     let list = format!("{listed}, {}", page());
     let mut transaction = snapshot(pool).await?;
@@ -230,7 +230,7 @@ pub async fn read_one(pool: &PgPool, issue: &str) -> Result<Option<One>, Error> 
          (SELECT count(*) FROM listed l WHERE {before}) AS position, \
          (SELECT count(*) FROM listed l WHERE l.rank = t.rank) AS group_size \
          FROM listed t WHERE {id} = $1) {select}",
-        listed = listed("NULL", "NULL"),
+        listed = listed("NULL", "NULL", ""),
         before = at_or_before("l", "t"),
         id = id("t"),
         select = select("NULL"),

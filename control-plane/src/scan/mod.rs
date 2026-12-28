@@ -6,7 +6,7 @@ mod grype;
 mod osv;
 mod store;
 
-pub use grype::Cvss;
+pub use grype::{Cvss, Score};
 pub use osv::follow as follow_osv;
 
 use std::{path::PathBuf, time::Duration};
