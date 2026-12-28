@@ -3644,7 +3644,7 @@ impl std::str::FromStr for AuthType {
 }
 
 
-/// The whole answer, not one page. `deployed`, `not_deployed` and `copies` are absent before any cluster agent has reported.
+/// The whole answer, not one page. `deployed`, `not_deployed`, `places` and `copies` are absent before any cluster agent has reported.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
 #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
 pub struct BlastRadiusCounts {
@@ -3659,6 +3659,11 @@ pub struct BlastRadiusCounts {
     #[serde(skip_serializing_if="Option::is_none")]
     pub not_deployed: Option<i64>,
 
+    /// The workloads that run software of the answer, each one time.
+    #[serde(rename = "places")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub places: Option<i64>,
+
     /// The running containers of the software of the answer, each one time.
     #[serde(rename = "copies")]
     #[serde(skip_serializing_if="Option::is_none")]
@@ -3666,6 +3671,10 @@ pub struct BlastRadiusCounts {
 
     #[serde(rename = "packages")]
     pub packages: i64,
+
+    /// The key IDs of its findings, each one time.
+    #[serde(rename = "vulnerabilities")]
+    pub vulnerabilities: i64,
 
     /// Finding groups.
     #[serde(rename = "findings")]
@@ -3686,13 +3695,15 @@ pub struct BlastRadiusCounts {
 
 impl BlastRadiusCounts {
     #[allow(clippy::new_without_default, clippy::too_many_arguments)]
-    pub fn new(software: i64, packages: i64, findings: i64, groups: models::SeverityGroupCounts, exploited: i64, ) -> BlastRadiusCounts {
+    pub fn new(software: i64, packages: i64, vulnerabilities: i64, findings: i64, groups: models::SeverityGroupCounts, exploited: i64, ) -> BlastRadiusCounts {
         BlastRadiusCounts {
  software,
  deployed: None,
  not_deployed: None,
+ places: None,
  copies: None,
  packages,
+ vulnerabilities,
  findings,
  groups,
  exploited,
@@ -3727,6 +3738,14 @@ impl std::fmt::Display for BlastRadiusCounts {
             }),
 
 
+            self.places.as_ref().map(|places| {
+                [
+                    "places".to_string(),
+                    places.to_string(),
+                ].join(",")
+            }),
+
+
             self.copies.as_ref().map(|copies| {
                 [
                     "copies".to_string(),
@@ -3737,6 +3756,10 @@ impl std::fmt::Display for BlastRadiusCounts {
 
             Some("packages".to_string()),
             Some(self.packages.to_string()),
+
+
+            Some("vulnerabilities".to_string()),
+            Some(self.vulnerabilities.to_string()),
 
 
             Some("findings".to_string()),
@@ -3768,8 +3791,10 @@ impl std::str::FromStr for BlastRadiusCounts {
             pub software: Vec<i64>,
             pub deployed: Vec<i64>,
             pub not_deployed: Vec<i64>,
+            pub places: Vec<i64>,
             pub copies: Vec<i64>,
             pub packages: Vec<i64>,
+            pub vulnerabilities: Vec<i64>,
             pub findings: Vec<i64>,
             pub groups: Vec<models::SeverityGroupCounts>,
             pub exploited: Vec<i64>,
@@ -3797,9 +3822,13 @@ impl std::str::FromStr for BlastRadiusCounts {
                     #[allow(clippy::redundant_clone)]
                     "not_deployed" => intermediate_rep.not_deployed.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
+                    "places" => intermediate_rep.places.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
                     "copies" => intermediate_rep.copies.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
                     "packages" => intermediate_rep.packages.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "vulnerabilities" => intermediate_rep.vulnerabilities.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
                     "findings" => intermediate_rep.findings.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
@@ -3819,8 +3848,10 @@ impl std::str::FromStr for BlastRadiusCounts {
             software: intermediate_rep.software.into_iter().next().ok_or_else(|| "software missing in BlastRadiusCounts".to_string())?,
             deployed: intermediate_rep.deployed.into_iter().next(),
             not_deployed: intermediate_rep.not_deployed.into_iter().next(),
+            places: intermediate_rep.places.into_iter().next(),
             copies: intermediate_rep.copies.into_iter().next(),
             packages: intermediate_rep.packages.into_iter().next().ok_or_else(|| "packages missing in BlastRadiusCounts".to_string())?,
+            vulnerabilities: intermediate_rep.vulnerabilities.into_iter().next().ok_or_else(|| "vulnerabilities missing in BlastRadiusCounts".to_string())?,
             findings: intermediate_rep.findings.into_iter().next().ok_or_else(|| "findings missing in BlastRadiusCounts".to_string())?,
             groups: intermediate_rep.groups.into_iter().next().ok_or_else(|| "groups missing in BlastRadiusCounts".to_string())?,
             exploited: intermediate_rep.exploited.into_iter().next().ok_or_else(|| "exploited missing in BlastRadiusCounts".to_string())?,

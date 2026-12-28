@@ -7,6 +7,7 @@ use sqlx::PgPool;
 use crate::blackbox::{
     TestResult,
     blast_radius::{caveats, findings, groups, log4j, served, software},
+    decisions::LOG4J,
     deployment::{A, fleet},
     findings::{Finding, checked, finding, place},
     graph::followed,
@@ -65,6 +66,8 @@ async fn a_package_gives_all_software_with_it(superuser: PgPool) -> TestResult {
         ..Finding::new("CVE-2023-0286", "high")
     };
     finding(&mut sql, 1, &unrelated).await?;
+    // One vulnerability in two versions: two findings.
+    finding(&mut sql, 3, &log4j("CVE-2021-44228", "critical", "3.0")).await?;
     followed(&mut sql).await?;
 
     let range = server.answered(&auditor, "Log4J-core@2.x")?;
@@ -88,10 +91,14 @@ async fn a_package_gives_all_software_with_it(superuser: PgPool) -> TestResult {
     );
     assert_eq!(
         range["counts"],
-        json!({ "software": 2, "packages": 2, "findings": 2, "groups": groups(&[("critical", 1), ("medium", 1)]), "exploited": 0 })
+        json!({ "software": 2, "packages": 2, "vulnerabilities": 2, "findings": 2, "groups": groups(&[("critical", 1), ("medium", 1)]), "exploited": 0 })
     );
     assert_eq!(range["packages"][1]["findings"], 0);
     assert!(range.get("vulnerability").is_none());
+
+    let extra = server.answered(&auditor, LOG4J)?;
+    assert_eq!(extra["counts"]["findings"], 2);
+    assert_eq!(extra["counts"]["vulnerabilities"], 1);
 
     for (question, expected) in [
         ("log4j-core@2.17.1", vec!["app-2: log4j-core@2.17.1 []"]),

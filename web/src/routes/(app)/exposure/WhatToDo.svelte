@@ -28,11 +28,12 @@
 		claims?: VendorClaim[];
 		/** The details could not be read. */
 		failed?: boolean;
-		/** The ID of the software that the row is about. */
-		software: string;
+		/** The ID of the software that the row is about; absent for a vulnerability. */
+		software?: string;
 		reviewer: boolean;
 		lime: 'review' | 'software';
-		status: Snippet;
+		/** Absent for software that the whole answer is about. */
+		status?: Snippet;
 	} = $props();
 
 	const uid = $props.id();
@@ -65,8 +66,10 @@
 				<span class="font-mono text-12 text-text-3">{finding.vulnerability_id}</span>
 			</dd>
 		{/if}
-		<dt class="text-text-2">{issues.reviewStatus}</dt>
-		<dd class="flex flex-col items-start gap-1.5 text-text">{@render status()}</dd>
+		{#if status}
+			<dt class="text-text-2">{issues.reviewStatus}</dt>
+			<dd class="flex flex-col items-start gap-1.5 text-text">{@render status()}</dd>
+		{/if}
 	</dl>
 	{#if issue && claims.length > 0}
 		<VendorClaims {claims} {issue} />
@@ -86,13 +89,15 @@
 				{review.open}
 			</a>
 		{/if}
-		<a
-			href="{resolve('/software')}?software={encodeURIComponent(software)}"
-			class={lime === 'software' ? primary : grey}
-			data-open-software
-		>
-			{exposure.openSoftware}
-		</a>
+		{#if software}
+			<a
+				href="{resolve('/software')}?software={encodeURIComponent(software)}"
+				class={lime === 'software' ? primary : grey}
+				data-open-software
+			>
+				{exposure.openSoftware}
+			</a>
+		{/if}
 	</div>
 	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 </section>

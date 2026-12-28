@@ -27,9 +27,13 @@ impl Found {
                     .count(),
             )
         };
+        let vulnerabilities: HashSet<&str> = (self.groups.iter())
+            .map(|one| one.key.vulnerability_id.as_str())
+            .collect();
         let mut counts = models::BlastRadiusCounts::new(
             count(self.software.len()),
             count(self.packages.len()),
+            count(vulnerabilities.len()),
             count(self.groups.len()),
             models::SeverityGroupCounts::new(
                 of(SeverityGroup::Licence),
@@ -53,6 +57,17 @@ impl Found {
             counts.deployed = Some(deployed);
             counts.not_deployed = Some(counts.software - deployed);
             counts.copies = Some(copies.map(|place| place.copies).sum());
+            let places: HashSet<_> = (self.software.iter().flat_map(|one| &one.places))
+                .map(|place| {
+                    (
+                        place.cluster_id,
+                        &place.namespace,
+                        &place.workload_kind,
+                        &place.workload_name,
+                    )
+                })
+                .collect();
+            counts.places = Some(count(places.len()));
         }
         counts
     }

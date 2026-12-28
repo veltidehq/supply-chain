@@ -10,6 +10,7 @@ import {
 	stateQuery
 } from './question';
 
+const CVE = 'CVE-2021-44228';
 const DIGEST = `sha256:${'9f2c41ab'.repeat(8)}`;
 
 test.each([
@@ -46,23 +47,24 @@ test.each([
 
 test('the URL holds the question, the reading and the selection, and reads back', () => {
 	const states = [
-		{ q: 'log4j-core@2.17.0', view: 'list' },
+		{ q: 'log4j-core@2.17.0', view: 'graph' },
 		{ q: '@acme/log4j@2.17.0', view: 'table', software: 'a b' },
 		{ q: DIGEST, view: 'table', issue: 'f1' },
-		{ q: 'a&b=c#d@1+2', view: 'list' }
+		{ q: 'a&b=c#d@1+2', view: 'graph' },
+		{ q: CVE, view: 'graph', software: 'a', node: 'package:npm/@acme/a@1' }
 	] as const;
 	for (const state of states) {
 		const read = parseExposure(
 			new URL(`http://localhost/exposure${stateQuery(state)}`).searchParams
 		);
-		expect(read).toEqual({ software: undefined, issue: undefined, ...state });
+		expect(read).toEqual({ software: undefined, issue: undefined, node: undefined, ...state });
 	}
 	expect(questionQuery('log4j-core@2.17.0')).toBe('?q=log4j-core@2.17.0');
 	expect(questionQuery('@acme/log4j@2.17.0')).toBe('?q=%40acme%2Flog4j@2.17.0');
 	expect(stateQuery({ q: '', view: 'table' })).toBe('');
-	expect(parseExposure(new URLSearchParams('q=+&view=graph'))).toMatchObject({
+	expect(parseExposure(new URLSearchParams('q=+&view=list'))).toMatchObject({
 		q: '',
-		view: 'list'
+		view: 'graph'
 	});
 });
 

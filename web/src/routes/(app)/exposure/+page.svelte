@@ -1,9 +1,9 @@
-<!-- Exposure (FR17, UX-DR23, UX-DR40): one question from the URL and its answer in words, then its software as a list or a table with the inspector; a fingerprint shows what is in its software and where it runs. ⌘K changes the question. -->
+<!-- Exposure (FR17, UX-DR23, UX-DR40): one question from the URL and its answer in words, then the list with the map (Graph) or a table, and the inspector; a fingerprint shows what is in its software and where it runs. ⌘K changes the question. -->
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
-	import { onDestroy, type Snippet } from 'svelte';
+	import { onDestroy, untrack, type Snippet } from 'svelte';
 	import { permits, registerActions } from '$lib/command/registry';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { getAnnouncer } from '$lib/design/announcer';
@@ -31,22 +31,22 @@
 		type Order
 	} from '$lib/exposure/ask';
 	import { findingRows, type FindingRow } from '$lib/exposure/fingerprint';
+	import { mapState } from '$lib/exposure/map-state.svelte';
 	import { digestIn, stateQuery, type ExposureState } from '$lib/exposure/question';
 	import { shell } from '$lib/messages/catalogue';
 	import { exposure } from '$lib/messages/exposure';
 	import { home } from '$lib/messages/home';
 	import { title } from '$lib/software/software';
+	import AnswerInspector from './AnswerInspector.svelte';
 	import AnswerLine from './AnswerLine.svelte';
 	import Caveats from './Caveats.svelte';
 	import ExposureHeader from './ExposureHeader.svelte';
 	import FindingColumn from './FindingColumn.svelte';
-	import FindingInspector from './FindingInspector.svelte';
-	import FindingTable from './FindingTable.svelte';
+	import MapReading from './MapReading.svelte';
 	import NoAnswer from './NoAnswer.svelte';
 	import RunningPlaces from './RunningPlaces.svelte';
 	import SoftwareColumn from './SoftwareColumn.svelte';
-	import SoftwareInspector from './SoftwareInspector.svelte';
-	import SoftwareTable from './SoftwareTable.svelte';
+	import TableReading from './TableReading.svelte';
 
 	let { data } = $props();
 
@@ -86,49 +86,56 @@
 		else if (isBadCursor(page.error) && trail.cursor) pages = { of: listKey, visited: [] };
 	});
 
-	// A selected piece of software that is not on this page stays in the inspector.
-	let kept = $state.raw<{ of: string; row: SoftwareRow }>();
+	// What was selected stays known, by its ID: it can be on another page than this one.
+	type Kept = { row?: SoftwareRow; finding?: FindingRow };
+	let kept = $state.raw<{ of?: string; rows: Record<string, Kept> }>({ rows: {} });
+	const keptOf = (id: string | undefined) =>
+		id !== undefined && kept.of === answer?.id ? kept.rows[id] : undefined;
+	function keep(id: string, one: Kept) {
+		const before = untrack(() => (kept.of === answer?.id ? kept.rows : {}));
+		if (answer) kept = { of: answer.id, rows: { ...before, [id]: one } };
+	}
 	const software = $derived(paged?.software.items ?? []);
 	const named = $derived(software.find((row) => row.software.id === data.software));
 	$effect(() => {
-		if (named && answer) kept = { of: answer.id, row: named };
+		if (named) keep(named.software.id, { row: named });
 	});
-	const row = $derived(
-		named ??
-			(kept && kept.of === answer?.id && kept.row.software.id === data.software
-				? kept.row
-				: software[0])
-	);
+	const row = $derived(named ?? keptOf(data.software)?.row ?? software[0]);
 	const centre = $derived(answer?.software.items[0]);
 	const findings = $derived(digest && paged ? findingRows(paged, centre) : []);
 	const issueNamed = $derived(findings.find(({ issue }) => issue.id === data.issue));
-	let keptFinding = $state.raw<{ of: string; row: FindingRow }>();
 	$effect(() => {
-		if (issueNamed && answer) keptFinding = { of: answer.id, row: issueNamed };
+		if (issueNamed) keep(issueNamed.issue.id, { finding: issueNamed });
 	});
 	const finding = $derived(
-		issueNamed ??
-			(keptFinding && keptFinding.of === answer?.id && keptFinding.row.issue.id === data.issue
-				? keptFinding.row
-				: findings[0])
+		issueNamed ?? keptOf(data.issue)?.finding ?? (table ? findings[0] : undefined)
 	);
+
+	const hasRows = $derived(
+		digest ? centre !== undefined : (answer?.software.items.length ?? 0) > 0
+	);
+	/** A question that runs, a zero and a fingerprint that no software has get no map. */
+	const mapped = $derived(!table && complete && hasRows);
+	const map = mapState(() =>
+		mapped && answer ? { answer, row, finding, named: data.node, now } : undefined
+	);
+	const node = $derived(map.drawing?.node);
 
 	const selectedId = $derived(digest ? finding?.issue.id : row?.software.id);
 	// A link can name a row that is not on this page: then the first one shows, and nothing is open.
 	const opened = $derived(
-		selectedId !== undefined && selectedId === (digest ? data.issue : data.software)
+		(selectedId !== undefined && selectedId === (digest ? data.issue : data.software)) ||
+			node !== undefined
 	);
 	const current = $derived.by(() => {
 		if (!opened) return undefined;
+		if (node) return node.version ? `${node.name} ${node.version}` : node.name;
 		if (digest) return finding && `${finding.issue.package.name} ${finding.issue.package.version}`;
 		return row && title(row.software);
 	});
 	const now = $derived(answer ? Date.parse(answeredAt(answer)) : 0);
 	const asked = $derived(data.q ? questionWords(data.q, answer) : exposure.purpose);
 	const waiting = $derived(answer ? unchecked(answer) : 0);
-	const hasRows = $derived(
-		digest ? centre !== undefined : (answer?.software.items.length ?? 0) > 0
-	);
 
 	const announcer = getAnnouncer();
 	const spoken = $derived(spokenWords(view));
@@ -137,24 +144,35 @@
 		if (spoken) announcer?.announce(spoken);
 	});
 
-	const to = (change: Partial<ExposureState>) =>
-		`${resolve('/exposure')}${stateQuery({
-			q: data.q,
-			view: data.view,
-			software: data.software,
-			issue: data.issue,
-			...change
-		})}`;
-	const select = (id: string) => to(digest ? { issue: id } : { software: id });
-	// eslint-disable-next-line svelte/no-navigation-without-resolve -- `to` resolves the path
-	const go = (href: string) => goto(href, { noScroll: true, keepFocus: true, replaceState: true });
+	const link = (to: ExposureState) => `${resolve('/exposure')}${stateQuery(to)}`;
+	const selecting = (id: string): Partial<ExposureState> => ({
+		...(digest ? { issue: id } : { software: id }),
+		node: undefined
+	});
+	const select = (id: string) => link({ ...data, ...selecting(id) });
+	/** Where a navigation goes that has not arrived: the next change keeps what it chose. */
+	let ahead: ExposureState | undefined;
+	async function go(change: Partial<ExposureState>) {
+		const next = { ...(ahead ?? data), ...change };
+		ahead = next;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- `link` resolves the path
+		await goto(link(next), { noScroll: true, keepFocus: true, replaceState: true });
+		if (ahead === next) ahead = undefined;
+	}
+
+	/** Selects a node of the map; its row can be of a page that the list does not show. */
+	function choose(change: Partial<ExposureState>, of: Kept) {
+		const id = of.row?.software.id ?? of.finding?.issue.id;
+		if (id) keep(id, of);
+		return go(change);
+	}
 
 	/** The rows of the page, as `J` and `K` go through them. */
 	function step(by: 1 | -1) {
 		const ids = digest ? findings.map(({ issue }) => issue.id) : software.map((r) => r.software.id);
 		const at = selectedId === undefined ? -1 : ids.indexOf(selectedId);
 		const id = ids[at + by];
-		if (id) void go(select(id));
+		if (id) void go(selecting(id));
 	}
 	onDestroy(
 		registerActions([
@@ -175,7 +193,7 @@
 	{#if waiting > 0 && complete && !digest}
 		<GapRow
 			count={waiting}
-			sentence={exposure.gap}
+			sentence={exposure.gap(mapped)}
 			href={resolve('/software')}
 			linkLabel={home.seeInSoftware}
 		/>
@@ -233,7 +251,7 @@
 			{heading}
 			subject={data.q ? subject(data.q, answer) : undefined}
 			view={data.view}
-			read={hasRows ? (view) => void go(to({ view })) : undefined}
+			read={hasRows ? (view) => void go({ view }) : undefined}
 		>
 			<div bind:this={slot} tabindex="-1">
 				{#if 'answer' in view}
@@ -246,52 +264,35 @@
 	{/snippet}
 	{#if answer}
 		{#if table && hasRows}
-			{#if digest}
-				<FindingTable
-					{answer}
-					rows={findings}
-					{selectedId}
-					{complete}
-					label={asked}
-					href={select}
-				/>
-				{@render pager()}
-			{:else}
-				<SoftwareTable
-					{answer}
-					rows={software}
-					{selectedId}
-					{order}
-					sort={complete ? (next) => (sorted = { q: data.q, order: next }) : undefined}
-					busy={!onFirst && page.isFetching}
-					label={asked}
-					{now}
-					href={select}
-				/>
-				{@render pager()}
-				{#if waiting > 0 && complete}
-					<p class="border-t border-rule px-detail-cell-x py-3 text-14 text-text-2" data-not-listed>
-						{exposure.notListed(waiting)}
-					</p>
-				{/if}
-			{/if}
+			<TableReading
+				{answer}
+				{software}
+				{findings}
+				{selectedId}
+				{complete}
+				{order}
+				sort={(next) => (sorted = { q: data.q, order: next })}
+				busy={!onFirst && page.isFetching}
+				label={asked}
+				{now}
+				href={select}
+				{pager}
+			/>
 		{/if}
-		{#if digest && finding && centre}
-			<FindingInspector row={finding} software={centre.software.id} {reviewer} />
-		{:else if digest && centre}
-			<div class="border-b border-rule px-detail-cell-x py-detail-cell-y">
-				<!-- eslint-disable svelte/no-navigation-without-resolve -- the path is resolve('/software') with the software -->
-				<a
-					href="{resolve('/software')}?software={encodeURIComponent(centre.software.id)}"
-					class="inline-flex min-h-button-height items-center rounded-sm bg-primary px-4 font-medium text-primary-foreground hover:bg-lime-hover"
-					data-open-software
-				>
-					<!-- eslint-enable svelte/no-navigation-without-resolve -->
-					{exposure.openSoftware}
-				</a>
-			</div>
-		{:else if !digest && row}
-			<SoftwareInspector {answer} {row} {reviewer} {now} />
+		{#if map.drawing}
+			<MapReading
+				{answer}
+				drawing={map.drawing}
+				keep={map.keep}
+				{row}
+				{finding}
+				{reviewer}
+				{now}
+				select={choose}
+				{again}
+			/>
+		{:else}
+			<AnswerInspector {answer} {row} {finding} {reviewer} {now} />
 		{/if}
 		{#if table && digest && centre && centre.places.length > 0}
 			<RunningPlaces places={centre.places} />
@@ -300,6 +301,6 @@
 			<RunningPlaces places={answer.unmatched_places} />
 		{/if}
 		{#if !hasRows}{@render gap()}{/if}
-		<Caveats {answer} />
+		<Caveats {answer} map={mapped} />
 	{/if}
 </Surface>

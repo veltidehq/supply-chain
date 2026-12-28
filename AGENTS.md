@@ -135,7 +135,9 @@ web/                       SvelteKit SPA (adapter-static, SSR off), Tailwind v4,
                            what vendors say about a finding (Story 5.7); the scope of a decision and the places
                            with their own (ReviewScope, OwnDecisions, places.ts, Story 5.8)
   src/lib/exposure/        the Exposure question (URL grammar, the form of a typed text), its one query with the poll, the
-                           answer in words, and the summary of a finding on Home and Findings (Story 6.3)
+                           answer in words, and the summary of a finding on Home and Findings (Story 6.3); map.ts: the
+                           model of the map, answer-map.ts and software-map.ts make it, map-rows.ts reads the
+                           roll-ups, map-state.svelte.ts holds both for the page, map-layout.ts places the nodes, with the zoom and the arrow keys (Story 6.4)
   src/lib/software/        the Software calls, query keys and the words of its rows and detail
   src/lib/clusters/        the agent install block, its one-liner and the rules it shows (agent-rbac.json and
                            agent-install.json, which the chart test compares with the rendered chart)

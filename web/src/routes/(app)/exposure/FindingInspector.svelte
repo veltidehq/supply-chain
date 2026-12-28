@@ -6,10 +6,21 @@
 	import type { FindingRow } from '$lib/exposure/fingerprint';
 	import { statusAt } from '$lib/issues/issues';
 	import { GROUP_WORDS, issues } from '$lib/messages/issues';
+	import MapSelected from './MapSelected.svelte';
 	import WhatToDo from './WhatToDo.svelte';
 
-	let { row, software, reviewer }: { row: FindingRow; software: string; reviewer: boolean } =
-		$props();
+	let {
+		row,
+		software,
+		reviewer,
+		marked = false
+	}: {
+		row: FindingRow;
+		software: string;
+		reviewer: boolean;
+		/** It is the selected node of the map. */
+		marked?: boolean;
+	} = $props();
 
 	const issue = $derived(row.issue);
 </script>
@@ -22,9 +33,12 @@
 	data-inspector
 >
 	<div class="flex flex-col gap-4 border-rule px-detail-cell-x py-detail-cell-y lg:border-r">
-		<h2 class="text-20 font-semibold wrap-anywhere text-text">
+		<h2
+			class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-20 font-semibold wrap-anywhere text-text"
+		>
 			{issue.package.name}
 			<span class="font-normal text-text-3">{issue.package.version}</span>
+			{#if marked}<MapSelected />{/if}
 		</h2>
 		{#if issue.sentence}
 			<p class="max-w-[58ch] text-15 wrap-anywhere text-text-2">{issue.sentence.text}</p>

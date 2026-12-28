@@ -1941,7 +1941,7 @@ export interface components {
             /** @description `vulnerability` only: the asked ID and the IDs that share a record with it, sorted. A finding with one of them is part of the answer. */
             ids: string[];
         };
-        /** @description The whole answer, not one page. `deployed`, `not_deployed` and `copies` are absent before any cluster agent has reported. */
+        /** @description The whole answer, not one page. `deployed`, `not_deployed`, `places` and `copies` are absent before any cluster agent has reported. */
         BlastRadiusCounts: {
             /** Format: int64 */
             software: number;
@@ -1951,11 +1951,21 @@ export interface components {
             not_deployed?: number;
             /**
              * Format: int64
+             * @description The workloads that run software of the answer, each one time.
+             */
+            places?: number;
+            /**
+             * Format: int64
              * @description The running containers of the software of the answer, each one time.
              */
             copies?: number;
             /** Format: int64 */
             packages: number;
+            /**
+             * Format: int64
+             * @description The key IDs of its findings, each one time.
+             */
+            vulnerabilities: number;
             /**
              * Format: int64
              * @description Finding groups.

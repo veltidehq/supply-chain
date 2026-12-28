@@ -2,6 +2,7 @@
 // control keeps it 2px outside, the active segment and tab have an edge in Dark only, and a link in text is underlined. Every answer is a stub.
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { themeColours } from '../src/lib/theme/design';
+import { MOCK, serveExposure } from './exposure-server';
 import { ENTRIES, auditTrail, reset, serve } from './review-server';
 import { closeAdmin, openAdmin, type AdminSession } from './session';
 
@@ -282,6 +283,20 @@ for (const theme of ['light', 'dark'] as const) {
 			for (const at of [1, 2, 3]) await plain(tabs.nth(at), `tab ${at + 1}`);
 			expect(await edge(tabs.nth(1)), 'a tab').toBe('none');
 			await plain(rows().first(), 'a finding row');
+		});
+
+		test('Exposure: the nodes of the map and its zoom (Story 6.4)', async () => {
+			await serveExposure(page);
+			const node = (tier: string) => page.locator(`[data-map-node][data-tier="${tier}"]`);
+			await open(`/exposure?q=${encodeURIComponent(MOCK)}`, node('software').first());
+			await outside(node('vulnerability'), 'a vulnerability node');
+			await outside(node('package').first(), 'a package node');
+			await outside(node('software').first(), 'the first software node');
+			// One that the pane hides comes into view with its whole ring.
+			await outside(node('software').last(), 'the last software node');
+			await outside(node('place').last(), 'the last place node');
+			const zoom = page.getByRole('group', { name: 'Zoom' }).getByRole('button');
+			for (const at of [0, 1, 2]) await plain(zoom.nth(at), `zoom ${at + 1}`);
 		});
 
 		test('Settings → Sources: a vendor document row, closed and open (Story 5.7)', async () => {

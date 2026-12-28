@@ -4,7 +4,8 @@
 	import { sourceWords, unchecked } from '$lib/exposure/answer';
 	import { exposure } from '$lib/messages/exposure';
 
-	let { answer }: { answer: Answer } = $props();
+	let { answer, map = false }: { answer: Answer; /** The map stands above it. */ map?: boolean } =
+		$props();
 
 	const waiting = $derived(unchecked(answer));
 	const caveats = $derived(answer.provenance.caveats);
@@ -17,7 +18,7 @@
 >
 	<p class="text-text">{sourceWords(answer) ?? exposure.howWeKnow}</p>
 	{#if waiting > 0 && answer.query.kind !== 'digest'}
-		<p>{exposure.covers(waiting, answer.progress.total)}</p>
+		<p>{exposure.covers(waiting, answer.progress.total, map)}</p>
 	{/if}
 	{#if caveats.length > 0}
 		<ul class="flex flex-col gap-1">

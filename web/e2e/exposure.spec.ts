@@ -47,7 +47,7 @@ const rows = () => page.locator('[data-exposure-row]');
 const current = () =>
 	page.locator('[data-exposure-row]:is([aria-current]), [data-exposure-row] [aria-current]');
 const inspector = () => page.locator('[data-inspector]');
-const reading = (name: 'List' | 'Table') => page.getByRole('button', { name, exact: true });
+const reading = (name: 'Graph' | 'Table') => page.getByRole('button', { name, exact: true });
 const ANSWER = '60 pieces of software have it. 3 are deployed, 57 are not deployed.';
 
 test('a question that runs shows its scope and rows, asks again about each second, then gives the answer (AC 10)', async () => {
@@ -76,7 +76,7 @@ test('an alias shows with its key ID, and the answer is the same (AC 1, 3)', asy
 	await expect(words()).toHaveText(ANSWER);
 });
 
-test('the selection stays across List and Table and the pages; J and K move it', async () => {
+test('the selection stays across Graph and Table and the pages; J and K move it', async () => {
 	await page.goto(`/exposure?q=${CVE}`);
 	await expect(rows()).toHaveCount(25);
 	await expect(inspector()).toContainText('app-01');
@@ -95,7 +95,7 @@ test('the selection stays across List and Table and the pages; J and K move it',
 	await page.locator('[data-pager]').getByRole('button', { name: 'Next' }).click();
 	await expect(rows().first()).toContainText('app-26');
 	await expect(inspector()).toContainText('app-02');
-	await reading('List').click();
+	await reading('Graph').click();
 	await expect(inspector()).toContainText('app-02');
 	await expect(rows().first()).toContainText('app-26');
 });
@@ -191,7 +191,7 @@ test('a fingerprint gives the findings of its software by severity, and where it
 	await rows().nth(2).getByRole('link').click();
 	await expect(page).toHaveURL(/issue=i3$/);
 	await expect(inspector()).toContainText('CVE-2020-9488');
-	await reading('List').click();
+	await reading('Graph').click();
 	await expect(page.locator('[data-issue-row][aria-current]')).toContainText('CVE-2020-9488');
 });
 

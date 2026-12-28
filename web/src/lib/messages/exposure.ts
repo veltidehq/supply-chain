@@ -24,7 +24,7 @@ export const exposure = {
 	ask: 'Ask a question',
 	vulnerability: 'Vulnerability',
 	reading: 'How to read the answer',
-	list: 'List',
+	graph: 'Graph',
 	table: 'Table',
 
 	/** No question, and text that is not one. */
@@ -91,9 +91,10 @@ export const exposure = {
 
 	/** Unchecked software (UX-DR15). */
 	notListed: (count: number): string => `${number(count)} not checked yet, not listed`,
-	gap: 'We haven’t looked inside them, so we can’t say either way. They’re not in this list.',
-	covers: (unchecked: number, checked: number): string =>
-		`${plural(unchecked, 'piece of software hasn’t', 'pieces of software haven’t')} been checked yet and ${unchecked === 1 ? 'isn’t' : 'aren’t'} listed. This answer covers the ${number(checked)} we have checked.`,
+	gap: (map: boolean): string =>
+		`We haven’t looked inside them, so we can’t say either way. They’re not ${map ? 'on the map' : 'in this list'}.`,
+	covers: (unchecked: number, checked: number, map: boolean): string =>
+		`${plural(unchecked, 'piece of software hasn’t', 'pieces of software haven’t')} been checked yet and ${unchecked === 1 ? 'isn’t' : 'aren’t'} ${map ? 'on the map' : 'listed'}. This answer covers the ${number(checked)} we have checked.`,
 	howWeKnow: 'How we know',
 
 	/** The list and the table. */
@@ -131,7 +132,11 @@ export const exposure = {
 	placesMore: (count: number): string => plural(count, 'more place', 'more places'),
 	morePackages: (count: number): string => plural(count, 'more package', 'more packages'),
 	findings: 'Findings',
+	/** "2 open: 1 Critical, 1 Low" */
+	openBySeverity: (count: number, severities: string[]): string =>
+		`${number(count)} open: ${severities.join(', ')}`,
 	findingsMore: (count: number): string => plural(count, 'more finding', 'more findings'),
+	openFindingsShort: (count: number): string => plural(count, 'finding', 'findings'),
 	theFixFailed: 'The fix could not be read.',
 	openSoftware: 'Open software',
 

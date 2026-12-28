@@ -42,7 +42,7 @@ async fn an_answer_names_what_it_does_not_cover(superuser: PgPool) -> TestResult
         "{:?}",
         caveats(&before)
     );
-    for absent in ["deployed", "not_deployed", "copies"] {
+    for absent in ["deployed", "not_deployed", "places", "copies"] {
         assert!(before["counts"].get(absent).is_none(), "{absent}");
     }
     assert!(
@@ -124,6 +124,20 @@ async fn an_answer_names_what_it_does_not_cover(superuser: PgPool) -> TestResult
     );
     // The copies of the quiet cluster still count.
     assert_eq!(answer["counts"]["deployed"], 1);
+    assert_eq!(answer["counts"]["places"], 1);
+    // The same workload name in another cluster and in another namespace is another place; a second pod is not.
+    for (cluster, namespace, pod) in [
+        (PROD, "shop", "w2"),
+        (PROD, "lab", "w3"),
+        (PROD, "lab", "w4"),
+    ] {
+        let at = (namespace, "web", pod);
+        running(&mut sql, cluster, at, image(known.as_str()), None).await?;
+    }
+    followed(&mut sql).await?;
+    let more = server.answered(&auditor, LOG4J)?;
+    assert_eq!(more["counts"]["places"], 3);
+    assert_eq!(more["counts"]["copies"], 4);
 
     // The follower cannot take its lock, so the graph stays behind the tables.
     let mut other = store.sql().await?;

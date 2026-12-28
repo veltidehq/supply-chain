@@ -1,4 +1,4 @@
-// The stubbed server of the Exposure and palette search specs (Story 6.3): answers for a CVE with 60 pieces of software, a fingerprint and an ID without data, with their running state, pages and orders, and each call that was sent.
+// The stubbed server of the Exposure, map and palette search specs (Stories 6.3, 6.4): answers for a CVE with 60 pieces of software, a package with 14 or 60, a fingerprint and an ID without data, with their running state, pages and orders, and each call that was sent.
 import type { Page, Route } from '@playwright/test';
 import type { Answer } from '../src/lib/exposure/ask';
 import {
@@ -16,6 +16,10 @@ export const GHSA = 'GHSA-jfh8-c2jp-5v3q';
 export const UNKNOWN = 'CVE-2026-0042';
 /** A fingerprint with 30 findings. */
 export const LARGE = `sha256:${'0a1b2c3d'.repeat(8)}`;
+/** The approved mock: 14 pieces of software, 9 of them deployed, with two packages. */
+export const MOCK = 'log4j-core@2.17.x';
+/** 40 of 60 pieces of software are deployed. */
+export const MANY = 'log4j-core@2.x';
 const QUERIES = /\/api\/v1\/blast-radius-queries(?:\/[^?/]+)?(?:\?.*)?$/;
 
 /** 60 pieces of software: 3 deployed, and the most copies are at the end of the first order. */
@@ -24,6 +28,17 @@ const FLEET = Array.from({ length: 60 }, (_, n) =>
 		copies: n < 3 ? n + 1 : 0,
 		findings: [at('i1', { kev: true, status: n === 1 ? 'accepted' : 'untriaged' })]
 	})
+);
+const NAMES =
+	'payments-api checkout-web auth-service orders-api search-web mailer ledger-sync edge-proxy catalog billing-worker legacy-ftp report-runner old-gateway batch-import';
+const SHIM = { name: 'logging-shim', version: '1.4.2', type: 'java-archive' };
+const MOCKED = NAMES.split(' ').map((name, n) => {
+	const one = row(n + 1, name, { copies: n < 9 ? 4 - (n % 3) : 0 });
+	if (n === 2 || n === 10) one.packages = [{ package: SHIM, findings: [at('i4')] }];
+	return one;
+});
+const RUNNING = Array.from({ length: 60 }, (_, n) =>
+	row(n + 1, `run-${String(n + 1).padStart(2, '0')}`, { copies: n < 40 ? 1 : 0 })
 );
 const FINDINGS = [
 	finding('i1'),
@@ -38,12 +53,20 @@ type State = {
 	running: number;
 	/** The status of the next call, once: an answer that is gone (404), a cursor of another order (400), a server that fails (500). */
 	refuse?: number;
+	/** A read of an answer waits for this. */
+	hold?: Promise<void>;
 	/** The vulnerability data knows the unknown ID now. */
 	known: boolean;
 };
 export const server: State = { calls: [], running: 0, known: false };
 export function reset() {
-	Object.assign(server, { calls: [], running: 0, refuse: undefined, known: false });
+	Object.assign(server, {
+		calls: [],
+		running: 0,
+		refuse: undefined,
+		hold: undefined,
+		known: false
+	});
 }
 
 const refusal = (route: Route, status: number, code: string, details?: Record<string, unknown>) =>
@@ -53,6 +76,7 @@ function base(q: string): Answer {
 	if (q === DIGEST) {
 		const here = [at('i1', { status: 'accepted' }), at('i2'), at('i3', { group: 'low' })];
 		const one = row(1, 'payments-api', { copies: 4, findings: here });
+		one.software.package_count = 214;
 		return answerTo(q, { kind: 'digest', rows: [one], findings: FINDINGS });
 	}
 	if (q === LARGE) {
@@ -62,6 +86,18 @@ function base(q: string): Answer {
 		const here = findings.map(({ id }) => at(id));
 		return answerTo(q, { kind: 'digest', rows: [row(1, 'large', { findings: here })], findings });
 	}
+	if (q === MOCK) {
+		const answer = answerTo(q, {
+			kind: 'package',
+			rows: MOCKED,
+			findings: [finding('f1'), finding('i4', { package: SHIM })],
+			counts: { packages: 2 }
+		});
+		answer.packages[0].software = 12;
+		answer.packages.push({ package: SHIM, software: 2, findings: 1 });
+		return answer;
+	}
+	if (q === MANY) return answerTo(q, { kind: 'package', rows: RUNNING, findings: [finding('f1')] });
 	return answerTo(q, { rows: FLEET, findings: [FINDINGS[0]] });
 }
 
@@ -91,6 +127,7 @@ function answer(q: string, params: URLSearchParams): Answer | undefined {
 	const rows = [...whole.software.items];
 	const copies = (one: (typeof rows)[number]) => one.places[0]?.copies ?? 0;
 	if (by === 'copies') rows.sort((a, b) => (down ? -1 : 1) * (copies(a) - copies(b)));
+	if (by === 'deployed') rows.sort((a, b) => Math.sign(copies(a)) - Math.sign(copies(b)));
 	if (by === 'name' && down) rows.reverse();
 	const [order, from] = params.get('software_cursor')?.split('/') ?? [`${by} ${down}`, '0'];
 	if (order !== `${by} ${down}`) return undefined;
@@ -111,13 +148,14 @@ function answer(q: string, params: URLSearchParams): Answer | undefined {
 export async function serveExposure(page: Page) {
 	let last = CVE;
 	let asked = 0;
-	await page.route(QUERIES, (route) => {
+	await page.route(QUERIES, async (route) => {
 		const request = route.request();
 		const url = new URL(request.url());
 		const post = request.method() === 'POST';
 		if (post) last = (request.postDataJSON() as { query: string }).query;
 		if (post) asked += 1;
 		server.calls.push(post ? `ask ${last}` : `read ${url.search}`);
+		if (!post) await server.hold;
 		if (server.refuse) {
 			const status = server.refuse;
 			server.refuse = undefined;

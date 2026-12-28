@@ -3,7 +3,7 @@
 import type { components } from '$lib/api/schema';
 
 export type SortColumn = components['schemas']['BlastRadiusSoftwareSort'];
-export type Reading = 'list' | 'table';
+export type Reading = 'graph' | 'table';
 export type Form = 'vulnerability' | 'package' | 'fingerprint';
 
 export type ExposureState = {
@@ -14,17 +14,20 @@ export type ExposureState = {
 	software?: string;
 	/** The ID of the selected finding, of a fingerprint's answer. */
 	issue?: string;
+	/** The selected node of the map that is neither of them: a vulnerability, a package, a place or a roll-up. */
+	node?: string;
 };
 
 export const parseExposure = (params: URLSearchParams): ExposureState => ({
 	q: params.get('q')?.trim() ?? '',
-	view: params.get('view') === 'table' ? 'table' : 'list',
+	view: params.get('view') === 'table' ? 'table' : 'graph',
 	software: params.get('software') ?? undefined,
-	issue: params.get('issue') ?? undefined
+	issue: params.get('issue') ?? undefined,
+	node: params.get('node') ?? undefined
 });
 
 /** "?q=log4j-core@2.17.0&view=table": the `@` before the version stays readable. */
-export function stateQuery({ q, view, software, issue }: ExposureState): string {
+export function stateQuery({ q, view, software, issue, node }: ExposureState): string {
 	if (!q) return '';
 	const at = q.lastIndexOf('@');
 	const question =
@@ -35,12 +38,13 @@ export function stateQuery({ q, view, software, issue }: ExposureState): string 
 		`?q=${question}`,
 		...(view === 'table' ? ['view=table'] : []),
 		...(software ? [`software=${encodeURIComponent(software)}`] : []),
-		...(issue ? [`issue=${encodeURIComponent(issue)}`] : [])
+		...(issue ? [`issue=${encodeURIComponent(issue)}`] : []),
+		...(node ? [`node=${encodeURIComponent(node)}`] : [])
 	].join('&');
 }
 
 /** The link to a new question. */
-export const questionQuery = (q: string): string => stateQuery({ q, view: 'list' });
+export const questionQuery = (q: string): string => stateQuery({ q, view: 'graph' });
 
 const DIGEST = /^(?:.+@)?(sha256:[0-9a-f]{64})$/i;
 const CVE_OR_GHSA = /^(?:CVE-\d{4}-\d{4,}|GHSA(?:-[a-z0-9]{4}){3})$/i;
@@ -69,6 +73,10 @@ export function formOf(typed: string): Form | undefined {
 /** "sha256:9f2c41ab03de…" */
 export const shortDigest = (digest: string): string =>
 	digest.length > 20 ? `${digest.slice(0, 19)}…` : digest;
+
+/** "sha256:9f2c41…", for a node of the map. */
+export const shorterDigest = (digest: string): string =>
+	digest.length > 14 ? `${digest.slice(0, 13)}…` : digest;
 
 /** The parts of `name@version`; undefined for another form. */
 export function packageIn(q: string): { name: string; version: string } | undefined {

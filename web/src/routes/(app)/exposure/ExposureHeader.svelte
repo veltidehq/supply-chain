@@ -62,7 +62,7 @@
 				<Segmented
 					label={exposure.reading}
 					options={[
-						{ label: exposure.list, pressed: view === 'list', choose: () => read('list') },
+						{ label: exposure.graph, pressed: view === 'graph', choose: () => read('graph') },
 						{ label: exposure.table, pressed: view === 'table', choose: () => read('table') }
 					]}
 				/>

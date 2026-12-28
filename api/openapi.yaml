@@ -4328,12 +4328,13 @@ components:
             type: string
     BlastRadiusCounts:
       description: >-
-        The whole answer, not one page. `deployed`, `not_deployed` and `copies` are absent before any
-        cluster agent has reported.
+        The whole answer, not one page. `deployed`, `not_deployed`, `places`
+        and `copies` are absent before any cluster agent has reported.
       type: object
       required:
         - software
         - packages
+        - vulnerabilities
         - findings
         - groups
         - exploited
@@ -4347,11 +4348,20 @@ components:
         not_deployed:
           type: integer
           format: int64
+        places:
+          description: >-
+            The workloads that run software of the answer, each one time.
+          type: integer
+          format: int64
         copies:
           description: The running containers of the software of the answer, each one time.
           type: integer
           format: int64
         packages:
+          type: integer
+          format: int64
+        vulnerabilities:
+          description: The key IDs of its findings, each one time.
           type: integer
           format: int64
         findings:

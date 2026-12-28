@@ -1,6 +1,7 @@
 // Shared fixtures of the Exposure tests (exposure.test.ts, surfaces.test.ts, the lib tests): an answer about a vulnerability, a package or a fingerprint, and its rows.
 import type { Answer } from '$lib/exposure/ask';
 import type { FindingAt, SoftwareRow } from '$lib/exposure/answer';
+import { placeKey } from '$lib/exposure/map';
 import type { FindingGroup } from '$lib/issues/issues';
 
 export const ID = '01930000-0000-7000-8000-0000000000e1';
@@ -141,8 +142,10 @@ export function answerTo(
 			software: rows.length,
 			deployed,
 			not_deployed: rows.length - deployed,
+			places: new Set(rows.flatMap(({ places }) => places.map(placeKey))).size,
 			copies: 4,
 			packages: 1,
+			vulnerabilities: new Set(findings.map((one) => one.vulnerability_id)).size,
 			findings: findings.length,
 			groups,
 			exploited: findings.filter(({ kev }) => kev).length,

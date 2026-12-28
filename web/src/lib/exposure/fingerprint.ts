@@ -13,10 +13,15 @@ const statusIn = (row: SoftwareRow | undefined, issue: FindingGroup): ReviewStat
 
 /** The findings of `page`, each with its status at `software`. */
 export const findingRows = (page: Answer, software: SoftwareRow | undefined): FindingRow[] =>
-	page.findings.items.map(({ issue, vendor_claims: claims }) => ({
-		issue: { ...issue, artifact_status: statusIn(software, issue) },
-		claims
-	}));
+	page.findings.items.map(({ issue, vendor_claims: claims }) =>
+		findingRow(issue, claims, software)
+	);
+
+export const findingRow = (
+	issue: FindingGroup,
+	claims: VendorClaim[],
+	software: SoftwareRow | undefined
+): FindingRow => ({ issue: { ...issue, artifact_status: statusIn(software, issue) }, claims });
 
 /** The rows of a page in the severity groups that it has; the server's order stays inside each. */
 export const byGroup = (rows: FindingRow[]): { group: SeverityGroup; rows: FindingRow[] }[] =>

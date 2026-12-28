@@ -1,54 +1,13 @@
 // Story 6.3 (AC 5 to 10, UX-DR23, UX-DR40): Exposure in each state: the answer in words with its list, table, inspector and caveats, the zero, the unknown ID, the fingerprint and the question that still runs.
-import { QueryClient } from '@tanstack/svelte-query';
-import { render } from 'svelte/server';
+import type { QueryClient } from '@tanstack/svelte-query';
 import { describe, expect, test, vi } from 'vitest';
-import type { User } from '$lib/auth/session';
 import { controls, text } from '$lib/design/rendered';
 import { ApiError } from '$lib/envelope';
-import { pageKey, questionKey, type Answer } from '$lib/exposure/ask';
+import { pageKey } from '$lib/exposure/ask';
 import { limeFills } from '$lib/theme/lime';
-import { asPage, section } from '../home-fixtures';
-import Harness from '../query-harness.svelte';
-import Exposure from './+page.svelte';
+import { section } from '../home-fixtures';
 import { answerTo, at, CVE, DIGEST, finding, row, software } from './exposure-fixtures';
-
-const admin: User = { username: 'ada', role: 'admin' };
-const auditor: User = { username: 'ada', role: 'auditor' };
-type Url = { view?: 'list' | 'table'; software?: string; issue?: string };
-
-/** Puts a failed query into the cache. */
-function failing(client: QueryClient, queryKey: readonly unknown[], error: Error) {
-	client.setQueryDefaults(queryKey, { retryOnMount: false });
-	const state = { status: 'error', error, fetchStatus: 'idle' } as const;
-	client.getQueryCache().build(client, { queryKey }).setState(state);
-}
-
-/** The page for `q` with `answer` in the cache: an answer, the error of the question, or nothing yet. */
-function view(
-	q: string,
-	answer?: Answer | Error,
-	url: Url = {},
-	user = admin,
-	seed?: (client: QueryClient) => void
-): string {
-	const client = new QueryClient();
-	const queryKey = questionKey(q);
-	if (answer instanceof Error) failing(client, queryKey, answer);
-	else if (answer) client.setQueryData(queryKey, answer);
-	seed?.(client);
-	const data = { user, q, view: 'list', ...url };
-	return render(Harness, { props: { client, page: asPage(Exposure), data } }).body;
-}
-const words = (html: string, marker: string, end: string) => {
-	const part = section(html, marker);
-	return text(part.slice(0, part.indexOf(end)));
-};
-const said = (html: string) => words(html, 'data-answer-words', '</div>');
-const caveats = (html: string) => text(section(html, 'data-caveats'));
-const rows = (html: string) =>
-	[...html.matchAll(/<(a|tr)\b[^>]*data-exposure-row[^>]*>([\s\S]*?)<\/\1>/g)].map((m) =>
-		text(m[2])
-	);
+import { admin, auditor, caveats, failing, rows, said, view, words } from './exposure-view';
 
 describe('an answer', () => {
 	const answer = answerTo(CVE, { counts: { software: 14, deployed: 9, not_deployed: 5 } });
@@ -71,14 +30,15 @@ describe('an answer', () => {
 		const gap = words(html, 'data-gap-row', '</div>');
 		expect(gap).toContain('Not checked yet 671');
 		expect(gap).toContain('so we can’t say either way');
+		expect(gap).toContain('They’re not on the map.');
 		expect(gap).toContain('See them in Software');
 		expect(caveats(html)).toContain(
-			'671 pieces of software haven’t been checked yet and aren’t listed. This answer covers the 3,176 we have checked.'
+			'671 pieces of software haven’t been checked yet and aren’t on the map. This answer covers the 3,176 we have checked.'
 		);
 		expect(caveats(html)).toContain('the graph is behind.');
-		expect(html).toMatch(/aria-pressed="true"[^>]*>\s*List/);
-		// Until their stories: no map and no export.
-		expect(text(html)).not.toMatch(/Graph|Export|Audit report|Blast radius|Armoury/);
+		expect(html).toMatch(/aria-pressed="true"[^>]*>\s*Graph/);
+		// Until its story: no export.
+		expect(text(html)).not.toMatch(/Export|Audit report|Blast radius|Armoury/);
 	});
 
 	test('the table has the same rows, sortable headers and what it does not list', () => {
@@ -100,11 +60,13 @@ describe('an answer', () => {
 		]);
 		expect(words(html, 'data-not-listed', '</p>')).toBe('671 not checked yet, not listed');
 		expect(html).not.toContain('data-exposure-list');
+		expect(html).not.toContain('data-exposure-map');
+		expect(caveats(html)).toContain('aren’t listed.');
 		expect(caveats(html)).toContain('the graph is behind.');
 	});
 
 	test('the selection is the same in both readings, and the links keep the question', () => {
-		for (const reading of ['list', 'table'] as const) {
+		for (const reading of ['graph', 'table'] as const) {
 			const html = view(CVE, answer, { view: reading, software: software(2) });
 			const current = html.match(/<a [^>]*aria-current="true"[^>]*>/)?.[0] ?? '';
 			const table = reading === 'table' ? '&amp;view=table' : '';
@@ -273,7 +235,9 @@ test('a question that still runs shows how far it is and its rows, with no count
 	const table = view(CVE, running, { view: 'table' });
 	expect(said(table)).toBe('Checking — 1,204 of 3,000 pieces of software so far');
 	expect(rows(table)).toHaveLength(2);
-	expect(table).not.toMatch(/<th scope="col"[^>]*>\s*<button/);
+	const headers = [...table.matchAll(/<th scope="col"[^>]*>([\s\S]*?)<\/th>/g)];
+	expect(headers).toHaveLength(7);
+	expect(headers.some((header) => header[1].includes('<button'))).toBe(false);
 	expect(table).not.toMatch(/data-answer-meta|data-split|data-pager|data-not-listed/);
 	const groups = view(CVE, running).match(/<h2[^>]*data-group[\s\S]*?<\/h2>/g);
 	expect(groups?.map(text)).toEqual(['Deployed', 'Not deployed']);
@@ -320,7 +284,7 @@ describe('a fingerprint (AC 8)', () => {
 		const waiting = row(1, 'app', { findings: [] });
 		waiting.software.state = 'waiting';
 		const unchecked = answerTo(DIGEST, { kind: 'digest', rows: [waiting], findings: [] });
-		for (const reading of ['list', 'table'] as const) {
+		for (const reading of ['graph', 'table'] as const) {
 			const html = view(DIGEST, unchecked, { view: reading });
 			expect(said(html)).toContain('its findings are unknown, not absent');
 			expect(text(html)).toContain('Not checked yet');

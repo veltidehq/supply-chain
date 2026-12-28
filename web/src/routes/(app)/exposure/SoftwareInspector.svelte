@@ -13,29 +13,43 @@
 		placeWords,
 		reported,
 		reviewAt,
+		severities,
 		toReview,
 		whereLine,
 		type SoftwareRow
 	} from '$lib/exposure/answer';
 	import { loadFinding, settled } from '$lib/issues/issues';
 	import { exposure } from '$lib/messages/exposure';
+	import { exposureMap } from '$lib/messages/exposure-map';
 	import { number } from '$lib/messages/home';
 	import { GROUP_WORDS } from '$lib/messages/issues';
 	import { software } from '$lib/messages/software';
 	import { title } from '$lib/software/software';
+	import MapSelected from './MapSelected.svelte';
 	import WhatToDo from './WhatToDo.svelte';
 
 	let {
 		answer,
 		row,
 		reviewer,
-		now
-	}: { answer: Answer; row: SoftwareRow; reviewer: boolean; now: number } = $props();
+		now,
+		centre = false,
+		marked = false
+	}: {
+		answer: Answer;
+		row: SoftwareRow;
+		reviewer: boolean;
+		now: number;
+		/** The whole answer is about it (a fingerprint): its findings in one line, and Open software is lime. */
+		centre?: boolean;
+		/** It is the selected node of the map. */
+		marked?: boolean;
+	} = $props();
 
 	const SHOWN = 5;
 	const known = $derived(reported(answer));
-	const findings = $derived(findingsAt(row));
-	const finding = $derived(toReview(row));
+	const findings = $derived(centre ? [] : findingsAt(row));
+	const finding = $derived(centre ? undefined : toReview(row));
 	const review = $derived(reviewAt(row));
 	const listed = $derived(answer.findings.items.find(({ issue }) => issue.id === finding?.id));
 	// Only a finding after the first page of the answer needs its own read.
@@ -47,6 +61,14 @@
 		staleTime: 60_000
 	}));
 	const packages = $derived(packagesIn(row));
+	const open = $derived(
+		answer.counts.findings > 0
+			? exposure.openBySeverity(
+					answer.counts.findings,
+					severities(answer).map(({ group, count }) => exposureMap.severity(group, count))
+				)
+			: noFindingWords(row)
+	);
 </script>
 
 {#snippet more(words: string)}<li class="text-14 text-text-3">{words}</li>{/snippet}
@@ -67,9 +89,12 @@
 	data-inspector
 >
 	<div class="flex flex-col gap-4 border-rule px-detail-cell-x py-detail-cell-y lg:border-r">
-		<h2 class="text-20 font-semibold wrap-anywhere text-text">
+		<h2
+			class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-20 font-semibold wrap-anywhere text-text"
+		>
 			{row.software.name}
 			<span class="font-normal text-text-3">{row.software.version}</span>
+			{#if marked}<MapSelected />{/if}
 		</h2>
 		<dl
 			class="grid grid-cols-1 gap-x-4 gap-y-3 text-15 wrap-anywhere sm:grid-cols-[8rem_minmax(0,1fr)]"
@@ -99,15 +124,20 @@
 			</dd>
 			<dt class="text-text-2">{software.copies}</dt>
 			<dd class="text-text">{known ? number(copiesOf(row)) : exposure.notKnown}</dd>
-			<dt class="text-text-2">{exposure.howItGotIt}</dt>
-			<dd class="text-text">
-				<ul class="flex flex-col gap-1">
-					{#each packages.slice(0, SHOWN) as name, at (at)}<li>{name}</li>{/each}
-					{#if packages.length > SHOWN}
-						{@render more(exposure.morePackages(packages.length - SHOWN))}
-					{/if}
-				</ul>
-			</dd>
+			{#if centre}
+				<dt class="text-text-2">{exposure.findings}</dt>
+				<dd class="text-text">{open}</dd>
+			{:else}
+				<dt class="text-text-2">{exposure.howItGotIt}</dt>
+				<dd class="text-text">
+					<ul class="flex flex-col gap-1">
+						{#each packages.slice(0, SHOWN) as name, at (at)}<li>{name}</li>{/each}
+						{#if packages.length > SHOWN}
+							{@render more(exposure.morePackages(packages.length - SHOWN))}
+						{/if}
+					</ul>
+				</dd>
+			{/if}
 			{#if findings.length > 1}
 				<dt class="text-text-2">{exposure.findings}</dt>
 				<dd class="text-text">
@@ -138,7 +168,7 @@
 		failed={detail.isError}
 		software={row.software.id}
 		{reviewer}
-		lime="review"
-		{status}
+		lime={centre ? 'software' : 'review'}
+		status={centre ? undefined : status}
 	/>
 </section>

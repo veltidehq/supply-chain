@@ -92,6 +92,7 @@ async fn a_digest_gives_its_findings_and_where_it_runs(superuser: PgPool) -> Tes
         // Both pieces of software run in the same one container.
         assert_eq!(answer["counts"]["deployed"], 2);
         assert_eq!(answer["counts"]["copies"], 1);
+        assert_eq!(answer["counts"]["places"], 1);
         let listed = get(&server, "/api/v1/artifacts", &auditor)?;
         let of_app_1 = (listed["items"].as_array().into_iter().flatten())
             .find(|item| item["name"] == "app-1")
