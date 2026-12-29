@@ -102,7 +102,7 @@ test('every shortcut runs only a registered action, and the palette lists each o
 		KEYMAP.filter((binding) => binding.action && !registry.get(binding.action)).map(
 			(binding) => binding.action
 		)
-	).toEqual(['list.search', 'review.save-next', 'view.export']);
+	).toEqual(['list.search', 'review.save-next', 'view.export', 'map.back']);
 	handler.dispose();
 });
 

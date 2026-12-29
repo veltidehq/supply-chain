@@ -6,12 +6,12 @@
 
 	let {
 		state,
-		inside,
+		asking,
 		again
 	}: {
 		state: Exclude<Shown, { answer: unknown }>;
-		/** The question is about a fingerprint. */
-		inside: boolean;
+		/** What is said while nothing is read. */
+		asking: string;
 		again: () => void;
 	} = $props();
 
@@ -29,7 +29,7 @@
 	</div>
 {:else if state.kind === 'asking'}
 	<p class={words} data-answer="asking">
-		{inside ? exposure.askingInside : exposure.asking}
+		{asking}
 	</p>
 {:else if state.kind === 'unknown'}
 	<div class="flex flex-col items-start gap-3" data-answer="unknown">

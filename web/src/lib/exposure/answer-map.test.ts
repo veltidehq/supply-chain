@@ -79,6 +79,64 @@ test('the selected path leads to the node from the left, and on from it to the r
 	expect(pathOf(map, undefined).size).toBe(0);
 });
 
+describe('a centre (Story 6.6)', () => {
+	const centred = (answer: Answer, about: 'package' | 'vulnerability') =>
+		answerMap(answer, firstRows(answer), NOW, about);
+
+	test('a package is in the middle, with the software and the places on its right', () => {
+		const map = centred(answerTo(LOG4J, { kind: 'package', rows: fleet(2, 1) }), 'package');
+		expect(map.shape).toBe('package');
+		expect(map.tiers.map(({ label }) => label)).toEqual([
+			'Vulnerabilities · 1',
+			'log4j-core',
+			'Software · 3',
+			'Where it runs · 2'
+		]);
+		expect(node(map, LOG4J)).toMatchObject({
+			centre: true,
+			facts: [{ text: 'Centre of the map' }, { text: 'in 3' }]
+		});
+		expect(map.rule).toBe(2);
+		expect(map.nodes.filter(({ centre }) => centre)).toHaveLength(1);
+	});
+
+	test('a vulnerability keeps the four tiers, and the one of the key ID is the centre', () => {
+		const findings = [finding('a', { vulnerability_id: 'CVE-1' }), finding('f1')];
+		const map = centred(answerTo(CVE, { rows: fleet(1, 1), findings }), 'vulnerability');
+		expect(map.shape).toBe('answer');
+		expect(node(map, VULNERABILITY)?.centre).toBe(true);
+		expect(node(map, ids.vulnerability('CVE-1'))?.centre).toBeUndefined();
+		expect(node(map, VULNERABILITY)?.label).toMatch(/, Centre of the map$/);
+	});
+
+	test('the heavier path goes from the node that the reader came from through the centre', () => {
+		const map = centred(answerTo(LOG4J, { kind: 'package', rows: fleet(2, 1) }), 'package');
+		const path = (cameFrom?: string) => [...pathOf({ ...map, cameFrom }, LOG4J)].sort();
+		expect(path()).toHaveLength(map.edges.length);
+		// On its right: only the line to it, and what follows it.
+		const [run] = map.edges.filter(({ from }) => from === app(1));
+		expect(path(app(1))).toEqual([`${LOG4J} ${app(1)}`, run.id].sort());
+		expect(path(run.to)).toEqual([`${LOG4J} ${app(1)}`, run.id].sort());
+		// On its left: what leads to it, and everything after it.
+		expect(path(VULNERABILITY)).toHaveLength(map.edges.length);
+		// Another selected node keeps its own path.
+		expect(pathOf({ ...map, cameFrom: app(1) }, app(2))).toEqual(pathOf(map, app(2)));
+	});
+
+	test('a node that must be there is drawn beyond the limit of its tier', () => {
+		const answer = answerTo('openssl@3.x', { kind: 'package', rows: fleet(1, 0) });
+		answer.packages = Array.from({ length: 40 }, (_, n) => ({
+			package: { name: 'openssl', version: `3.0.${n}`, type: 'deb' },
+			software: 1,
+			findings: 0
+		}));
+		answer.counts.packages = 40;
+		const last = ids.package(answer.packages[39].package);
+		expect(node(draw(answer), last)).toBeUndefined();
+		expect(node(draw(answer, { must: new Set([last]) }), last)).toBeDefined();
+	});
+});
+
 describe('what a tier leaves out', () => {
 	const cut = (deployed: number, not: number) => {
 		const all = fleet(deployed, not);

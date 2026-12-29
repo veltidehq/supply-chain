@@ -1,7 +1,5 @@
 <!-- Exposure (FR17, UX-DR23, UX-DR40): one question from the URL and its answer in words, then the list with the map (Graph) or a table, and the inspector; a fingerprint shows what is in its software and where it runs. ⌘K changes the question. -->
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { onDestroy, untrack, type Snippet } from 'svelte';
 	import { permits, registerActions } from '$lib/command/registry';
@@ -11,26 +9,15 @@
 	import Pager from '$lib/design/Pager.svelte';
 	import Surface from '$lib/design/Surface.svelte';
 	import { errorMessage } from '$lib/envelope';
-	import {
-		answeredAt,
-		questionWords,
-		shown,
-		spokenWords,
-		subject,
-		type SoftwareRow
-	} from '$lib/exposure/answer';
-	import {
-		answerPageQuery,
-		askAgain,
-		isBadCursor,
-		isGone,
-		PAGE_SIZE,
-		questionQuery,
-		type Order
-	} from '$lib/exposure/ask';
-	import { findingRows, type FindingRow } from '$lib/exposure/fingerprint';
+	import { answeredAt, shown, spokenWords, type SoftwareRow } from '$lib/exposure/answer';
+	import { askAgain, PAGE_SIZE, questionQuery } from '$lib/exposure/ask';
+	import { formIn, stepWords } from '$lib/exposure/centre';
 	import { mapState } from '$lib/exposure/map-state.svelte';
-	import { digestIn, stateQuery, type ExposureState } from '$lib/exposure/question';
+	import { canTakeFocus, link, moves } from '$lib/exposure/moves.svelte';
+	import { nearby } from '$lib/exposure/near.svelte';
+	import { digestIn, type ExposureState } from '$lib/exposure/question';
+	import { answerRows, type Kept } from '$lib/exposure/selection.svelte';
+	import { questionWords, subject } from '$lib/exposure/question-words';
 	import { shell } from '$lib/messages/catalogue';
 	import { exposure } from '$lib/messages/exposure';
 	import { title } from '$lib/software/software';
@@ -41,6 +28,8 @@
 	import ExposureHeader from './ExposureHeader.svelte';
 	import FindingColumn from './FindingColumn.svelte';
 	import MapReading from './MapReading.svelte';
+	import MapTrail from './MapTrail.svelte';
+	import PackagesInside from './PackagesInside.svelte';
 	import NoAnswer from './NoAnswer.svelte';
 	import RunningPlaces from './RunningPlaces.svelte';
 	import SoftwareColumn from './SoftwareColumn.svelte';
@@ -59,73 +48,40 @@
 	const complete = $derived(view.kind === 'answer');
 	const digest = $derived(answer?.query.kind === 'digest');
 
-	// The order belongs to the question; the page to one order of one answer.
-	let sorted = $state.raw<{ q: string; order: Order }>();
-	const order = $derived(table && sorted?.q === data.q ? sorted.order : undefined);
-	const listKey = $derived(`${answer?.id} ${order?.by} ${order?.descending}`);
-	type Trail = { of: string; cursor?: string; visited: (string | undefined)[] };
-	let pages = $state.raw<Trail>({ of: '', visited: [] });
-	const trail = $derived<Trail>(pages.of === listKey ? pages : { of: listKey, visited: [] });
-
-	const page = createQuery(() =>
-		answerPageQuery(complete ? answer?.id : undefined, {
-			order: digest ? undefined : order,
-			[digest ? 'findings' : 'software']: trail.cursor
-		})
-	);
-	const onFirst = $derived(!trail.cursor && (digest || !order));
-	const pageFailed = $derived(
-		!onFirst && page.isError && !isGone(page.error) && !isBadCursor(page.error)
-	);
-	// The rows of the first page never stand under the position or the order of one that failed.
-	const paged = $derived(onFirst ? answer : (page.data ?? (pageFailed ? undefined : answer)));
-	$effect(() => {
-		if (onFirst || !page.error) return;
-		if (isGone(page.error)) void askAgain(queryClient, data.q);
-		else if (isBadCursor(page.error) && trail.cursor) pages = { of: listKey, visited: [] };
-	});
-
-	// What was selected stays known, by its ID: it can be on another page than this one.
-	type Kept = { row?: SoftwareRow; finding?: FindingRow };
-	let kept = $state.raw<{ of?: string; rows: Record<string, Kept> }>({ rows: {} });
-	const keptOf = (id: string | undefined) =>
-		id !== undefined && kept.of === answer?.id ? kept.rows[id] : undefined;
-	function keep(id: string, one: Kept) {
-		const before = untrack(() => (kept.of === answer?.id ? kept.rows : {}));
-		if (answer) kept = { of: answer.id, rows: { ...before, [id]: one } };
-	}
-	const software = $derived(paged?.software.items ?? []);
-	const named = $derived(software.find((row) => row.software.id === data.software));
-	$effect(() => {
-		if (named) keep(named.software.id, { row: named });
-	});
-	const row = $derived(named ?? keptOf(data.software)?.row ?? software[0]);
+	const rows = answerRows(() => ({ url: data, answer, complete }));
+	const route = moves(() => ({ url: data }));
 	const centre = $derived(answer?.software.items[0]);
-	const findings = $derived(digest && paged ? findingRows(paged, centre) : []);
-	const issueNamed = $derived(findings.find(({ issue }) => issue.id === data.issue));
-	$effect(() => {
-		if (issueNamed) keep(issueNamed.issue.id, { finding: issueNamed });
-	});
-	const finding = $derived(
-		issueNamed ?? keptOf(data.issue)?.finding ?? (table ? findings[0] : undefined)
-	);
-
 	const hasRows = $derived(
 		digest ? centre !== undefined : (answer?.software.items.length ?? 0) > 0
 	);
 	/** A question that runs, a zero and a fingerprint that no software has get no map. */
 	const mapped = $derived(!table && complete && hasRows);
+	/** The map has a centre of its own, so no row of the list is selected before the reader chooses one. */
+	const centred = $derived(mapped && !digest && formIn(data.q) !== undefined);
+	const row = $derived(rows.row ?? (centred ? undefined : rows.software[0]));
+	const finding = $derived(rows.finding ?? (table ? rows.findings[0] : undefined));
+
+	const drawn = $derived(mapped ? answer : undefined);
+	const near = nearby(() => (complete && hasRows ? answer : undefined));
 	const map = mapState(() =>
-		mapped && answer ? { answer, row, finding, named: data.node, now } : undefined
+		drawn
+			? {
+					waiting: rows.reading || near.reading,
+					answer: drawn,
+					row,
+					finding,
+					node: rows.node,
+					step: rows.step,
+					near,
+					now
+				}
+			: undefined
 	);
-	const node = $derived(map.drawing?.node);
+	const node = $derived(map.drawing?.named ? map.drawing.node : undefined);
 
 	const selectedId = $derived(digest ? finding?.issue.id : row?.software.id);
-	// A link can name a row that is not on this page: then the first one shows, and nothing is open.
-	const opened = $derived(
-		(selectedId !== undefined && selectedId === (digest ? data.issue : data.software)) ||
-			node !== undefined
-	);
+	// A link can name a row that the answer does not have: then the first one shows, and nothing is open.
+	const opened = $derived((digest ? rows.finding : rows.row) !== undefined || node !== undefined);
 	const current = $derived.by(() => {
 		if (!opened) return undefined;
 		if (node) return node.version ? `${node.name} ${node.version}` : node.name;
@@ -142,35 +98,28 @@
 		if (spoken) announcer?.announce(spoken);
 	});
 
-	const link = (to: ExposureState) => `${resolve('/exposure')}${stateQuery(to)}`;
 	const selecting = (id: string): Partial<ExposureState> => ({
 		...(digest ? { issue: id } : { software: id }),
 		node: undefined
 	});
 	const select = (id: string) => link({ ...data, ...selecting(id) });
-	/** Where a navigation goes that has not arrived: the next change keeps what it chose. */
-	let ahead: ExposureState | undefined;
-	async function go(change: Partial<ExposureState>) {
-		const next = { ...(ahead ?? data), ...change };
-		ahead = next;
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- `link` resolves the path
-		await goto(link(next), { noScroll: true, keepFocus: true, replaceState: true });
-		if (ahead === next) ahead = undefined;
-	}
+	const unpinned = { software: undefined, issue: undefined, node: undefined };
 
 	/** Selects a node of the map; its row can be of a page that the list does not show. */
 	function choose(change: Partial<ExposureState>, of: Kept) {
 		const id = of.row?.software.id ?? of.finding?.issue.id;
-		if (id) keep(id, of);
-		return go(change);
+		if (id) rows.keep(id, of);
+		return route.go(change);
 	}
 
 	/** The rows of the page, as `J` and `K` go through them. */
 	function step(by: 1 | -1) {
-		const ids = digest ? findings.map(({ issue }) => issue.id) : software.map((r) => r.software.id);
+		const ids = digest
+			? rows.findings.map(({ issue }) => issue.id)
+			: rows.software.map((one) => one.software.id);
 		const at = selectedId === undefined ? -1 : ids.indexOf(selectedId);
 		const id = ids[at + by];
-		if (id) void go(selecting(id));
+		if (id) void route.go(selecting(id));
 	}
 	onDestroy(
 		registerActions([
@@ -179,7 +128,26 @@
 		])
 	);
 
+	const trail = $derived(route.steps);
+	const only = $derived(trail.length > 0 ? link({ q: data.q, view: data.view }) : undefined);
+	const asking = $derived.by(() => {
+		if (formIn(data.q)?.kind === 'place') return exposure.askingThere;
+		return digestIn(data.q) === undefined ? exposure.asking : exposure.askingInside;
+	});
+
 	let slot = $state<HTMLElement>();
+	// A move without a map gives the focus to the answer, so that it is not lost with the node.
+	$effect(() => {
+		if (!route.arrived || mapped || view.kind === 'asking' || view.kind === 'running') return;
+		route.landed();
+		if (canTakeFocus()) slot?.focus({ preventScroll: true });
+	});
+	// A newer answer to the same question draws its map again, which would lose the focus.
+	$effect.pre(() => {
+		void answer?.id;
+		const here = typeof document === 'undefined' ? null : document.activeElement;
+		if (untrack(() => mapped) && here?.closest('[data-map-node]')) untrack(route.again);
+	});
 	function again() {
 		// Its button goes away while the question is asked, so the focus moves to what stays.
 		slot?.focus();
@@ -192,32 +160,34 @@
 {/snippet}
 
 {#snippet pager()}
-	{#if pageFailed}
-		<InlineError
-			message={errorMessage(page.error)}
-			onRetry={() => page.refetch({ cancelRefetch: false })}
-		/>
-	{:else if complete && paged}
-		{@const { page: list, items } = digest ? paged.findings : paged.software}
+	{#if rows.failure}
+		<InlineError message={errorMessage(rows.failure.error)} onRetry={rows.failure.retry} />
+	{:else if complete && rows.paged}
+		{@const { page: list, items } = digest ? rows.paged.findings : rows.paged.software}
 		<Pager
 			total={list.total}
 			shown={items.length}
 			pageSize={PAGE_SIZE}
 			next={list.next_cursor}
-			bind:cursor={() => trail.cursor, (cursor) => (pages = { ...trail, cursor })}
-			bind:visited={() => trail.visited, (visited) => (pages = { ...trail, visited })}
+			bind:cursor={() => rows.pages.cursor, (cursor) => rows.turn({ cursor })}
+			bind:visited={() => rows.pages.visited, (visited) => rows.turn({ visited })}
 		/>
 	{/if}
+{/snippet}
+
+{#snippet inside(centre: SoftwareRow)}
+	{#if answer}<PackagesInside {answer} row={centre} without={near.packages?.page.total} />{/if}
 {/snippet}
 
 {#snippet column()}
 	{#if answer}
 		{#if digest}
-			<FindingColumn {answer} rows={findings} {selectedId} {complete} href={select} />
+			<FindingColumn {answer} rows={rows.findings} {selectedId} {complete} href={select} />
 			{@render pager()}
 			{#if centre && centre.places.length > 0}<RunningPlaces places={centre.places} />{/if}
+			{#if centre}{@render inside(centre)}{/if}
 		{:else}
-			<SoftwareColumn {answer} rows={software} {selectedId} {complete} {now} href={select} />
+			<SoftwareColumn {answer} rows={rows.software} {selectedId} {complete} {now} href={select} />
 			{@render pager()}
 			{@render gap()}
 		{/if}
@@ -242,33 +212,41 @@
 			{heading}
 			subject={data.q ? subject(data.q, answer) : undefined}
 			view={data.view}
-			read={hasRows ? (view) => void go({ view }) : undefined}
+			read={hasRows ? (view) => void route.go({ view }) : undefined}
 		>
 			<div bind:this={slot} tabindex="-1">
 				{#if 'answer' in view}
 					<AnswerLine answer={view.answer} kind={view.kind} />
 				{:else}
-					<NoAnswer state={view} inside={digestIn(data.q) !== undefined} {again} />
+					<NoAnswer state={view} {asking} {again} />
 				{/if}
 			</div>
 			<ExportAnswer
 				q={data.q}
 				answer={complete ? answer : undefined}
-				order={digest ? undefined : order}
+				order={digest ? undefined : rows.order}
 			/>
 		</ExposureHeader>
 	{/snippet}
+	{#if trail.length > 0}
+		<MapTrail
+			steps={trail}
+			current={stepWords(data.q, answer)}
+			username={data.user?.username}
+			moves={mapped}
+		/>
+	{/if}
 	{#if answer}
 		{#if table && hasRows}
 			<TableReading
 				{answer}
-				{software}
-				{findings}
+				software={rows.software}
+				findings={rows.findings}
 				{selectedId}
 				{complete}
-				{order}
-				sort={(next) => (sorted = { q: data.q, order: next })}
-				busy={!onFirst && page.isFetching}
+				order={rows.order}
+				sort={rows.sort}
+				busy={rows.busy}
 				label={asked}
 				{now}
 				href={select}
@@ -285,13 +263,35 @@
 				{reviewer}
 				{now}
 				select={choose}
+				move={route.move}
+				unpin={() => route.go(unpinned)}
 				{again}
+				{only}
+				arrived={route.arrived}
+				landed={route.landed}
+				nearFailure={near.failure}
 			/>
+		{:else if mapped}
+			<div class="flex flex-col gap-3 border-b border-rule p-7" aria-busy="true">
+				<Skeleton class="h-80 w-full" />
+			</div>
 		{:else}
 			<AnswerInspector {answer} {row} {finding} {reviewer} {now} />
 		{/if}
-		{#if table && digest && centre && centre.places.length > 0}
-			<RunningPlaces places={centre.places} />
+		{#if table && centre && (digest || answer.query.kind === 'place')}
+			<!-- What the map has beside the rows of the table. -->
+			{#if centre.places.length > 0}
+				<RunningPlaces
+					places={digest
+						? centre.places
+						: [{ ...centre.places[0], copies: answer.counts.copies ?? 0 }]}
+					copies={near.copies?.copies}
+				/>
+			{/if}
+			{#if digest}{@render inside(centre)}{/if}
+			{#if near.failure}
+				<InlineError message={near.failure.message} onRetry={near.failure.retry} />
+			{/if}
 		{/if}
 		{#if answer.unmatched_places.length > 0}
 			<RunningPlaces places={answer.unmatched_places} />

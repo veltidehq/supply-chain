@@ -10,6 +10,8 @@
 	import { exposure } from '$lib/messages/exposure';
 	import { issues } from '$lib/messages/issues';
 	import { review, reviewFacts } from '$lib/messages/review';
+	import type { Answer } from '$lib/exposure/ask';
+	import CentreActions from './CentreActions.svelte';
 
 	let {
 		finding,
@@ -19,7 +21,10 @@
 		software,
 		reviewer,
 		lime,
-		status
+		status,
+		answer,
+		only,
+		centre = false
 	}: {
 		/** The finding that Review opens; absent for software without one. */
 		finding?: Pick<FindingAt, 'id' | 'vulnerability_id' | 'status'>;
@@ -34,6 +39,12 @@
 		lime: 'review' | 'software';
 		/** Absent for software that the whole answer is about. */
 		status?: Snippet;
+		/** Under a map only: the answer that it draws. */
+		answer?: Answer;
+		/** The link to the centre of the map without its trail; absent without one. */
+		only?: string;
+		/** It is about the centre of the map. */
+		centre?: boolean;
 	} = $props();
 
 	const uid = $props.id();
@@ -100,4 +111,5 @@
 		{/if}
 	</div>
 	<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	{#if answer}<CentreActions {answer} {only} {centre} />{/if}
 </section>

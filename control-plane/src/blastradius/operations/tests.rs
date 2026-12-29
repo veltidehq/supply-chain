@@ -43,6 +43,7 @@ fn read(operation: &Operation, software: Option<&str>, limit: usize) -> models::
         software,
         order: None,
         limit,
+        select: None,
     }) {
         Read::Answer(answer) => *answer,
         other => panic!("{other:?}"),
@@ -175,6 +176,7 @@ fn a_running_answer_shows_what_is_read_and_its_cursor_stays_valid() {
             software: None,
             order: by_name,
             limit: 1,
+            select: None,
         };
         match operation.read(pages) {
             Read::Answer(answer) => answer.software.items[0].software.id,
@@ -193,7 +195,8 @@ fn a_running_answer_shows_what_is_read_and_its_cursor_stays_valid() {
                 findings,
                 software,
                 order: None,
-                limit: 2
+                limit: 2,
+                select: None,
             }),
             Read::BadCursor
         )

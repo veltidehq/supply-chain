@@ -62,6 +62,15 @@
 				</svg>
 				{exposureMap.selected}
 			</li>
+			{#if map.cameFrom !== undefined}
+				<li class="inline-flex items-center gap-2">
+					<svg class="size-4.5" viewBox="-9 -9 18 18" aria-hidden="true">
+						<circle r="8" stroke-width="1.2" class="fill-canvas stroke-forest-2" />
+						<circle r="4" class="fill-forest-ink" />
+					</svg>
+					{exposureMap.cameFromLegend}
+				</li>
+			{/if}
 			{#each circles as exploited (exploited)}
 				<li class="inline-flex items-center gap-2">
 					<svg class="size-4.5" viewBox="-9 -9 18 18" aria-hidden="true">

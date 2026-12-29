@@ -81,7 +81,7 @@ pub fn report(answer: &BlastRadiusQuery, view: &View, record: &Record) -> Report
         question: Question {
             before,
             subject: words::subject(answer),
-            is_id: answer.query.kind != "package" && !named,
+            is_id: matches!(answer.query.kind.as_str(), "vulnerability" | "digest") && !named,
             after,
         },
         answer: words::answer(answer),

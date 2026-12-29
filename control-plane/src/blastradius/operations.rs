@@ -15,6 +15,7 @@ use uuid::Uuid;
 use super::{
     answer::{Answer, Range},
     found::Order,
+    select::Select,
 };
 use crate::httpapi::cursor;
 
@@ -60,6 +61,8 @@ pub struct Pages<'a> {
     /// None is the first order, which an answer that is not completed always has.
     pub order: Option<Order>,
     pub limit: usize,
+    /// Only the rows of this node, without pages and in the first order.
+    pub select: Option<&'a Select>,
 }
 
 /// What a reader gets.
@@ -150,9 +153,11 @@ impl Operation {
                 limit: pages.limit,
             })
         };
+        // The rows of one node have no pages, so a cursor beside them says nothing.
+        let paged = |cursor| pages.select.map_or(cursor, |_| None);
         let (Some(findings), Some(software)) = (
-            range("findings", pages.findings, counts.findings),
-            range(&list, pages.software, counts.software),
+            range("findings", paged(pages.findings), counts.findings),
+            range(&list, paged(pages.software), counts.software),
         ) else {
             return Read::BadCursor;
         };
@@ -164,6 +169,31 @@ impl Operation {
         let next_finding = more(next, answer.findings.len());
         let (software, next) = answer.software(software, order);
         let next_software = more(next, answer.software.len());
+        let (findings, software) = match pages.select {
+            None => (
+                models::BlastRadiusFindingList::new(
+                    findings,
+                    self.page("findings", next_finding, counts.findings),
+                ),
+                models::BlastRadiusSoftwareList::new(
+                    software,
+                    self.page(&list, next_software, counts.software),
+                ),
+            ),
+            Some(select) => {
+                let of = answer.selected(select, pages.limit);
+                (
+                    models::BlastRadiusFindingList::new(
+                        of.findings,
+                        models::Page::new(of.all_findings),
+                    ),
+                    models::BlastRadiusSoftwareList::new(
+                        of.software,
+                        models::Page::new(of.all_software),
+                    ),
+                )
+            }
+        };
         let mut query = models::BlastRadiusQuery::new(
             self.id,
             models::BlastRadiusQuestion::new(
@@ -176,14 +206,8 @@ impl Operation {
             self.created_at,
             counts.clone(),
             answer.packages(),
-            models::BlastRadiusFindingList::new(
-                findings,
-                self.page("findings", next_finding, counts.findings),
-            ),
-            models::BlastRadiusSoftwareList::new(
-                software,
-                self.page(&list, next_software, counts.software),
-            ),
+            findings,
+            software,
             answer.unmatched_places.clone(),
             answer.provenance.clone(),
         );

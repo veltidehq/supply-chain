@@ -15,7 +15,7 @@ use super::{
     found::Found,
     operations::{Operation, Outcome},
     paths,
-    question::Question,
+    question::{Fingerprint, Question},
     store,
 };
 use crate::posture::issues;
@@ -61,24 +61,42 @@ impl BlastRadius {
                 }
                 self.found(sql, asked.paths, None, None, true).await?
             }
-            Question::Digest(digest) => {
+            Question::Exact(exact) => {
+                let asked = paths::of_exact(sql, exact).await?;
+                if let Some(caveat) = asked.caveat() {
+                    operation.update(|answer| answer.caveat(caveat));
+                }
+                self.found(sql, asked.paths, None, None, true).await?
+            }
+            Question::Digest(Fingerprint { digest, name }) => {
                 let ids = self.software.with_digest(sql, digest).await?;
                 if ids.is_empty() {
                     let places = self.software.places_of(sql, digest).await?;
                     operation.update(|answer| answer.unmatched(places));
                 }
                 let paths = paths::of_software(sql, &ids).await?;
-                self.found(sql, paths, None, Some(ids), false).await?
+                let first = self.software.called(sql, &ids, name.as_deref()).await?;
+                let mut found = self.found(sql, paths, None, Some(ids), false).await?;
+                found.put_first(&first);
+                found
+            }
+            Question::Place(place) => {
+                let running = paths::places(sql).await?.into_iter();
+                let there = running.filter(|(_, places)| places.iter().any(|one| place.is(one)));
+                let ids: Vec<Uuid> = there.map(|(id, _)| id).collect();
+                let others = self.unmatched_at(sql, place).await?;
+                operation.update(|answer| answer.at_place(ids.is_empty(), &others));
+                let paths = paths::of_software(sql, &ids).await?;
+                let mut found = self.found(sql, paths, None, Some(ids), false).await?;
+                found.only_at(place);
+                found
             }
         };
-        if let Some(caveat) = paths
-            .caveat()
-            .filter(|_| !matches!(question, Question::Package(_)))
-        {
+        if let Some(caveat) = paths.caveat().filter(|_| question.kind() != "package") {
             operation.update(|answer| answer.caveat(caveat));
         }
         self.details(sql, paths, operation).await?;
-        if matches!(question, Question::Digest(_)) {
+        if matches!(question, Question::Digest(_) | Question::Place(_)) {
             operation.update(Answer::unchecked);
         }
         snapshot.commit().await?;
@@ -130,7 +148,7 @@ impl BlastRadius {
         Ok(Some(keys))
     }
 
-    /// The whole answer as keys. `software` is that of a digest, which is in the answer without a path too.
+    /// The whole answer as keys. `software` is that of a digest or a place, which is in the answer without a path too.
     async fn found(
         &self,
         sql: &mut PgConnection,

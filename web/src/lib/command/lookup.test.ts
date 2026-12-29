@@ -7,6 +7,7 @@ import { foundFor, lookupOf } from './lookup';
 import type { Action } from './registry';
 import { search } from './search';
 
+const SHA1 = `sha1:${'ab'.repeat(20)}`;
 const GHSA = 'GHSA-jfh8-c2jp-5v3q';
 const FINDINGS = {
 	items: [finding('f1'), finding('f2', { kev: false, group: 'low' })],
@@ -31,7 +32,10 @@ test.each([
 	[GHSA, { question: GHSA, findings: GHSA }],
 	['log4j-core@2.17.0', { question: 'log4j-core@2.17.0', findings: 'log4j-core@2.17.0' }],
 	// A fingerprint does not search the findings.
-	[`app@${DIGEST.toUpperCase()}`, { question: DIGEST, digest: DIGEST }]
+	[`app@${DIGEST.toUpperCase()}`, { question: DIGEST, digest: DIGEST }],
+	// The form of a node keeps its name; only an image is found by its digest.
+	[`software:acme/api@${DIGEST}`, { question: `software:acme/api@${DIGEST}`, digest: DIGEST }],
+	[`software:left-pad@${SHA1}`, { question: `software:left-pad@${SHA1}` }]
 ])('%j asks for %j', (text, expected) => {
 	expect(lookupOf(text)).toEqual(expected);
 });

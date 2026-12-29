@@ -265,8 +265,28 @@ describe('a fingerprint (AC 8)', () => {
 			'CVE-2020-1 log4j-core 2.17.0 No Not reviewed yet'
 		]);
 		expect(words(html, 'data-places', '</section>')).toBe(
-			'Where it runs 1 prod-eu-west/payments/payments-api · 4 copies'
+			'Where it runs 1 prod-eu-west/payments/payments-api · 4 copies ' +
+				'payments-api-1, payments-api-2, payments-api-3, payments-api-4'
 		);
+	});
+
+	test('the table has what the map has beside the findings: the packages and the names of the copies', () => {
+		const wide = structuredClone(answer);
+		wide.software.items[0].software.package_count = 214;
+		const inside = words(
+			view(DIGEST, wide, { view: 'table' }),
+			'data-packages-inside',
+			'</section>'
+		);
+		expect(inside).toBe('Packages 214 213 have no known findings. See Packages in Software');
+		const place = 'place:prod-eu-west/payments/workload/wide';
+		const many = answerTo(place, {
+			kind: 'place',
+			rows: [row(1, 'wide', { copies: 30 })],
+			counts: { copies: 30 }
+		});
+		const there = words(view(place, many, { view: 'table' }), 'data-places', '</section>');
+		expect(there).toMatch(/· 30 copies wide-1, wide-2, .*wide-25 and 5 more$/);
 	});
 
 	test('a selected finding shows in the inspector; Open software is the lime action', () => {

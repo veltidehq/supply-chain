@@ -35,10 +35,17 @@ export const exposureMap = {
 	notDeployedState: 'not deployed',
 	exploitedState: 'actively exploited',
 	centre: 'Centre of the map',
+	/** The node that the reader moved the map from, and its place in the legend. */
+	cameFrom: 'Came from here',
+	cameFromLegend: 'Came from',
 
 	/** The accessible name of the map: what the answer says, then the selected node. */
-	label: (answer: string, selected?: string): string =>
-		selected ? `${answer} Selected: ${selected}.` : answer,
+	label: (answer: string, selected?: string, cameFrom?: string): string =>
+		[
+			answer,
+			...(cameFrom ? [`You came from ${cameFrom}.`] : []),
+			...(selected ? [`Selected: ${selected}.`] : [])
+		].join(' '),
 
 	/** The footer. */
 	legend: 'Legend',
@@ -55,6 +62,17 @@ export const exposureMap = {
 		`${plural(count, 'piece of software hasn’t', 'pieces of software haven’t')} been checked yet and ${count === 1 ? 'isn’t' : 'aren’t'} on the map.`,
 	grouped: (shown: number, rest: number): string =>
 		`Showing the ${plural(shown, 'package', 'packages')} with findings. The other ${number(rest)} ${rest === 1 ? 'has' : 'have'} none and ${rest === 1 ? 'sits' : 'sit'} in one group; Packages in Software lists them all.`,
+	/** After the reader opened a part of that group. */
+	groupedMore: (shown: number, open: number, rest: number): string =>
+		`Showing the ${plural(shown, 'package', 'packages')} with findings and ${number(open)} without. The other ${number(rest)} ${rest === 1 ? 'has' : 'have'} none and ${rest === 1 ? 'sits' : 'sit'} in one group; Packages in Software lists them all.`,
+	/** The same caveat when no package has a finding. */
+	groupedAll: (rest: number): string =>
+		rest === 1
+			? 'The 1 package has no known findings; Packages in Software shows it.'
+			: `None of the ${number(rest)} packages has a known finding, so they sit in one group; Packages in Software lists them all.`,
+	packagesFailed: (reason: string): string =>
+		`The packages without a finding could not be read, so their number is only that of the package list: ${reason}`,
+	copiesFailed: (reason: string): string => `The names of the copies could not be read: ${reason}`,
 	openFailed: (reason: string): string => `The rest could not be read: ${reason}`,
 
 	/** The inspector. */
@@ -62,6 +80,8 @@ export const exposureMap = {
 	cluster: 'Cluster',
 	namespace: 'Namespace',
 	workload: 'Workload',
+	copy: 'Copy',
+	container: 'Container',
 	type: 'Type',
 	cvss: 'CVSS',
 	softwareWithIt: 'Software with it',
@@ -77,10 +97,27 @@ export const exposureMap = {
 		packages: 'Packages of the answer that are not on the map yet.',
 		deployed: 'Deployed software of the answer that is not on the map yet.',
 		not_deployed: 'Software of the answer that is not deployed and not on the map yet.',
-		places: 'Places where software of the answer runs that are not on the map yet.'
+		places: 'Places where software of the answer runs that are not on the map yet.',
+		rest: 'These packages have no known findings, so the map shows them as one group.',
+		copies: 'Copies at this place that are not on the map yet.'
 	},
 	show: (count: number): string => `Show ${number(count)} more`,
-	restNone: 'These packages have no known findings, so the map shows them as one group.',
 	restUnknown: 'This software isn’t checked, so the findings of these packages are unknown.',
-	seePackages: 'See Packages in Software'
+	seePackages: 'See Packages in Software',
+	/** Of a piece of software, beside its findings. */
+	without: (count: number): string =>
+		`${number(count)} ${count === 1 ? 'has' : 'have'} no known findings.`,
+	/** "payments-api-7c9f, payments-api-4b21 and 5 more" */
+	podNames: (names: string[], more: number): string =>
+		more > 0 ? `${names.join(', ')} and ${number(more)} more` : names.join(', '),
+	/** Of the centre of a moved map: the link without the steps before it. */
+	showOnly: 'Show only this',
+	moveHint: 'Click any node to move the map to it. Enter does the same from the keyboard.',
+
+	/** The trail above a moved map (EXPERIENCE "Exposure trail"). */
+	trail: 'How you got here',
+	back: 'Back',
+	/** The action of the key, in ⌘K. */
+	backAction: 'Back to the map before this one',
+	moveKey: 'Move the map'
 } as const;

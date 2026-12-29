@@ -1,6 +1,6 @@
 //! `POST /api/v1/blast-radius-queries`: a hand-written route that takes over the generated one after RBAC,
 //! which answers 400 to a question that looks like HTML (`a@<v2`); and the generated
-//! `GET /api/v1/blast-radius-queries/{id}`. Every role.
+//! `GET /api/v1/blast-radius-queries/{id}` and `GET /api/v1/graph/neighbours`. Every role.
 
 use async_trait::async_trait;
 use axum::{
@@ -15,6 +15,7 @@ use http::{Method, StatusCode};
 use supply_chain_httpapi::{
     apis::blast_radius::{
         BlastRadius as BlastRadiusApi, CreateBlastRadiusQueryResponse, GetBlastRadiusQueryResponse,
+        GetGraphNeighboursResponse,
     },
     models,
 };
@@ -22,8 +23,10 @@ use supply_chain_httpapi::{
 use super::{
     BlastRadius,
     found::Order,
+    neighbours::Neighbours,
     operations::{Pages, Read},
     question,
+    select::Select,
 };
 use crate::{
     auth::Claims,
@@ -32,7 +35,7 @@ use crate::{
 
 const PATH: &str = "/api/v1/blast-radius-queries";
 const DEFAULT_PAGE: u32 = 25;
-const FORMS: &str = "This is not a question that can be asked. Ask for a vulnerability ID (CVE-2021-44228 or GHSA-jfh8-c2jp-5v3q), a package with a version (log4j-core@2.17.0; a Java package without its group), a version range (log4j-core@2.x or log4j-core@2.17.x), or an image digest (sha256: and 64 hex digits).";
+const FORMS: &str = "This is not a question that can be asked. Ask for a vulnerability ID (CVE-2021-44228 or GHSA-jfh8-c2jp-5v3q), a package with a version (log4j-core@2.17.0; a Java package without its group), a version range (log4j-core@2.x or log4j-core@2.17.x), or an image digest (sha256: and 64 hex digits). A link to a node of the map has the form software:<name>@<digest>, package:<type>/<name>@<version>, vulnerability:<ID> or place:<cluster>/<namespace>/<kind>/<workload>.";
 
 /// Route layer inside RBAC: answers each new question itself; every other request goes on.
 pub async fn take_over(
@@ -67,6 +70,7 @@ impl BlastRadius {
             software: None,
             order: None,
             limit: DEFAULT_PAGE as usize,
+            select: None,
         };
         match self.ask(input.query.trim(), asked).await {
             Ok(operation) => match operation.read(first) {
@@ -113,6 +117,17 @@ impl BlastRadiusApi for Api {
         query: &models::GetBlastRadiusQueryQueryParams,
     ) -> Result<GetBlastRadiusQueryResponse, ()> {
         use GetBlastRadiusQueryResponse as Response;
+        let select = match query.select.as_deref().map(Select::parse) {
+            Some(None) => {
+                return Ok(
+                    Response::Status400_ACursorIsNotOneThatThisAnswerGaveInThisOrder(error_body(
+                        "invalid_request",
+                        "The request is not valid: `select` names no node.",
+                    )),
+                );
+            }
+            select => select.flatten(),
+        };
         let Some(operation) = self.blast_radius.operations.find(path.id) else {
             return Ok(Response::Status404_NoAnswerHasThisIDNow(error_body(
                 "not_found",
@@ -126,7 +141,11 @@ impl BlastRadiusApi for Api {
                 by,
                 descending: query.software_descending.unwrap_or(false),
             }),
-            limit: query.limit.unwrap_or(DEFAULT_PAGE).clamp(1, 100) as usize,
+            limit: match select {
+                Some(_) => DEFAULT_PAGE,
+                None => query.limit.unwrap_or(DEFAULT_PAGE).clamp(1, 100),
+            } as usize,
+            select: select.as_ref(),
         };
         Ok(match operation.read(pages) {
             Read::Answer(answer) => Response::Status200_TheQuestionAndItsAnswerSoFar(*answer),
@@ -139,6 +158,42 @@ impl BlastRadiusApi for Api {
                     "The request is not valid: a cursor is not one that this answer gave in this order.",
                 ))
             }
+        })
+    }
+
+    async fn get_graph_neighbours(
+        &self,
+        _method: &Method,
+        _host: &Host,
+        _cookies: &CookieJar,
+        _claims: &Self::Claims,
+        query: &models::GetGraphNeighboursQueryParams,
+    ) -> Result<GetGraphNeighboursResponse, ()> {
+        use GetGraphNeighboursResponse as Response;
+        let limit = query.limit.unwrap_or(DEFAULT_PAGE).clamp(1, 100) as usize;
+        let cursor = query.cursor.as_deref();
+        let read = (self.blast_radius)
+            .neighbours(&query.node, query.tier, cursor, limit)
+            .await
+            .map_err(|error| tracing::error!(%error, "reading the neighbours of a node failed"))?;
+        Ok(match read {
+            Neighbours::Page(page) => Response::Status200_OnePageOfTheNeighbours(*page),
+            Neighbours::BadCursor => {
+                Response::Status400_TheCursorIsNotOneThatThisListGave(error_body(
+                    "invalid_request",
+                    "The request is not valid: the cursor is not one that this list gave.",
+                ))
+            }
+            Neighbours::NoSoftware => {
+                Response::Status404_NoSoftwareInScopeHasTheDigestUnderThisName(error_body(
+                    "not_found",
+                    "No software in scope has this digest under this name, so its packages and its copies are not known.",
+                ))
+            }
+            Neighbours::NoNode => Response::Status422_TheNodeHasNeitherForm(error_body(
+                "invalid_identifier",
+                "The node must be software:<name>@<digest> or place:<cluster>/<namespace>/<kind>/<workload>, and only software has packages.",
+            )),
         })
     }
 }

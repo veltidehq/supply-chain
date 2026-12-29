@@ -348,6 +348,16 @@
 	}
 }
 
+/* The one motion moment of the Exposure map (UX-DR24): the ring of the centre that the reader moved to. */
+@keyframes centre-ring {
+	from {
+		transform: scale(0.62);
+	}
+}
+.centre-ring {
+	animation: centre-ring 200ms ease-out;
+}
+
 /* `!important` beats every utility's transition and animation: progress then moves in steps. */
 @media (prefers-reduced-motion: reduce) {
 	*,

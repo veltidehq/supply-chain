@@ -243,6 +243,42 @@ pub fn check_xss_map<T>(v: &std::collections::HashMap<String, T>) -> std::result
               )]
                     #[serde(skip_serializing_if="Option::is_none")]
                     pub limit: Option<u32>,
+            /// Only the rows of one node of this answer, 25 of each list at most, without pages and in the first order: the other parameters do not apply. `software:<artifact ID>`, `finding:<finding ID>`, or a question, for example `package:npm/left-pad@1.0.0`: the findings that are of it, and the software that has them, contains the package, has the digest or runs at the place. Every count is still of the whole answer; `page.total` is the number of the selected rows.
+                #[serde(rename = "select")]
+                #[validate(
+                        length(max = 2048),
+              )]
+                    #[serde(skip_serializing_if="Option::is_none")]
+                    pub select: Option<String>,
+    }
+
+
+    #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+    #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+    pub struct GetGraphNeighboursQueryParams {
+            /// `software:<name>@<digest>` or `place:<cluster>/<namespace>/<kind>/<workload>`, as a question has them.
+                #[serde(rename = "node")]
+                #[validate(
+                        length(max = 2048),
+              )]
+                    pub node: String,
+            /// `packages`, of software only: by name, version and type. `copies`: the containers that run software in scope, by cluster, namespace, workload, pod and container.
+                #[serde(rename = "tier")]
+                    pub tier: models::GraphTier,
+            /// The `page.next_cursor` of the previous page; the first page when omitted.
+                #[serde(rename = "cursor")]
+                #[validate(
+                        length(max = 8192),
+              )]
+                    #[serde(skip_serializing_if="Option::is_none")]
+                    pub cursor: Option<String>,
+            /// Neighbours per page; 25 when omitted.
+                #[serde(rename = "limit")]
+                #[validate(
+                        range(min = 1u32, max = 100u32),
+              )]
+                    #[serde(skip_serializing_if="Option::is_none")]
+                    pub limit: Option<u32>,
     }
 
 
@@ -4686,7 +4722,7 @@ pub struct BlastRadiusQuery {
           #[validate(nested)]
     pub status: models::OperationStatus,
 
-    /// Software: `total` is what the question can cover (checked software for a vulnerability, software with an SBOM for a package, software in scope for a digest) and `done` is `total` without the affected software that is not read yet. The findings can still follow, so only `status` says that the answer is complete.
+    /// Software: `total` is what the question can cover (checked software for a vulnerability, software with an SBOM for a package, software in scope for a digest or a place) and `done` is `total` without the affected software that is not read yet. The findings can still follow, so only `status` says that the answer is complete.
     #[serde(rename = "progress")]
           #[validate(nested)]
     pub progress: models::OperationProgress,
@@ -4953,7 +4989,7 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusQ
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
 #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
 pub struct BlastRadiusQueryInput {
-    /// A vulnerability ID (a CVE ID or any alias, for example a GHSA ID), `name@version`, a version range `name@2.x` or `name@2.*`, or an image digest `sha256:<64 hex>`, alone or after `name@`. At most 300 characters.
+    /// A vulnerability ID (a CVE ID or any alias, for example a GHSA ID), `name@version`, a version range `name@2.x` or `name@2.*`, or an image digest `sha256:<64 hex>`, alone or after `name@`. At most 300 characters. Or a node of an answer in its exact form, with at most 2,048 characters: `software:<name>@<digest>` (that name first; also a `sha512` or `sha1` digest of a package archive), `package:<type>/<name>@<version>` (no other type, case or version), `vulnerability:<ID>` or `place:<cluster>/<namespace>/<kind>/<workload>` (the software that runs there now).
     #[serde(rename = "query")]
           #[validate(custom(function = "check_xss_string"))]
     pub query: String,
@@ -5222,7 +5258,7 @@ pub struct BlastRadiusSoftware {
           #[validate(custom(function = "check_xss_string"))]
     pub digest: String,
 
-    /// Where it runs now, by cluster, namespace and workload; empty when it is not deployed.
+    /// Where it runs now, by cluster, namespace and workload; empty when it is not deployed. In the answer about a place, that place only.
     #[serde(rename = "places")]
           #[validate(nested)]
     pub places: Vec<models::BlastRadiusPlace>,
@@ -14339,6 +14375,388 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<GapSource> {
     }
 }
 
+
+
+/// One running container that runs software in scope.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct GraphCopy {
+    #[serde(rename = "cluster_id")]
+    pub cluster_id: uuid::Uuid,
+
+    #[serde(rename = "cluster")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub cluster: String,
+
+    #[serde(rename = "namespace")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub namespace: String,
+
+    #[serde(rename = "workload_kind")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub workload_kind: String,
+
+    #[serde(rename = "workload_name")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub workload_name: String,
+
+    #[serde(rename = "pod")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub pod: String,
+
+    #[serde(rename = "container")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub container: String,
+
+}
+
+
+
+impl GraphCopy {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(cluster_id: uuid::Uuid, cluster: String, namespace: String, workload_kind: String, workload_name: String, pod: String, container: String, ) -> GraphCopy {
+        GraphCopy {
+ cluster_id,
+ cluster,
+ namespace,
+ workload_kind,
+ workload_name,
+ pod,
+ container,
+        }
+    }
+}
+
+/// Converts the GraphCopy value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for GraphCopy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+            // Skipping cluster_id in query parameter serialization
+
+
+            Some("cluster".to_string()),
+            Some(self.cluster.to_string()),
+
+
+            Some("namespace".to_string()),
+            Some(self.namespace.to_string()),
+
+
+            Some("workload_kind".to_string()),
+            Some(self.workload_kind.to_string()),
+
+
+            Some("workload_name".to_string()),
+            Some(self.workload_name.to_string()),
+
+
+            Some("pod".to_string()),
+            Some(self.pod.to_string()),
+
+
+            Some("container".to_string()),
+            Some(self.container.to_string()),
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a GraphCopy value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for GraphCopy {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub cluster_id: Vec<uuid::Uuid>,
+            pub cluster: Vec<String>,
+            pub namespace: Vec<String>,
+            pub workload_kind: Vec<String>,
+            pub workload_name: Vec<String>,
+            pub pod: Vec<String>,
+            pub container: Vec<String>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing GraphCopy".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "cluster_id" => intermediate_rep.cluster_id.push(<uuid::Uuid as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "cluster" => intermediate_rep.cluster.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "namespace" => intermediate_rep.namespace.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "workload_kind" => intermediate_rep.workload_kind.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "workload_name" => intermediate_rep.workload_name.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "pod" => intermediate_rep.pod.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "container" => intermediate_rep.container.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing GraphCopy".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(GraphCopy {
+            cluster_id: intermediate_rep.cluster_id.into_iter().next().ok_or_else(|| "cluster_id missing in GraphCopy".to_string())?,
+            cluster: intermediate_rep.cluster.into_iter().next().ok_or_else(|| "cluster missing in GraphCopy".to_string())?,
+            namespace: intermediate_rep.namespace.into_iter().next().ok_or_else(|| "namespace missing in GraphCopy".to_string())?,
+            workload_kind: intermediate_rep.workload_kind.into_iter().next().ok_or_else(|| "workload_kind missing in GraphCopy".to_string())?,
+            workload_name: intermediate_rep.workload_name.into_iter().next().ok_or_else(|| "workload_name missing in GraphCopy".to_string())?,
+            pod: intermediate_rep.pod.into_iter().next().ok_or_else(|| "pod missing in GraphCopy".to_string())?,
+            container: intermediate_rep.container.into_iter().next().ok_or_else(|| "container missing in GraphCopy".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<GraphCopy> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<GraphCopy>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<GraphCopy>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for GraphCopy - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<GraphCopy> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <GraphCopy as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into GraphCopy - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+/// One page of the neighbours of a node; the list of the other tier is empty.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct GraphNeighbours {
+    /// The packages of its SBOM that have no finding; `provenance` says when it is not checked.
+    #[serde(rename = "packages")]
+          #[validate(nested)]
+    pub packages: Vec<models::FindingPackage>,
+
+    #[serde(rename = "copies")]
+          #[validate(nested)]
+    pub copies: Vec<models::GraphCopy>,
+
+    #[serde(rename = "page")]
+          #[validate(nested)]
+    pub page: models::Page,
+
+    #[serde(rename = "provenance")]
+          #[validate(nested)]
+    pub provenance: models::Provenance,
+
+}
+
+
+
+impl GraphNeighbours {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(packages: Vec<models::FindingPackage>, copies: Vec<models::GraphCopy>, page: models::Page, provenance: models::Provenance, ) -> GraphNeighbours {
+        GraphNeighbours {
+ packages,
+ copies,
+ page,
+ provenance,
+        }
+    }
+}
+
+/// Converts the GraphNeighbours value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for GraphNeighbours {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+            // Skipping packages in query parameter serialization
+
+            // Skipping copies in query parameter serialization
+
+            // Skipping page in query parameter serialization
+
+            // Skipping provenance in query parameter serialization
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a GraphNeighbours value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for GraphNeighbours {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub packages: Vec<Vec<models::FindingPackage>>,
+            pub copies: Vec<Vec<models::GraphCopy>>,
+            pub page: Vec<models::Page>,
+            pub provenance: Vec<models::Provenance>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing GraphNeighbours".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    "packages" => return std::result::Result::Err("Parsing a container in this style is not supported in GraphNeighbours".to_string()),
+                    "copies" => return std::result::Result::Err("Parsing a container in this style is not supported in GraphNeighbours".to_string()),
+                    #[allow(clippy::redundant_clone)]
+                    "page" => intermediate_rep.page.push(<models::Page as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "provenance" => intermediate_rep.provenance.push(<models::Provenance as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing GraphNeighbours".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(GraphNeighbours {
+            packages: intermediate_rep.packages.into_iter().next().ok_or_else(|| "packages missing in GraphNeighbours".to_string())?,
+            copies: intermediate_rep.copies.into_iter().next().ok_or_else(|| "copies missing in GraphNeighbours".to_string())?,
+            page: intermediate_rep.page.into_iter().next().ok_or_else(|| "page missing in GraphNeighbours".to_string())?,
+            provenance: intermediate_rep.provenance.into_iter().next().ok_or_else(|| "provenance missing in GraphNeighbours".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<GraphNeighbours> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<GraphNeighbours>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<GraphNeighbours>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for GraphNeighbours - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<GraphNeighbours> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <GraphNeighbours as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into GraphNeighbours - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+/// Enumeration of values.
+/// Since this enum's variants do not hold data, we can easily define them as `#[repr(C)]`
+/// which helps with FFI.
+#[allow(non_camel_case_types, clippy::large_enum_variant)]
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "conversion", derive(frunk_enum_derive::LabelledGenericEnum))]
+pub enum GraphTier {
+    #[serde(rename = "packages")]
+    Packages,
+    #[serde(rename = "copies")]
+    Copies,
+}
+
+impl validator::Validate for GraphTier
+{
+    fn validate(&self) -> std::result::Result<(), validator::ValidationErrors> {
+        std::result::Result::Ok(())
+    }
+}
+
+impl std::fmt::Display for GraphTier {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match *self {
+            GraphTier::Packages => write!(f, "packages"),
+            GraphTier::Copies => write!(f, "copies"),
+        }
+    }
+}
+
+impl std::str::FromStr for GraphTier {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        match s {
+            "packages" => std::result::Result::Ok(GraphTier::Packages),
+            "copies" => std::result::Result::Ok(GraphTier::Copies),
+            _ => std::result::Result::Err(format!(r#"Value not valid: {s}"#)),
+        }
+    }
+}
 
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]

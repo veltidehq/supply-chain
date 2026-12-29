@@ -35,7 +35,10 @@ fn a_vulnerability_id_of_any_database_is_read_in_its_usual_case() {
 #[test]
 fn a_digest_is_read_alone_or_after_a_name() {
     let digest = format!("sha256:{}", "0a".repeat(32));
-    let expected = Some(Question::Digest(digest.clone()));
+    let expected = Some(Question::Digest(Fingerprint {
+        digest: digest.clone(),
+        name: None,
+    }));
     for text in [
         digest.clone(),
         digest.to_uppercase(),
@@ -99,6 +102,95 @@ fn everything_else_is_refused() {
     ] {
         assert_eq!(parse(text), None, "{text:?}");
     }
+}
+
+#[test]
+fn a_form_of_a_node_is_read_exactly() {
+    let sha512 = format!("sha512:{}", "ab".repeat(64));
+    let sha1 = format!("sha1:{}", "ab".repeat(20));
+    for (name, digest) in [
+        ("acme/payments-api", &format!("sha256:{}", "0a".repeat(32))),
+        ("@acme/left-pad", &sha512),
+        ("left-pad", &sha1),
+    ] {
+        let expected = Fingerprint {
+            digest: digest.clone(),
+            name: Some(name.to_owned()),
+        };
+        let text = format!("software:{name}@{digest}");
+        assert_eq!(parse(&text), Some(Question::Digest(expected)), "{text}");
+    }
+    // A typed question has only the digest of an image.
+    assert_eq!(parse(&sha512), None);
+    let typed = parse(&format!("left-pad@{sha512}"));
+    assert!(!matches!(typed, Some(Question::Digest(_))), "{typed:?}");
+
+    for (text, id) in [
+        ("vulnerability:cve-2021-44228", "CVE-2021-44228"),
+        ("vulnerability:RHSA-2021:5206", "RHSA-2021:5206"),
+        ("vulnerability:ECHO-abcd-efgh", "ECHO-abcd-efgh"),
+    ] {
+        let expected = Question::Vulnerability(id.to_owned());
+        assert_eq!(parse(text), Some(expected), "{text}");
+    }
+    let part = |text: &str| text.to_owned();
+    let place = Workload {
+        cluster: part("eu/prod"),
+        namespace: part("shop"),
+        kind: part("Deployment"),
+        name: part("web"),
+    };
+    assert_eq!(
+        parse("place:eu/prod/shop/Deployment/web"),
+        Some(Question::Place(place))
+    );
+}
+
+#[test]
+fn the_form_of_a_package_has_no_other_type_case_or_version() {
+    for (text, (name, version, package_type), expected) in [
+        ("package:npm/@acme/x@1.0", ("@acme/x", "1.0", "npm"), true),
+        ("package:npm/@acme/x@1.0", ("@acme/x", "1.0", "deb"), false),
+        ("package:npm/@acme/x@1.0", ("@Acme/x", "1.0", "npm"), false),
+        ("package:npm/@acme/x@1.0", ("@acme/x", "v1.0", "npm"), false),
+        ("package:npm/x@2.x", ("x", "2.1", "npm"), false),
+        ("package:deb/x@", ("x", "", "deb"), true),
+        ("package:deb/x@", ("x", "1", "deb"), false),
+        ("package:npm/x@file:a@b", ("x", "file:a@b", "npm"), true),
+        ("package:go/a/b@v1", ("a/b", "v1", "go"), true),
+    ] {
+        let Some(Question::Exact(exact)) = parse(text) else {
+            panic!("{text}: {:?}", parse(text));
+        };
+        let same = exact.is(name, version, package_type);
+        assert_eq!(same, expected, "{text}: {name} {version} {package_type}");
+    }
+}
+
+#[test]
+fn a_form_that_is_not_valid_is_refused() {
+    for text in [
+        "software:app",
+        "software:app@1.0",
+        "software:app@sha256:12",
+        "package:npm",
+        "package:npm/x",
+        "package:npm/@acme",
+        "vulnerability:",
+        "vulnerability:log4j",
+        "vulnerability:CVE-2021",
+        "vulnerability:a b-c",
+        "place:prod",
+        "place:prod/shop/web",
+        "place:prod/shop//web",
+        &format!("software:@sha256:{}", "0a".repeat(32)),
+        &format!("package:npm/x@{}", "1".repeat(LONGEST_FORM)),
+        // Each `@` would be a read of the graph.
+        &format!("package:npm/x{}", "@".repeat(9)),
+    ] {
+        assert_eq!(parse(text), None, "{text:?}");
+    }
+    assert!(parse(&format!("package:npm/x@{}", "1".repeat(LONGEST))).is_some());
 }
 
 #[test]

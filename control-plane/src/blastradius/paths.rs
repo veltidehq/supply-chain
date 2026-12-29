@@ -14,7 +14,10 @@ use sqlx::{
 use supply_chain_httpapi::models::BlastRadiusPlace;
 use uuid::Uuid;
 
-use super::{Error, question::Asked};
+use super::{
+    Error,
+    question::{Asked, Exact},
+};
 
 /// One package version in one piece of software, with the key IDs of its findings that the question is about.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -167,6 +170,28 @@ pub async fn of_package(sql: &mut PgConnection, asked: &Asked) -> Result<OfPacka
     }
     let (paths, others): (Vec<Contains>, Vec<Contains>) =
         (found.into_iter()).partition(|path| asked.covers(&path.package.version));
+    let other = others.into_iter().map(|path| path.package.version);
+    Ok(OfPackage {
+        paths,
+        other: other.collect(),
+    })
+}
+
+/// The software with exactly this package, with or without findings.
+pub async fn of_exact(sql: &mut PgConnection, exact: &Exact) -> Result<OfPackage, Error> {
+    let mut found = Vec::new();
+    for (name, _) in exact.splits() {
+        let one = json!({ "name": name, "type": exact.package_type });
+        found.extend(contains(&mut *sql, OF_PACKAGE, &one).await?);
+    }
+    let (paths, others): (Vec<Contains>, Vec<Contains>) = (found.into_iter()).partition(|path| {
+        let Package {
+            package_type,
+            name,
+            version,
+        } = &path.package;
+        exact.is(name, version, package_type)
+    });
     let other = others.into_iter().map(|path| path.package.version);
     Ok(OfPackage {
         paths,

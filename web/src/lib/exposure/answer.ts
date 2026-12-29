@@ -11,7 +11,6 @@ import { deploymentWords, lastDeployedWords } from '$lib/software/deployment';
 import { title } from '$lib/software/software';
 import { dbWords } from '$lib/trail/trail';
 import type { Answer } from './ask';
-import { digestIn, packageIn, shortDigest } from './question';
 
 type Schemas = components['schemas'];
 export type SoftwareRow = Schemas['BlastRadiusSoftware'];
@@ -47,7 +46,8 @@ export function shown(
 	if (data.status === 'failed')
 		return { kind: 'failed', reason: data.failure ?? errorMessage(undefined) };
 	if (data.status === 'running') return { kind: 'running', answer: data };
-	const nothing = data.progress.total === 0 && data.unmatched_places.length === 0;
+	const nothing =
+		data.query.kind !== 'place' && data.progress.total === 0 && data.unmatched_places.length === 0;
 	return { kind: nothing ? 'nothing-checked' : 'answer', answer: data };
 }
 
@@ -66,43 +66,8 @@ function unknownOf(
 }
 
 /** The one software that a fingerprint's answer is about: the first; another source can have it too. */
-const centre = (answer: Answer | undefined): SoftwareRow | undefined =>
+export const centre = (answer: Answer | undefined): SoftwareRow | undefined =>
 	answer?.query.kind === 'digest' ? answer.software.items[0] : undefined;
-
-const isDigest = (q: string, answer: Answer | undefined): boolean =>
-	answer ? answer.query.kind === 'digest' : digestIn(q) !== undefined;
-
-/** "Where are we exposed to log4j-core?", "What is in payments-api 3.4.1, and where does it run?" */
-export function questionWords(q: string, answer?: Answer): string {
-	const digest = digestIn(q);
-	if (isDigest(q, answer)) {
-		const one = centre(answer);
-		return exposure.inside(one ? title(one.software) : shortDigest(digest ?? q));
-	}
-	return exposure.where(packageIn(q)?.name ?? q);
-}
-
-/** The query button: the subject as typed, then what it stands for. */
-export function subject(q: string, answer?: Answer): { main: string; id?: string; mono?: string } {
-	const digest = digestIn(q);
-	if (digest) {
-		const one = centre(answer);
-		return one
-			? { main: title(one.software), mono: shortDigest(digest) }
-			: { main: shortDigest(digest) };
-	}
-	const asked = packageIn(q);
-	if (asked) {
-		const only =
-			answer?.status === 'completed' && answer.counts.findings === 1
-				? answer.findings.items[0]?.issue.vulnerability_id
-				: undefined;
-		return { main: `${asked.name} ${asked.version}`, id: only };
-	}
-	const key = answer?.vulnerability?.id;
-	// An alias shows with its key ID; the key ID alone shows one time (N4).
-	return { main: q, id: key && key.toLowerCase() !== q.toLowerCase() ? key : undefined };
-}
 
 /** Whether any cluster agent has reported, so that the answer knows where software runs. */
 export const reported = ({ counts }: Answer): boolean => counts.deployed !== undefined;
@@ -111,6 +76,7 @@ export const reported = ({ counts }: Answer): boolean => counts.deployed !== und
 export function sentences(answer: Answer): string[] {
 	const { counts, progress, provenance } = answer;
 	if (answer.query.kind === 'digest') return ofFingerprint(answer);
+	if (answer.query.kind === 'place') return ofPlace(answer);
 	if (counts.software === 0) {
 		const zero = exposure.nobody(
 			progress.total,
@@ -136,6 +102,23 @@ function whyNobody(caveats: string[]): string | undefined {
 	const other = /^Software in scope has this package only in other versions: (.+)\.$/;
 	const versions = caveats.flatMap((caveat) => other.exec(caveat)?.[1] ?? [])[0];
 	return versions && exposure.otherVersions(versions);
+}
+
+/** What a place runs. NOTE: only a caveat says that software after the first page is not checked (`answer.rs`). */
+function ofPlace({ counts, provenance }: Answer): string[] {
+	if (counts.copies === undefined) return [NO_AGENT];
+	if (counts.software === 0) return [exposure.nothingThere];
+	const one = counts.software === 1;
+	const unknown = provenance.caveats.some((caveat) =>
+		/so its findings are not known\.$/.test(caveat)
+	);
+	return [
+		exposure.runThere(counts.software, counts.copies),
+		counts.findings === 0 && unknown
+			? exposure.unknownThere(one)
+			: exposure.findingsThere(one, counts.findings),
+		...(counts.findings > 0 && unknown ? [exposure.moreThere] : [])
+	];
 }
 
 const total = (places: Place[]): number => places.reduce((sum, { copies }) => sum + copies, 0);

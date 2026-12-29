@@ -208,6 +208,7 @@ export const keys = {
 	saveNext: 'Save and next',
 	export: 'Export this view',
 	shortcuts: 'Keyboard shortcuts',
+	mapBack: 'Back on the Exposure map',
 	close: 'Close the palette',
 	nextPanel: 'Next panel',
 	previousPanel: 'Previous panel',
@@ -221,6 +222,7 @@ export const keys = {
 		enter: '↵',
 		export: 'x',
 		help: '?',
+		backspace: '⌫',
 		escape: 'Esc'
 	}
 } as const;

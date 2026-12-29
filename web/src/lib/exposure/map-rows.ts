@@ -1,10 +1,13 @@
-// The rows of an answer that its map draws (UX-DR23): the first page, and what each roll-up read after it from the pages of the pager.
+// The rows of an answer that its map draws (UX-DR23, UX-DR24): the first page, what each roll-up read after it, and the rows of the selected node and of the one that the reader came from.
 import type { VendorClaim } from '$lib/issues/issues';
 import type { FindingRow } from './fingerprint';
 import { isDeployed, reported, type SoftwareRow } from './answer';
 import type { Drawn } from './answer-map';
 import { PAGE_SIZE, type Answer, type AnswerPage } from './ask';
-import { placeKey, TIER_LIMIT, type Opens } from './map';
+import { formIn } from './centre';
+import { ids, packageKey, placeKey, TIER_LIMIT, type Opens } from './map';
+import type { Neighbours, NeighbourTier } from './neighbours';
+import { digestIn } from './question';
 
 /** Pages that follow each other; `next` is absent after the last one. */
 type Stream = { next?: string; read: number };
@@ -18,8 +21,16 @@ export type Rows = Drawn & {
 	issues: Stream;
 	/** What vendors say about each finding that was read, by its ID. */
 	claims: Record<string, VendorClaim[]>;
+	/** The next pages of the neighbours; absent before the first one is drawn. */
+	cleanNext?: NextPage;
+	copiesNext?: NextPage;
 };
+/** `total` is known after the last page: some can have stopped since the first one said how many there are. */
+type NextPage = { cursor?: string; total?: number };
+const next = (page: Neighbours['page'], all: unknown[]): NextPage =>
+	page.next_cursor === undefined ? { total: all.length } : { cursor: page.next_cursor };
 export type Read = (page: AnswerPage) => Promise<Answer>;
+export type ReadNeighbours = (tier: NeighbourTier, cursor?: string) => Promise<Neighbours>;
 
 const claimsOf = ({ findings: { items } }: Answer): Rows['claims'] =>
 	Object.fromEntries(items.map(({ issue, vendor_claims: claims }) => [issue.id, claims]));
@@ -57,6 +68,17 @@ export const withFinding = (rows: Rows, one: FindingRow | undefined): Rows =>
 				claims: { ...rows.claims, [one.issue.id]: one.claims }
 			};
 
+/** `rows` with those of the node `text` in `found`: its software, or its findings. */
+export function withNode(rows: Rows, text: string, found: Answer): Rows {
+	const kind = formIn(text)?.kind;
+	if (kind === 'place' || kind === 'software' || digestIn(text) || text.startsWith('software:'))
+		return withSoftware(rows, found.software.items[0]);
+	return found.findings.items.reduce(
+		(all, { issue, vendor_claims: claims }) => withFinding(all, { issue, claims }),
+		rows
+	);
+}
+
 /** `rows` with what `now` got while they were read. */
 export const merged = (rows: Rows, now: Rows): Rows => ({
 	...rows,
@@ -75,8 +97,21 @@ export async function opened(
 	rows: Rows,
 	opens: Opens,
 	read: Read,
-	shownPlaces: number
+	shownPlaces: number,
+	near: ReadNeighbours
 ): Promise<Rows> {
+	if (opens === 'rest') {
+		const { packages, page } = await near('packages', rows.cleanNext?.cursor);
+		const clean = unique([...(rows.clean ?? []), ...packages], packageKey);
+		return { ...rows, clean, cleanNext: next(page, clean) };
+	}
+	if (opens === 'copies') {
+		const read = await near('copies', rows.copiesNext?.cursor);
+		const copies = unique([...(rows.copies ?? []), ...read.copies], (copy) =>
+			ids.copy({ ...copy, copies: 1 }, copy)
+		);
+		return { ...rows, copies, copiesNext: next(read.page, copies) };
+	}
 	if (opens === 'packages') return { ...rows, packages: rows.packages + TIER_LIMIT };
 	if (opens === 'vulnerabilities') return moreFindings(rows, read);
 	if (opens !== 'places') return moreSoftware(answer, rows, opens === 'deployed', read);

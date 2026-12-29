@@ -19,7 +19,10 @@
 	const score = $derived(onlyScore(answer));
 	const answered = $derived(answeredWords(answer));
 	const split = $derived(
-		answer.query.kind !== 'digest' && counts.software > 0 && counts.deployed !== undefined
+		answer.query.kind !== 'digest' &&
+			answer.query.kind !== 'place' &&
+			counts.software > 0 &&
+			counts.deployed !== undefined
 			? [
 					{ label: software.deployedGroup, count: counts.deployed, dashed: false },
 					{

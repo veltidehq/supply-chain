@@ -25,16 +25,18 @@ export type AnswerPage = {
 	/** Of the software, or of the findings: an answer shows a list of one of them. */
 	software?: string;
 	findings?: string;
+	/** Only the rows of one node, without pages: `software:<ID>`, `finding:<ID>` or a question. */
+	select?: string;
 };
 
 export const questionKey = (q: string) => ['exposure', 'question', q] as const;
-export const pageKey = (id: string, { order, software, findings }: AnswerPage) =>
+export const pageKey = (id: string, { order, software, findings, select }: AnswerPage) =>
 	[
 		'exposure',
 		'page',
 		id,
 		order ? `${order.by} ${order.descending}` : null,
-		software ?? findings ?? null
+		select === undefined ? (software ?? findings ?? null) : `select ${select}`
 	] as const;
 
 const client = (fetch: Fetch) => createClient<paths>({ fetch: (request) => fetch(request) });
@@ -48,7 +50,7 @@ export async function ask(fetch: Fetch, q: string): Promise<Answer> {
 export async function readAnswer(
 	fetch: Fetch,
 	id: string,
-	{ order, software, findings }: AnswerPage = {}
+	{ order, software, findings, select }: AnswerPage = {}
 ): Promise<Answer> {
 	const { data, error, response } = await client(fetch).GET(QUERY, {
 		params: {
@@ -57,7 +59,8 @@ export async function readAnswer(
 				limit: PAGE_SIZE,
 				...(order ? { software_sort: order.by, software_descending: order.descending } : {}),
 				...(software ? { software_cursor: software } : {}),
-				...(findings ? { findings_cursor: findings } : {})
+				...(findings ? { findings_cursor: findings } : {}),
+				...(select ? { select } : {})
 			}
 		}
 	});
@@ -122,9 +125,10 @@ export const askAgain = (queries: QueryClient, q: string): Promise<void> =>
 export const answerPageQuery = (id: string | undefined, page: AnswerPage) => ({
 	queryKey: pageKey(id ?? '', page),
 	queryFn: ({ signal }: { signal: AbortSignal }) => readAnswer(abortable(signal), id ?? '', page),
-	enabled: id !== undefined && Boolean(page.order ?? page.software ?? page.findings),
+	enabled: id !== undefined && Boolean(page.order ?? page.software ?? page.findings ?? page.select),
 	// One answer never changes.
 	staleTime: Infinity,
 	refetchOnWindowFocus: false,
-	placeholderData: (last: Answer | undefined) => (last?.id === id ? last : undefined)
+	placeholderData: (last: Answer | undefined) =>
+		last?.id === id && page.select === undefined ? last : undefined
 });

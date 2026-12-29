@@ -132,6 +132,19 @@ impl Found {
         )
     }
 
+    /// The software at the places `at` of the first order that is read, `limit` at most.
+    pub fn at(
+        &self,
+        at: &[usize],
+        items: &[models::Artifact],
+        limit: usize,
+    ) -> Vec<models::BlastRadiusSoftware> {
+        (at.iter())
+            .filter_map(|at| Some(self.shown(self.software.get(*at)?, items.get(*at)?)))
+            .take(limit)
+            .collect()
+    }
+
     /// The software of `items`, which are the details of the first ones, in `order` from `start`; `limit` at
     /// most. None is the first order.
     pub fn software(

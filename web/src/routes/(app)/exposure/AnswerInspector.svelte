@@ -12,7 +12,8 @@
 		finding,
 		reviewer,
 		now,
-		marked = false
+		marked = false,
+		only
 	}: {
 		answer: Answer;
 		row?: SoftwareRow;
@@ -21,15 +22,17 @@
 		now: number;
 		/** It is the selected node of the map. */
 		marked?: boolean;
+		/** The link to the centre of the map without its trail; absent without one. */
+		only?: string;
 	} = $props();
 
 	const centre = $derived(answer.query.kind === 'digest' ? answer.software.items[0] : undefined);
 </script>
 
 {#if centre && finding}
-	<FindingInspector row={finding} software={centre.software.id} {reviewer} {marked} />
+	<FindingInspector row={finding} software={centre.software.id} {reviewer} {marked} {answer} />
 {:else if centre}
-	<SoftwareInspector {answer} row={centre} {reviewer} {now} centre {marked} />
+	<SoftwareInspector {answer} row={centre} {reviewer} {now} centre {marked} {only} />
 {:else if row}
 	<SoftwareInspector {answer} {row} {reviewer} {now} {marked} />
 {/if}

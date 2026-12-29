@@ -51,16 +51,23 @@ test('the URL holds the question, the reading and the selection, and reads back'
 		{ q: '@acme/log4j@2.17.0', view: 'table', software: 'a b' },
 		{ q: DIGEST, view: 'table', issue: 'f1' },
 		{ q: 'a&b=c#d@1+2', view: 'graph' },
-		{ q: CVE, view: 'graph', software: 'a', node: 'package:npm/@acme/a@1' }
+		{ q: CVE, view: 'graph', software: 'a', node: 'package:npm/@acme/a@1' },
+		{ q: `software:acme/app@${DIGEST}`, view: 'graph', from: ['a&b=c@1+2', CVE] }
 	] as const;
 	for (const state of states) {
 		const read = parseExposure(
 			new URL(`http://localhost/exposure${stateQuery(state)}`).searchParams
 		);
-		expect(read).toEqual({ software: undefined, issue: undefined, node: undefined, ...state });
+		expect(read).toEqual({
+			software: undefined,
+			issue: undefined,
+			node: undefined,
+			from: [],
+			...state
+		});
 	}
 	expect(questionQuery('log4j-core@2.17.0')).toBe('?q=log4j-core@2.17.0');
-	expect(questionQuery('@acme/log4j@2.17.0')).toBe('?q=%40acme%2Flog4j@2.17.0');
+	expect(questionQuery('@acme/log4j@2.17.0')).toBe('?q=@acme/log4j@2.17.0');
 	expect(stateQuery({ q: '', view: 'table' })).toBe('');
 	expect(parseExposure(new URLSearchParams('q=+&view=list'))).toMatchObject({
 		q: '',
@@ -68,7 +75,25 @@ test('the URL holds the question, the reading and the selection, and reads back'
 	});
 });
 
+test('the link of a moved map is readable, and holds the last 8 steps', () => {
+	expect(
+		stateQuery({ q: `software:acme/app@${DIGEST}`, view: 'graph', from: ['log4j-core@2.17.0'] })
+	).toBe(`?q=software:acme/app@${DIGEST}&from=log4j-core@2.17.0`);
+	const from = Array.from({ length: 9 }, (_, n) => `a@${n}`);
+	const query = stateQuery({ q: CVE, view: 'graph', from });
+	expect(query).not.toContain('a@0');
+	expect(parseExposure(new URLSearchParams(query)).from).toEqual(from.slice(1));
+	const long = [...from.map((step) => `from=${step}`), 'from=+'].join('&');
+	expect(parseExposure(new URLSearchParams(`q=x&${long}`)).from).toEqual(from.slice(1));
+});
+
 test('the parts of a question', () => {
+	const sha1 = `sha1:${'ab'.repeat(20)}`;
+	expect(digestIn(`software:@acme/x@${sha1}`)).toBe(sha1);
+	expect(digestIn(`x@${sha1}`)).toBeUndefined();
+	expect(packageIn('package:npm/@acme/x@1.0')).toEqual({ name: '@acme/x', version: '1.0' });
+	expect(packageIn('package:deb/x@')).toEqual({ name: 'x', version: '' });
+	expect(packageIn('place:a@b/c/d/e')).toBeUndefined();
 	expect(packageIn('@acme/log4j@2.17.0')).toEqual({ name: '@acme/log4j', version: '2.17.0' });
 	expect(packageIn('CVE-2021-44228')).toBeUndefined();
 	expect(packageIn(`app@${DIGEST}`)).toBeUndefined();

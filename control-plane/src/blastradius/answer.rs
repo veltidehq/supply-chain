@@ -8,7 +8,10 @@ use supply_chain_httpapi::{
     types::Object,
 };
 
-use super::found::{Found, Order, count};
+use super::{
+    found::{Found, Order, count},
+    select::Select,
+};
 use crate::{httpapi::error_body, inventory::MOST_LOCATIONS};
 
 #[derive(Debug)]
@@ -27,6 +30,47 @@ pub struct Answer {
     pub software: Vec<models::Artifact>,
     pub findings: Vec<models::BlastRadiusFinding>,
     pub unmatched_places: Vec<models::BlastRadiusPlace>,
+}
+
+/// The rows of one node.
+#[derive(Debug, Default)]
+pub struct Selected {
+    pub findings: Vec<models::BlastRadiusFinding>,
+    pub all_findings: i64,
+    pub software: Vec<models::BlastRadiusSoftware>,
+    pub all_software: i64,
+}
+
+/// The containers of one name and image that run at a place and match no software in scope.
+#[derive(Debug, sqlx::FromRow)]
+pub struct Unmatched {
+    pub container: String,
+    pub image: String,
+    pub copies: i64,
+}
+
+/// How many of them a caveat names.
+const NAMED: usize = 5;
+
+/// "4 containers there match no software in scope, so …: proxy (docker.io/envoy:1.2)."
+fn unmatched_there(others: &[Unmatched]) -> Option<String> {
+    let all: i64 = others.iter().map(|one| one.copies).sum();
+    let (match_none, is_in) = match all {
+        0 => return None,
+        1 => ("1 container there matches".to_owned(), "it"),
+        _ => (format!("{all} containers there match"), "them"),
+    };
+    let named: Vec<String> = (others.iter().take(NAMED))
+        .map(|one| format!("{} ({})", one.container, one.image))
+        .collect();
+    let more = match others.len().saturating_sub(NAMED) {
+        0 => String::new(),
+        more => format!(" and {more} more"),
+    };
+    Some(format!(
+        "{match_none} no software in scope, so what is in {is_in} is not known: {}{more}.",
+        named.join(", ")
+    ))
 }
 
 /// The part of a list that a response has.
@@ -81,11 +125,43 @@ impl Answer {
         (items, (next < all).then_some(next))
     }
 
+    /// The first `limit` findings and software of the node `select` that are read, in the order of the answer,
+    /// and how many of each it has.
+    pub fn selected(&self, select: &Select, limit: usize) -> Selected {
+        let aliased = |at: usize, id: &str| {
+            let details = (self.findings.get(at)).and_then(|one| one.issue.details.as_ref());
+            details.is_some_and(|details| {
+                let mut aliases = details.aliases.iter();
+                aliases.any(|alias| alias.eq_ignore_ascii_case(id))
+            })
+        };
+        let Some(found) = &self.found else {
+            return Selected::default();
+        };
+        let (groups, software) = found.selected(select, &self.software, aliased);
+        let findings = groups.iter().filter_map(|at| self.findings.get(*at));
+        Selected {
+            findings: findings.take(limit).cloned().collect(),
+            all_findings: count(groups.len()),
+            software: found.at(&software, &self.software, limit),
+            all_software: count(software.len()),
+        }
+    }
+
     pub fn caveat(&mut self, caveat: String) {
         self.provenance.caveats.push(caveat);
     }
 
-    /// The caveats of software that has the asked digest and is not checked, so it shows no findings.
+    /// The caveats of a place: whether software in scope runs there, and the containers that match none.
+    pub fn at_place(&mut self, nothing: bool, others: &[Unmatched]) {
+        if nothing && self.reported {
+            self.caveat("No software in scope runs at this place now.".to_owned());
+        }
+        self.provenance.caveats.extend(unmatched_there(others));
+    }
+
+    /// The caveats of software that has the asked digest or runs at the asked place and is not checked, so it
+    /// shows no findings.
     pub fn unchecked(&mut self) {
         let caveats: Vec<String> = (self.software.iter())
             .filter_map(|item| {
@@ -142,5 +218,40 @@ impl Answer {
         let details = details.map(|(name, value)| (name.to_owned(), Object(value)));
         body.error.details = Some(details.into_iter().collect());
         body
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_caveat_of_a_place_counts_every_container_that_matches_nothing() {
+        let of = |names: &[(&str, i64)]| {
+            let others: Vec<Unmatched> = (names.iter())
+                .map(|(name, copies)| Unmatched {
+                    container: (*name).to_owned(),
+                    image: "x".to_owned(),
+                    copies: *copies,
+                })
+                .collect();
+            unmatched_there(&others)
+        };
+        assert_eq!(of(&[]), None);
+        assert_eq!(
+            of(&[("proxy", 1)]).as_deref(),
+            Some(
+                "1 container there matches no software in scope, so what is in it is not known: proxy (x)."
+            )
+        );
+        let seven: Vec<_> = ["a", "b", "c", "d", "e", "f", "g"]
+            .map(|name| (name, 2))
+            .into();
+        assert_eq!(
+            of(&seven).as_deref(),
+            Some(
+                "14 containers there match no software in scope, so what is in them is not known: a (x), b (x), c (x), d (x), e (x) and 2 more."
+            )
+        );
     }
 }

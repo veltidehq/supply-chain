@@ -80,11 +80,13 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            version match; aliases.rs: the IDs of a vulnerability; paths.rs: the Cypher reads, with typed
                            `agtype` parameters; read.rs: the work in one snapshot; found.rs, answer.rs: the answer, its
                            pages and caveats; operations.rs: the last 32 answers, in memory for 10 minutes; found/order.rs:
-                           the order of the software that a reader asks for (Story 6.3)
+                           the order of the software that a reader asks for (Story 6.3); question/node.rs: the four exact
+                           forms of a node of the map; select.rs, found/selected.rs: the rows of one node; neighbours.rs:
+                           `GET /api/v1/graph/neighbours`, the packages without a finding and the copies by name (Story 6.6)
   src/exports/             `/api/v1/exports` (Story 6.5): a CSV, JSON or PDF of a whole view, stored with its insert-only
                            record and ledger entry; view.rs: the request and the screen's own read in one snapshot; csv.rs,
                            json.rs: the file forms; report.rs, answer.typ: the Exposure report; words.rs: the plain words,
-                           as `web/src/lib/messages/`; store.rs: the record, the list
+                           as `web/src/lib/messages/`; words/answer.rs: the question and the answer; store.rs: the record, the list
   src/print/               printed reports: the Typst run, the fonts, the shared look `report.typ` and its typed blocks
                            (Story 6.5; evidence packs reuse it, Epic 9)
   src/tools/               runs pinned CLIs (Syft, Grype, cosign, Typst) with a cleared environment, a timeout,
@@ -144,7 +146,10 @@ web/                       SvelteKit SPA (adapter-static, SSR off), Tailwind v4,
   src/lib/exposure/        the Exposure question (URL grammar, the form of a typed text), its one query with the poll, the
                            answer in words, and the summary of a finding on Home and Findings (Story 6.3); map.ts: the
                            model of the map, answer-map.ts and software-map.ts make it, map-rows.ts reads the
-                           roll-ups, map-state.svelte.ts holds both for the page, map-layout.ts places the nodes, with the zoom and the arrow keys (Story 6.4)
+                           roll-ups, map-state.svelte.ts holds both for the page, map-layout.ts places the nodes, with the zoom and the arrow keys (Story 6.4);
+                           centre.ts: the forms of a node and what a step names, place-map.ts, neighbours.ts, near.svelte.ts: what no answer holds, drawing.ts: the
+                           map with its selection and "Came from here", moves.svelte.ts: the moves, the trail and Back,
+                           selection.svelte.ts: the rows of the page and the selected one (Story 6.6)
   src/lib/software/        the Software calls, query keys and the words of its rows and detail
   src/lib/clusters/        the agent install block, its one-liner and the rules it shows (agent-rbac.json and
                            agent-install.json, which the chart test compares with the rendered chart)

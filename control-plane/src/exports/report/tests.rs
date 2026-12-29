@@ -354,3 +354,88 @@ fn a_zero_names_what_was_checked() {
         "{said}"
     );
 }
+
+#[test]
+fn the_question_of_a_centre_reads_as_its_node() {
+    let findings = json!([at("CVE-1", "critical", true, "untriaged")]);
+    let one = software("acme/payments-api", &[4], &findings);
+    let digest = one["digest"].as_str().unwrap_or_default().to_owned();
+    let issues = [issue("CVE-1", "critical", true)];
+    let asked = |kind: &str, text: &str| {
+        let mut asked = answer(kind, text, std::slice::from_ref(&one), &issues);
+        asked["packages"] = json!([{ "package": { "name": "@acme/x", "version": "a@1", "type": "npm" },
+            "software": 1, "findings": 1 }]);
+        let question = made(asked).question;
+        let words = format!("{}{}{}", question.before, question.subject, question.after);
+        (words, question.is_id)
+    };
+    for (kind, text, words, is_id) in [
+        (
+            "digest",
+            format!("software:acme/payments-api@{digest}"),
+            "What is in acme/payments-api 3.4.1, and where does it run?",
+            false,
+        ),
+        (
+            "package",
+            "package:npm/@acme/x@a@1".to_owned(),
+            "Where are we exposed to @acme/x a@1?",
+            false,
+        ),
+        (
+            "vulnerability",
+            "vulnerability:CVE-2021-44228".to_owned(),
+            "Where are we exposed to CVE-2021-44228?",
+            true,
+        ),
+        (
+            "place",
+            "place:prod-eu-west/payments/Deployment/payments-api".to_owned(),
+            "What runs in prod-eu-west/payments/payments-api?",
+            false,
+        ),
+    ] {
+        assert_eq!(asked(kind, &text), (words.to_owned(), is_id), "{text}");
+    }
+}
+
+#[test]
+fn a_place_says_what_runs_there_and_never_that_unknown_findings_are_none() {
+    const TEXT: &str = "place:prod-eu-west/payments/Deployment/payments-api";
+    let says = |software: &[Value], issues: &[Value], caveat: Option<&str>| {
+        let mut asked = answer("place", TEXT, software, issues);
+        if let Some(caveat) = caveat {
+            asked["provenance"]["caveats"] = json!([caveat]);
+        }
+        made(asked).answer
+    };
+    let one = software("payments-api", &[4], &json!([]));
+    let found = [issue("CVE-1", "low", false), issue("CVE-2", "low", false)];
+    assert_eq!(
+        says(std::slice::from_ref(&one), &found, None),
+        "1 piece of software runs there, with 4 copies. It has 2 open findings."
+    );
+    assert_eq!(
+        says(&[one.clone(), one.clone()], &[], None),
+        "2 pieces of software run there, with 4 copies. They have no open findings."
+    );
+    let unknown = "app is not checked yet, so its findings are not known.";
+    assert_eq!(
+        says(&[one.clone(), one.clone()], &found, Some(unknown)),
+        "2 pieces of software run there, with 4 copies. They have 2 open findings. Not all of it is checked, so there can be more."
+    );
+    let mut no_source = answer("place", TEXT, &[], &[]);
+    no_source["progress"] = json!({ "done": 0, "total": 0 });
+    assert_eq!(
+        made(no_source).answer,
+        "We know no software that runs there now."
+    );
+    assert_eq!(
+        says(&[one], &[], Some(unknown)),
+        "1 piece of software runs there, with 4 copies. It isn’t checked, so its findings are unknown, not absent."
+    );
+    assert_eq!(
+        says(&[], &[], None),
+        "We know no software that runs there now."
+    );
+}

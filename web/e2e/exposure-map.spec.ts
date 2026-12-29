@@ -107,11 +107,24 @@ test('the map of a fingerprint is drawn around its software (AC 2)', async () =>
 	await expect(page.locator('[data-issue-row][aria-current]')).toHaveCount(0);
 	await expect(inspector().getByRole('link', { name: 'Open software' })).toBeVisible();
 
-	await node(/^213 more packages/).click();
+	// The copies have their names, of which the end tells them apart.
+	await expect(page.locator('[data-map-node][data-tier="copies"]')).toHaveText([
+		'…1',
+		'…2',
+		'…3',
+		'…4'
+	]);
+	await node(/^213 more packages/).focus();
 	await expect(inspector()).toContainText('no known findings');
 	await expect(page).toHaveURL(/node=rest/);
+	// It opens 25 at a time, and the map stays.
+	await page.keyboard.press('Enter');
+	await focused(/^clean-1 1\.0, Package, No known findings/);
+	await expect(node(/^188 more packages/)).toHaveCount(1);
+	await expect(page.locator('[data-map-note]')).toContainText('and 25 without. The other 188');
+	await expect(page).toHaveURL(new RegExp(`q=${DIGEST}&`));
 	// A vulnerability is a finding of the list.
-	await node(/^CVE-2020-9488/).click();
+	await node(/^CVE-2020-9488/).focus();
 	await expect(page).toHaveURL(/issue=i3$/);
 	await expect(page.locator('[data-issue-row][aria-current]')).toContainText('CVE-2020-9488');
 	await nodes('software').click();
@@ -161,7 +174,7 @@ test.describe('roll-ups (AC 3)', () => {
 		await expect(inspector()).toContainText('not on the map yet');
 		await inspector().getByRole('button', { name: 'Show 15 more' }).click();
 		await expect(node(/, Software, deployed/)).toHaveCount(40);
-		await node(/run-31, Where it runs/).click();
+		await node(/run-31, Where it runs/).focus();
 		await expect(inspector()).toContainText('run-31 (workload)');
 		await reading('Table');
 		await expect(page.locator('[data-exposure-map]')).toHaveCount(0);
@@ -208,7 +221,11 @@ test.describe('roll-ups (AC 3)', () => {
 		await expect(footer().getByRole('alert')).toHaveCount(0);
 		// Its node was gone for a moment, so the focus is on the answer and not lost.
 		expect(
-			await page.evaluate(() => document.activeElement?.querySelector('[data-answer]') !== null)
+			await page.evaluate(
+				() =>
+					document.activeElement !== document.body &&
+					document.activeElement?.querySelector('[data-answer]') !== null
+			)
 		).toBe(true);
 	});
 

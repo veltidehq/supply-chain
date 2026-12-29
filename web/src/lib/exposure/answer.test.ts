@@ -16,20 +16,20 @@ import {
 	deployedWords,
 	noFindingWords,
 	onlyScore,
-	questionWords,
 	reviewAt,
 	sentences,
 	spokenWords,
 	severities,
 	shown,
 	sourceWords,
-	subject,
 	toReview,
 	unchecked,
 	whereCell,
 	whereLine,
 	worst
 } from './answer';
+import type { Answer } from './ask';
+import { questionWords, subject } from './question-words';
 
 const GHSA = 'GHSA-jfh8-c2jp-5v3q';
 const NOW = Date.parse(CREATED);
@@ -193,6 +193,10 @@ describe('the state of a question', () => {
 	test('nothing checked is no zero', () => {
 		const data = answerTo(CVE, { rows: [], findings: [], checked: 0 });
 		expect(shown(CVE, { data, error: null }, NOW).kind).toBe('nothing-checked');
+		// What runs at a place is known without a source.
+		const there = 'place:prod/shop/Deployment/web';
+		const place = answerTo(there, { kind: 'place', rows: [], findings: [], checked: 0 });
+		expect(shown(there, { data: place, error: null }, NOW).kind).toBe('answer');
 	});
 });
 
@@ -286,4 +290,53 @@ test('the numbers of a sentence stand out', () => {
 		{ text: '14', strong: true },
 		{ text: ' pieces have it.', strong: false }
 	]);
+});
+
+describe('the forms of a node (Story 6.6)', () => {
+	const PLACE = 'place:prod-eu-west/payments/workload/payments-api';
+
+	test('the question and its subject have the words of the node, not its form', () => {
+		const words = (q: string, answer?: Answer) => [
+			questionWords(q, answer),
+			subject(q, answer).main
+		];
+		expect(words(PLACE)).toEqual([
+			'What runs in prod-eu-west/payments/payments-api?',
+			'prod-eu-west/payments/payments-api'
+		]);
+		expect(words(`vulnerability:${CVE}`)).toEqual([`Where are we exposed to ${CVE}?`, CVE]);
+		expect(words('package:npm/@acme/x@1.0')).toEqual([
+			'Where are we exposed to @acme/x?',
+			'@acme/x 1.0'
+		]);
+		expect(words('package:deb/x@')[1]).toBe('x');
+		// Only the answer says where a version with an `@` starts.
+		const split = answerTo('package:npm/x@file:a@b', { kind: 'package' });
+		split.packages[0].package = { name: 'x', version: 'file:a@b', type: 'npm' };
+		expect(words('package:npm/x@file:a@b', split)[1]).toBe('x file:a@b');
+		const software = `software:acme/api@${DIGEST}`;
+		const inside = answerTo(software, { kind: 'digest', rows: [row(1, 'acme/api')] });
+		expect(words(software, inside)[0]).toBe('What is in acme/api 3.4.1, and where does it run?');
+	});
+
+	test('a place: what runs there, its findings, and never a zero that nobody knows', () => {
+		const there = (more: Parameters<typeof answerTo>[1]) =>
+			sentences(answerTo(PLACE, { kind: 'place', ...more }))
+				.join(' ')
+				.replaceAll('**', '');
+		const one = [row(1, 'payments-api', { copies: 4 })];
+		expect(there({ rows: one, findings: [finding('a'), finding('b')] })).toBe(
+			'1 piece of software runs there, with 4 copies. It has 2 open findings.'
+		);
+		expect(there({ rows: one, findings: [] })).toContain('It has no open findings.');
+		const caveats = ['app is not checked yet, so its findings are not known.'];
+		expect(there({ rows: one, findings: [], caveats })).toContain('unknown, not absent');
+		expect(there({ rows: one, caveats })).toContain(
+			'It has 1 open finding. Not all of it is checked, so there can be more.'
+		);
+		expect(there({ rows: [], findings: [] })).toBe('We know no software that runs there now.');
+		expect(there({ rows: [], findings: [], counts: { copies: undefined } })).toContain(
+			'We don’t know where it runs'
+		);
+	});
 });

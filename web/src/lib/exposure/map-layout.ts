@@ -1,5 +1,5 @@
 // Where the nodes of the Exposure map stand, and its zoom and keys (UX-DR23, UX-DR34). Pure: pixels of the map at zoom 1, and a viewport over them.
-import { isStop, TIERS, type ExposureMap, type MapNode, type Tier } from './map';
+import { isStop, TIERS, type ExposureMap, type MapNode, type Shape, type Tier } from './map';
 
 export type Viewport = { x: number; y: number; zoom: number };
 export type Size = { width: number; height: number };
@@ -23,18 +23,13 @@ export type Layout = Size & {
 };
 
 export const MAP_WIDTH = 812;
-const ANSWER: Partial<Record<Tier, number>> = {
-	vulnerability: 36,
-	package: 248,
-	software: 448,
-	place: 624
-};
-const CENTRED: Partial<Record<Tier, number>> = {
-	vulnerability: 36,
-	package: 198,
-	software: 406,
-	place: 516,
-	copies: 724
+type Columns = Partial<Record<Tier, number>>;
+/** The centre of a map is in the middle of it; a vulnerability stays first in the four tiers. */
+const COLUMNS: Record<Shape, Columns> = {
+	answer: { vulnerability: 36, package: 248, software: 448, place: 624 },
+	software: { vulnerability: 36, package: 198, software: 406, place: 516, copies: 724 },
+	package: { vulnerability: 36, package: 406, software: 516, place: 676 },
+	place: { software: 100, place: 406, copies: 530 }
 };
 const ROW = 56;
 /** A vulnerability has three lines under its name. */
@@ -88,24 +83,30 @@ export function layoutOf(map: ExposureMap, pane: number, window: number): Layout
 	const width = Math.max(MAP_WIDTH, pane);
 	const wider = width / MAP_WIDTH;
 	const columns = Object.fromEntries(
-		Object.entries(map.centred ? CENTRED : ANSWER).map(([tier, x]) => [tier, x * wider])
-	) as Partial<Record<Tier, number>>;
+		Object.entries(COLUMNS[map.shape]).map(([tier, x]) => [tier, x * wider])
+	) as Columns;
+	const centred = map.shape !== 'answer';
 
 	const tierOf = (tier: Tier) => map.nodes.filter((node) => node.tier === tier);
-	const gapOf = (tier: Tier) => (tier === 'vulnerability' ? TALL : ROW);
+	const gapOf = (tier: Tier) => {
+		const [centre, ...others] = tierOf(tier).toSorted((a, b) => +!a.centre - +!b.centre);
+		if (centre?.centre && others.length > 0) return 2 * halfOf(centre);
+		return tier === 'vulnerability' ? TALL : ROW;
+	};
 	const band = map.rule === undefined ? 0 : BAND;
 	const rows = map.rows * ROW + band;
 	const free = TIERS.map((tier) => ({
 		tier,
 		nodes: tierOf(tier).filter(({ row }) => row === undefined)
 	}));
-	const tallest = free.map(({ tier, nodes }) =>
-		nodes.some(({ centre }) => centre) ? 2 * CENTRED_HALF : nodes.length * gapOf(tier)
-	);
+	const tallest = free.map(({ tier, nodes }) => {
+		const centre = nodes.find((node) => node.centre);
+		return Math.max(centre ? 2 * halfOf(centre) : 0, nodes.length * gapOf(tier));
+	});
 	const height = Math.max(rows, ...tallest);
 	const screen = Math.min(height, paneLimit(window) / firstZoom(pane));
 	const middle = screen / 2;
-	const from = map.centred ? Math.max(0, middle - rows / 2) : 0;
+	const from = centred ? Math.max(0, middle - rows / 2) : 0;
 
 	const at = new Map<string, number>();
 	for (const { id, row } of map.nodes)
@@ -122,7 +123,7 @@ export function layoutOf(map: ExposureMap, pane: number, window: number): Layout
 			const reached = to.flatMap((edge) => at.get(edge.to) ?? []);
 			if (reached.length === 0) return middle;
 			// What a tall map reaches comes into the first screen; the tiers after it are there already.
-			const placed = tier === 'package' && !map.centred;
+			const placed = tier === 'package' && !centred;
 			return placed ? mean(reached) * (screen / height) : mean(reached);
 		};
 		const end = (node: MapNode) =>
@@ -143,11 +144,11 @@ export function layoutOf(map: ExposureMap, pane: number, window: number): Layout
 	}
 
 	/** Where the words of a tier end: before the next one, or before the words of the centre. */
-	const nextColumn = (tier: Tier): number =>
-		map.centred && tier === 'package'
-			? (columns.software ?? 0) - CENTRE_WIDTH / 2 + 12
-			: (TIERS.slice(TIERS.indexOf(tier) + 1).flatMap((one) => columns[one] ?? [])[0] ??
-				width + 10);
+	const nextColumn = (tier: Tier): number => {
+		const next = TIERS.slice(TIERS.indexOf(tier) + 1).find((one) => columns[one] !== undefined);
+		const x = (next && columns[next]) ?? width + 10;
+		return centred && next === map.shape ? x - CENTRE_WIDTH / 2 + 12 : x;
+	};
 	const placed = map.nodes
 		.map((node) =>
 			box(node, columns[node.tier] ?? 0, at.get(node.id) ?? HALF, nextColumn(node.tier))
@@ -167,8 +168,22 @@ export function layoutOf(map: ExposureMap, pane: number, window: number): Layout
 const CENTRE_UP = 32;
 const CENTRE_WIDTH = 130;
 const CENTRED_HALF = 100;
+/** A vulnerability has more lines of facts. */
+const TALL_HALF = 134;
+const halfOf = (centre: MapNode): number => (isTall(centre) ? TALL_HALF : CENTRED_HALF);
 
 function box(node: MapNode, cx: number, cy: number, next: number): Placed {
+	// In the first column there is no room on both sides of its middle.
+	if (node.centre && isTall(node))
+		return {
+			node,
+			cx,
+			cy,
+			x: cx - CENTRE_UP,
+			y: cy - CENTRE_UP,
+			width: next - cx + LEFT,
+			height: CENTRE_UP + TALL_HALF - 8
+		};
 	if (node.centre)
 		return {
 			node,

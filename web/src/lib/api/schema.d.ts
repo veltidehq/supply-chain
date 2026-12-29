@@ -444,6 +444,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/graph/neighbours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the neighbours of a piece of software or of a place that no blast-radius answer holds
+         * @description The packages of a piece of software that have no finding, or each running container by its name (FR18). They come from the relational tables, so they are never behind them, in pages from one snapshot each.
+         */
+        get: operations["getGraphNeighbours"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exports": {
         parameters: {
             query?: never;
@@ -1959,7 +1979,7 @@ export interface components {
             total: number;
         };
         BlastRadiusQueryInput: {
-            /** @description A vulnerability ID (a CVE ID or any alias, for example a GHSA ID), `name@version`, a version range `name@2.x` or `name@2.*`, or an image digest `sha256:<64 hex>`, alone or after `name@`. At most 300 characters. */
+            /** @description A vulnerability ID (a CVE ID or any alias, for example a GHSA ID), `name@version`, a version range `name@2.x` or `name@2.*`, or an image digest `sha256:<64 hex>`, alone or after `name@`. At most 300 characters. Or a node of an answer in its exact form, with at most 2,048 characters: `software:<name>@<digest>` (that name first; also a `sha512` or `sha1` digest of a package archive), `package:<type>/<name>@<version>` (no other type, case or version), `vulnerability:<ID>` or `place:<cluster>/<namespace>/<kind>/<workload>` (the software that runs there now). */
             query: string;
         };
         /** @description A blast-radius question and its answer so far (FR17), from one snapshot of the database. While it is `running` the counts and lists hold what is read so far, so a 0 is an answer only when the status is `completed`; the counts are then scoped by `provenance.coverage`. */
@@ -1968,7 +1988,7 @@ export interface components {
             id: string;
             query: components["schemas"]["BlastRadiusQuestion"];
             status: components["schemas"]["OperationStatus"];
-            /** @description Software: `total` is what the question can cover (checked software for a vulnerability, software with an SBOM for a package, software in scope for a digest) and `done` is `total` without the affected software that is not read yet. The findings can still follow, so only `status` says that the answer is complete. */
+            /** @description Software: `total` is what the question can cover (checked software for a vulnerability, software with an SBOM for a package, software in scope for a digest or a place) and `done` is `total` without the affected software that is not read yet. The findings can still follow, so only `status` says that the answer is complete. */
             progress: components["schemas"]["OperationProgress"];
             /** Format: date-time */
             created_at: string;
@@ -1998,7 +2018,7 @@ export interface components {
         BlastRadiusQuestion: {
             text: string;
             /** @enum {string} */
-            kind: "vulnerability" | "package" | "digest";
+            kind: "vulnerability" | "package" | "digest" | "place";
             /** @description `vulnerability` only: the asked ID and the IDs that share a record with it, sorted. A finding with one of them is part of the answer. */
             ids: string[];
         };
@@ -2088,7 +2108,7 @@ export interface components {
         BlastRadiusSoftware: {
             software: components["schemas"]["Artifact"];
             digest: string;
-            /** @description Where it runs now, by cluster, namespace and workload; empty when it is not deployed. */
+            /** @description Where it runs now, by cluster, namespace and workload; empty when it is not deployed. In the answer about a place, that place only. */
             places: components["schemas"]["BlastRadiusPlace"][];
             /** @description The packages of the answer that it contains. */
             packages: components["schemas"]["BlastRadiusSoftwarePackage"][];
@@ -2119,6 +2139,27 @@ export interface components {
             workload_name: string;
             /** Format: int64 */
             copies: number;
+        };
+        /** @enum {string} */
+        GraphTier: "packages" | "copies";
+        /** @description One page of the neighbours of a node; the list of the other tier is empty. */
+        GraphNeighbours: {
+            /** @description The packages of its SBOM that have no finding; `provenance` says when it is not checked. */
+            packages: components["schemas"]["FindingPackage"][];
+            copies: components["schemas"]["GraphCopy"][];
+            page: components["schemas"]["Page"];
+            provenance: components["schemas"]["Provenance"];
+        };
+        /** @description One running container that runs software in scope. */
+        GraphCopy: {
+            /** Format: uuid */
+            cluster_id: string;
+            cluster: string;
+            namespace: string;
+            workload_kind: string;
+            workload_name: string;
+            pod: string;
+            container: string;
         };
         /**
          * @description What an export is of: `exposure` a blast-radius answer, `findings` the finding groups and `software` the software in scope.
@@ -3607,6 +3648,8 @@ export interface operations {
                 software_descending?: boolean;
                 /** @description Findings, and pieces of software, per page; 25 when omitted. */
                 limit?: number;
+                /** @description Only the rows of one node of this answer, 25 of each list at most, without pages and in the first order: the other parameters do not apply. `software:<artifact ID>`, `finding:<finding ID>`, or a question, for example `package:npm/left-pad@1.0.0`: the findings that are of it, and the software that has them, contains the package, has the digest or runs at the place. Every count is still of the whole answer; `page.total` is the number of the selected rows. */
+                select?: string;
             };
             header?: never;
             path: {
@@ -3626,7 +3669,7 @@ export interface operations {
                     "application/json": components["schemas"]["BlastRadiusQuery"];
                 };
             };
-            /** @description A cursor is not one that this answer gave in this order, or the order or limit is not valid (code `invalid_request`). */
+            /** @description A cursor is not one that this answer gave in this order, or the order, the limit or `select` is not valid (code `invalid_request`). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3654,6 +3697,71 @@ export interface operations {
                 };
             };
             /** @description The vulnerability data has no record of the vulnerability (code `no_vulnerability_record`), found after the first response; the same envelope as that of the question. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getGraphNeighbours: {
+        parameters: {
+            query: {
+                /** @description `software:<name>@<digest>` or `place:<cluster>/<namespace>/<kind>/<workload>`, as a question has them. */
+                node: string;
+                /** @description `packages`, of software only: by name, version and type. `copies`: the containers that run software in scope, by cluster, namespace, workload, pod and container. */
+                tier: components["schemas"]["GraphTier"];
+                /** @description The `page.next_cursor` of the previous page; the first page when omitted. */
+                cursor?: string;
+                /** @description Neighbours per page; 25 when omitted. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the neighbours; a place where nothing runs now has none, and a caveat says so. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphNeighbours"];
+                };
+            };
+            /** @description The cursor is not one that this list gave, or a parameter is not valid (code `invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session (code `unauthenticated`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No software in scope has the digest under this name (code `not_found`); its packages are not known. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The node has neither form, or the tier is not one of it (code `invalid_identifier`). */
             422: {
                 headers: {
                     [name: string]: unknown;

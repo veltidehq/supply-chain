@@ -1,7 +1,9 @@
 //! What an answer holds as keys: the paths of the graph joined with the findings of the tables, in the order
-//! of the lists; order.rs: another order of the software; shown.rs: the counts and the contract form.
+//! of the lists; order.rs: another order of the software; selected.rs: the rows of one node; shown.rs: the
+//! counts and the contract form.
 
 mod order;
+mod selected;
 mod shown;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -12,6 +14,7 @@ use uuid::Uuid;
 use super::{
     Error,
     paths::{Contains, Package},
+    question::Workload,
     store::Status,
 };
 use crate::{
@@ -188,6 +191,18 @@ impl Found {
     pub fn only_with_packages(mut self) -> Self {
         self.software.retain(|one| !one.packages.is_empty());
         self
+    }
+
+    /// Software with the asked name comes before other software with the same digest.
+    pub fn put_first(&mut self, ids: &[Uuid]) {
+        self.software.sort_by_key(|one| !ids.contains(&one.id));
+    }
+
+    /// The answer about a place counts no copy that runs somewhere else.
+    pub fn only_at(&mut self, place: &Workload) {
+        for one in &mut self.software {
+            one.places.retain(|other| place.is(other));
+        }
     }
 
     /// The caveat of the findings that no path reaches, so that a graph that is behind is no silent zero.

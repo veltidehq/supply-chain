@@ -2,6 +2,7 @@
 import type { Answer } from '$lib/exposure/ask';
 import type { FindingAt, SoftwareRow } from '$lib/exposure/answer';
 import { placeKey } from '$lib/exposure/map';
+import type { Neighbours, RunningCopy } from '$lib/exposure/neighbours';
 import type { FindingGroup } from '$lib/issues/issues';
 
 export const ID = '01930000-0000-7000-8000-0000000000e1';
@@ -92,6 +93,36 @@ export const finding = (id: string, more: Partial<FindingGroup> = {}): FindingGr
 	},
 	...more
 });
+
+/** The copies of the first software of an answer, "payments-api-1" and on. */
+export const copiesIn = ({ software: { items } }: Answer): RunningCopy[] =>
+	(items[0]?.places ?? []).flatMap(({ copies, ...place }) =>
+		Array.from({ length: copies }, (_, n) => ({
+			...place,
+			pod: `${place.workload_name}-${n + 1}`,
+			container: 'app'
+		}))
+	);
+
+/** The packages without a finding: "clean-1" and on, as many as its SBOM has beside those of the answer. */
+export const cleanIn = ({ software: { items }, packages }: Answer): Neighbours['packages'] =>
+	Array.from(
+		{ length: Math.max(0, (items[0]?.software.package_count ?? 0) - packages.length) },
+		(_, n) => ({ name: `clean-${n + 1}`, version: '1.0', type: 'npm' })
+	);
+
+/** A page of the neighbours of `answer`, with 25 from `from`. */
+export function neighboursIn(answer: Answer, tier: 'packages' | 'copies', from = 0): Neighbours {
+	const [packages, copies] = [cleanIn(answer), copiesIn(answer)];
+	const { length: total } = tier === 'packages' ? packages : copies;
+	const page = <T>(all: T[], of: string) => (of === tier ? all.slice(from, from + 25) : []);
+	return {
+		packages: page(packages, 'packages'),
+		copies: page(copies, 'copies'),
+		page: { total, ...(from + 25 < total ? { next_cursor: `${from + 25}` } : {}) },
+		provenance: answer.provenance
+	};
+}
 
 const NO_GROUPS = {
 	licence: 0,

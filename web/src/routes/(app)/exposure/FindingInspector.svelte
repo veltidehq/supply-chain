@@ -3,6 +3,7 @@
 	import ExploitedText from '$lib/design/ExploitedText.svelte';
 	import SeverityMarker from '$lib/design/SeverityMarker.svelte';
 	import StatusChip from '$lib/design/StatusChip.svelte';
+	import type { Answer } from '$lib/exposure/ask';
 	import type { FindingRow } from '$lib/exposure/fingerprint';
 	import { statusAt } from '$lib/issues/issues';
 	import { GROUP_WORDS, issues } from '$lib/messages/issues';
@@ -13,13 +14,15 @@
 		row,
 		software,
 		reviewer,
-		marked = false
+		marked = false,
+		answer
 	}: {
 		row: FindingRow;
 		software: string;
 		reviewer: boolean;
 		/** It is the selected node of the map. */
 		marked?: boolean;
+		answer: Answer;
 	} = $props();
 
 	const issue = $derived(row.issue);
@@ -71,5 +74,6 @@
 		{reviewer}
 		lime="software"
 		{status}
+		answer={marked ? answer : undefined}
 	/>
 </section>

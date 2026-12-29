@@ -53,6 +53,23 @@ impl Software {
         .await?)
     }
 
+    /// Those of `ids` that have the name `name`; all of them without one.
+    pub async fn called(
+        &self,
+        sql: &mut PgConnection,
+        ids: &[Uuid],
+        name: Option<&str>,
+    ) -> Result<Vec<Uuid>, Error> {
+        Ok(sqlx::query_scalar(
+            "SELECT id FROM inventory.artifacts WHERE id = ANY ($1) \
+             AND ($2::text IS NULL OR repository = $2)",
+        )
+        .bind(ids)
+        .bind(name)
+        .fetch_all(sql)
+        .await?)
+    }
+
     /// The list items of `ids` in scope, in no order.
     pub async fn items(
         &self,

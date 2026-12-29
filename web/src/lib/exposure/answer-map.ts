@@ -1,32 +1,29 @@
-// The map of an answer about a vulnerability or a package (UX-DR23): Vulnerability, Package, Software and Where it runs, with the Not deployed band under them. Every number is of the whole answer.
+// The map of an answer about a vulnerability or a package (UX-DR23, UX-DR24): Vulnerability, Package, Software and Where it runs, with the Not deployed band under them; a package or a vulnerability can be its centre. Every number is of the whole answer.
 import { exposure } from '$lib/messages/exposure';
 import { exposureMap } from '$lib/messages/exposure-map';
 import type { FindingGroup } from '$lib/issues/issues';
-import { title } from '$lib/software/software';
-import { copiesOf, isDeployed, reported, type SoftwareRow } from './answer';
+import { isDeployed, reported, type SoftwareRow } from './answer';
 import type { Answer } from './ask';
 import {
 	edgeList,
 	ids,
 	labelOf,
-	lastPart,
 	packageKey,
 	placeKey,
-	stateWords,
 	type AnswerPackage,
 	type ExposureMap,
 	type MapNode
 } from './map';
 import {
 	lastNode,
-	lastWords,
 	moreNode,
 	packageNode,
 	placeNode,
+	softwareNode,
 	unknownPlaces,
 	vulnerabilityNodes
 } from './map-nodes';
-import { shorterDigest } from './question';
+import type { RunningCopy } from './neighbours';
 
 /** What the map draws of an answer: the rows that were read, and how much of the lists that it has in full. */
 export type Drawn = {
@@ -34,9 +31,23 @@ export type Drawn = {
 	findings: FindingGroup[];
 	packages: number;
 	places: number;
+	/** The IDs of nodes that are drawn first: the selected one, and the one that the reader came from. */
+	must?: ReadonlySet<string>;
+	/** The packages without a finding that the reader opened, and how many there are. */
+	clean?: AnswerPackage['package'][];
+	cleanTotal?: number;
+	/** The copies by name that were read, and how many there are. */
+	copies?: RunningCopy[];
+	copiesTotal?: number;
 };
 
-export function answerMap(answer: Answer, drawn: Drawn, now: number): ExposureMap {
+/** `centred`: the answer is about one node of the map, which is its centre. */
+export function answerMap(
+	answer: Answer,
+	drawn: Drawn,
+	now: number,
+	centred?: 'package' | 'vulnerability'
+): ExposureMap {
 	const { counts } = answer;
 	const known = reported(answer);
 	const runs = known ? drawn.software.filter(isDeployed) : [];
@@ -61,9 +72,13 @@ export function answerMap(answer: Answer, drawn: Drawn, now: number): ExposureMa
 	const inDrawn = new Set(
 		drawn.software.flatMap((row) => row.packages.map((one) => packageKey(one.package)))
 	);
+	const first = answer.packages.filter((one) => drawn.must?.has(ids.package(one.package)));
 	const ordered = [
-		...[...inDrawn].flatMap((key) => byKey.get(key) ?? []),
-		...answer.packages.filter((one) => !inDrawn.has(packageKey(one.package)))
+		...new Set([
+			...first,
+			...[...inDrawn].flatMap((key) => byKey.get(key) ?? []),
+			...answer.packages
+		])
 	];
 	const packages = ordered.slice(0, drawn.packages);
 	const shownPackages = new Set(packages.map((one) => packageKey(one.package)));
@@ -110,7 +125,8 @@ export function answerMap(answer: Answer, drawn: Drawn, now: number): ExposureMa
 	const { shown: places, hidden: hiddenPlaces } = placesOf(
 		runs,
 		drawn.places,
-		known ? (counts.places ?? 0) : 0
+		known ? (counts.places ?? 0) : 0,
+		drawn.must
 	);
 
 	let row = 0;
@@ -170,35 +186,55 @@ export function answerMap(answer: Answer, drawn: Drawn, now: number): ExposureMa
 		if (hidden > hiddenRuns) edges.add(ids.package(entry.package), ids.more('not_deployed'), known);
 	}
 
-	const { tier, tiers } = exposureMap;
+	const { tier, tiers, inside } = exposureMap;
+	const about =
+		centred === 'package'
+			? packages[0] && ids.package(packages[0].package)
+			: centred && centreOf(answer, vulnerabilities);
+	const ofPackage = centred === 'package' && about !== undefined;
 	// Without one there is no count: unchecked software can still have a vulnerability.
 	const count = counts.vulnerabilities || undefined;
 	return {
 		tiers: [
-			{ tier: 'vulnerability', label: tier(tiers.vulnerability, count) },
-			{ tier: 'package', label: tier(tiers.package, counts.packages) },
+			{
+				tier: 'vulnerability',
+				label: tier(ofPackage ? inside.vulnerability : tiers.vulnerability, count)
+			},
+			ofPackage
+				? { tier: 'package', label: packages[0].package.name, centre: true }
+				: { tier: 'package', label: tier(tiers.package, counts.packages) },
 			{ tier: 'software', label: tier(tiers.software, counts.software) },
 			{ tier: 'place', label: tier(tiers.place, counts.places) }
 		],
-		nodes,
+		nodes: nodes.map((node) => (node.id === about ? asCentre(node) : node)),
 		edges: edges.all(),
 		rows: row,
 		rule,
-		centred: false
+		shape: ofPackage ? 'package' : 'answer'
 	};
 }
+
+/** The vulnerability that the answer is about: that of its key ID, else the first. */
+const centreOf = ({ vulnerability }: Answer, nodes: MapNode[]): string | undefined =>
+	(nodes.find(({ name }) => name === vulnerability?.id) ?? nodes[0])?.id;
+
+const asCentre = (node: MapNode): MapNode => ({
+	...node,
+	centre: true,
+	facts: [{ text: exposureMap.centre }, ...node.facts],
+	label: labelOf(node.label, exposureMap.centre)
+});
 
 /** The places that are drawn: the first of each software, then the others up to `limit`; and how many are not. */
 function placesOf(
 	runs: SoftwareRow[],
 	limit: number,
-	total: number
+	total: number,
+	must: ReadonlySet<string> = new Set()
 ): { shown: Set<string>; hidden: number } {
 	const shown = new Set(runs.map(({ places: [first] }) => placeKey(first)));
-	for (const place of runs.flatMap(({ places }) => places.slice(1))) {
-		if (shown.size >= limit) break;
-		shown.add(placeKey(place));
-	}
+	for (const place of runs.flatMap(({ places }) => places.slice(1)))
+		if (shown.size < limit || must.has(ids.place(place))) shown.add(placeKey(place));
 	return { shown, hidden: Math.max(0, total - shown.size) };
 }
 
@@ -208,25 +244,4 @@ function copiesAt(runs: SoftwareRow[], key: string): number {
 	for (const { digest, places } of runs)
 		for (const place of places) if (placeKey(place) === key) byDigest.set(digest, place.copies);
 	return [...byDigest.values()].reduce((sum, copies) => sum + copies, 0);
-}
-
-function softwareNode(one: SoftwareRow, row: number, known: boolean, now: number): MapNode {
-	const deployed = known ? isDeployed(one) : undefined;
-	return {
-		id: ids.software(one.software.id),
-		tier: 'software',
-		subject: { kind: 'software', row: one },
-		name: lastPart(one.software.name),
-		version: one.software.version,
-		facts: [{ text: shorterDigest(one.digest), mono: true }],
-		deployed,
-		label: labelOf(
-			title(one.software),
-			exposureMap.tiers.software,
-			known ? stateWords(deployed) : exposure.whereUnknown,
-			deployed ? exposureMap.copies(copiesOf(one)) : undefined,
-			deployed === false ? lastWords(one, now) : undefined
-		),
-		row
-	};
 }

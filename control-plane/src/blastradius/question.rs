@@ -1,10 +1,16 @@
-//! Reads a question: a vulnerability ID, a package with a version or a version range, or an image digest.
-//! Everything else is refused, because an exact version that nothing has would be a false zero.
+//! Reads a question: a vulnerability ID, a package with a version or a version range, or an image digest;
+//! node.rs: the exact forms of a node of the map. Everything else is refused, because an exact version that
+//! nothing has would be a false zero.
+
+mod node;
 
 use crate::inventory::match_key;
+pub use node::{Exact, Fingerprint, Workload};
 
-/// The most characters of a question.
+/// The most characters of a typed question.
 const LONGEST: usize = 300;
+/// The most characters of a form: an SBOM can name a long version.
+const LONGEST_FORM: usize = 2048;
 const DIGEST: &str = "sha256:";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -12,7 +18,22 @@ pub enum Question {
     /// The ID in its usual case when that is known, else as typed.
     Vulnerability(String),
     Package(Asked),
-    Digest(String),
+    /// One package version, as the form of its node has it.
+    Exact(Exact),
+    Digest(Fingerprint),
+    Place(Workload),
+}
+
+impl Question {
+    /// The `kind` of the contract.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Vulnerability(_) => "vulnerability",
+            Self::Package(_) | Self::Exact(_) => "package",
+            Self::Digest(_) => "digest",
+            Self::Place(_) => "place",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,12 +52,20 @@ enum Version {
 /// The question in `text`; None when it has none of the forms.
 pub fn parse(text: &str) -> Option<Question> {
     let text = text.trim();
-    if text.is_empty() || text.chars().count() > LONGEST || text.chars().any(char::is_control) {
+    let length = text.chars().count();
+    if text.is_empty() || length > LONGEST_FORM || text.chars().any(char::is_control) {
+        return None;
+    }
+    if let Some(form) = node::parse(text) {
+        return form;
+    }
+    if length > LONGEST {
         return None;
     }
     let (name, last) = text.rsplit_once('@').unwrap_or(("", text));
     if last.to_ascii_lowercase().starts_with(DIGEST) {
-        return digest(last).map(Question::Digest);
+        let digest = digest_of(last, DIGEST, 64)?;
+        return Some(Question::Digest(Fingerprint { digest, name: None }));
     }
     if text.contains('@') {
         return package(name, last).map(Question::Package);
@@ -44,10 +73,11 @@ pub fn parse(text: &str) -> Option<Question> {
     vulnerability(text).map(Question::Vulnerability)
 }
 
-fn digest(text: &str) -> Option<String> {
+/// `text` in lower case when it is `prefix` and `length` hex digits.
+fn digest_of(text: &str, prefix: &str, length: usize) -> Option<String> {
     let text = text.to_ascii_lowercase();
-    let hex = text.strip_prefix(DIGEST)?;
-    (hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())).then_some(text)
+    let hex = text.strip_prefix(prefix)?;
+    (hex.len() == length && hex.bytes().all(|byte| byte.is_ascii_hexdigit())).then_some(text)
 }
 
 /// The databases whose IDs can be letters only.

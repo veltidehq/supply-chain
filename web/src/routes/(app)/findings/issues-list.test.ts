@@ -345,7 +345,7 @@ describe('the detail', () => {
 					'What to do Update @acme/log4j to 1.0.1 ' +
 					'Review status Risk accepted All places priya · 24 Dec Known. See &lt;b>OPS-12&lt;/b>.'
 			);
-			expect(tab).toContain('href="/exposure?q=%40acme%2Flog4j@2.17.0"');
+			expect(tab).toContain('href="/exposure?q=@acme/log4j@2.17.0"');
 			const block = text(part(tab, 'data-technical-details', '</section>'));
 			expect(block).toContain('Aliases GHSA-d');
 			expect(block.endsWith('Order First. Checked 38 min ago')).toBe(true);

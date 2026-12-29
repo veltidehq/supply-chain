@@ -13,10 +13,13 @@ import {
 	lastPart,
 	packageKey,
 	stateWords,
+	TIER_LIMIT,
 	type ExposureMap,
 	type MapNode
 } from './map';
 import {
+	copiesNode,
+	copyNode,
 	lastNode,
 	lastWords,
 	moreNode,
@@ -27,14 +30,22 @@ import {
 } from './map-nodes';
 import { shorterDigest } from './question';
 
-/** The packages of the software that have no finding in the answer; 0 while their number is unknown. */
-export const withoutFinding = (answer: Answer, { software }: SoftwareRow): number =>
-	Math.max(0, (software.package_count ?? 0) - answer.packages.length);
+/** The packages of the software that have no finding and are not drawn; 0 while their number is unknown. */
+export const withoutFinding = (
+	answer: Answer,
+	{ software }: SoftwareRow,
+	{ clean = [], cleanTotal }: Pick<Drawn, 'clean' | 'cleanTotal'>
+): number =>
+	Math.max(
+		0,
+		// NOTE: an SBOM counts a package once for each of its locations, so the neighbours have the exact number.
+		(cleanTotal ?? (software.package_count ?? 0) - answer.packages.length) - clean.length
+	);
 
 export function softwareMap(
 	answer: Answer,
 	centre: SoftwareRow,
-	drawn: Pick<Drawn, 'findings' | 'packages' | 'places'>,
+	drawn: Omit<Drawn, 'software'>,
 	now: number
 ): ExposureMap {
 	const known = reported(answer);
@@ -56,8 +67,11 @@ export function softwareMap(
 	// The packages of the drawn vulnerabilities come first.
 	const reached = new Set(drawn.findings.map((one) => packageKey(one.package)));
 	const packages = [
-		...answer.packages.filter((one) => reached.has(packageKey(one.package))),
-		...answer.packages.filter((one) => !reached.has(packageKey(one.package)))
+		...new Set([
+			...answer.packages.filter((one) => drawn.must?.has(ids.package(one.package))),
+			...answer.packages.filter((one) => reached.has(packageKey(one.package))),
+			...answer.packages
+		])
 	].slice(0, drawn.packages);
 	const shown = new Set(packages.map((one) => packageKey(one.package)));
 	for (const one of drawn.findings) {
@@ -75,11 +89,21 @@ export function softwareMap(
 		nodes.push(moreNode('packages', hiddenPackages));
 		edges.add(ids.more('packages'), id, dashed);
 	}
-	const rest = withoutFinding(answer, centre);
+	const words = unknown ?? exposure.noFindings;
+	// The neighbours are read after the answer, so a finding of it can be gone from them.
+	const found = new Set(answer.packages.map((one) => packageKey(one.package)));
+	const clean = (drawn.clean ?? []).filter((one) => !found.has(packageKey(one)));
+	for (const one of clean) {
+		const entry = { package: one, software: 1, findings: 0 };
+		nodes.push(packageNode(entry, [words], [words], deployed));
+		edges.add(ids.package(one), id, dashed);
+	}
+	const rest = withoutFinding(answer, centre, drawn);
 	if (rest > 0) {
 		const name =
-			answer.packages.length > 0 ? exposure.morePackages(rest) : exposureMap.packages(rest);
-		const words = unknown ?? exposure.noFindings;
+			answer.packages.length + clean.length > 0
+				? exposure.morePackages(rest)
+				: exposureMap.packages(rest);
 		nodes.push({
 			id: ids.rest,
 			tier: 'package',
@@ -115,28 +139,29 @@ export function softwareMap(
 		centre: true
 	});
 
-	const places = centre.places.slice(0, drawn.places);
-	places.forEach((place, row) => {
-		const one = placeNode(place, place.copies, row);
-		// The copies have a node of their own here.
-		nodes.push({ ...one, facts: [{ text: place.workload_name }] });
-		const words = exposureMap.copies(place.copies);
-		nodes.push({
-			id: ids.copies(place),
-			tier: 'copies',
-			subject: { kind: 'copies', place, copies: place.copies },
-			name: words,
-			facts: [],
-			deployed: true,
-			label: labelOf(words, tiers.copies, `${one.name}/${place.workload_name}`, stateWords(true)),
-			row
-		});
+	const wanted = centre.places.filter((place) => drawn.must?.has(ids.place(place)));
+	const places = [...new Set([...wanted, ...centre.places])].slice(0, drawn.places);
+	let row = 0;
+	for (const place of centre.places.filter((one) => places.includes(one))) {
+		const key = ids.place(place);
+		const there = (drawn.copies ?? []).filter((copy) => ids.place({ ...copy, copies: 0 }) === key);
+		// Names stand only for all copies of the place: a part would read as the whole.
+		const named = copies <= TIER_LIMIT && there.length === place.copies ? there : [];
+		const own =
+			named.length > 0
+				? named.map((copy, at) => copyNode(place, copy, row + at, true))
+				: [copiesNode(place, row)];
+		const one = placeNode(place, place.copies, row + (own.length - 1) / 2);
+		// The copies have nodes of their own here.
+		nodes.push({ ...one, facts: [{ text: place.workload_name }] }, ...own);
 		edges.add(id, one.id, false);
-		edges.add(one.id, ids.copies(place), false);
-	});
+		for (const copy of own) edges.add(one.id, copy.id, false);
+		row += own.length;
+	}
 	const hiddenPlaces = centre.places.length - places.length;
 	if (hiddenPlaces > 0) {
-		nodes.push(moreNode('places', hiddenPlaces, places.length));
+		nodes.push(moreNode('places', hiddenPlaces, row));
+		row += 1;
 		edges.add(id, ids.more('places'), false);
 	}
 	if (!known) nodes.push(unknownPlaces(0));
@@ -152,14 +177,22 @@ export function softwareMap(
 				tier: 'vulnerability',
 				label: tier(inside.vulnerability, answer.counts.vulnerabilities || undefined)
 			},
-			{ tier: 'package', label: tier(inside.package, centre.software.package_count) },
+			{
+				tier: 'package',
+				label: tier(
+					inside.package,
+					drawn.cleanTotal === undefined
+						? centre.software.package_count
+						: answer.packages.length + drawn.cleanTotal
+				)
+			},
 			{ tier: 'software', label: lastPart(centre.software.name), centre: true },
 			{ tier: 'place', label: tier(tiers.place, centre.places.length || undefined) },
 			{ tier: 'copies', label: tier(tiers.copies, copies || undefined) }
 		],
 		nodes,
 		edges: edges.all(),
-		rows: Math.max(1, places.length + (hiddenPlaces > 0 ? 1 : 0)),
-		centred: true
+		rows: Math.max(1, row),
+		shape: 'software'
 	};
 }

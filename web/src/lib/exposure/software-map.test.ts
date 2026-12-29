@@ -10,6 +10,7 @@ import {
 	software
 } from '../../routes/(app)/exposure/exposure-fixtures';
 import type { SoftwareRow } from './answer';
+import type { Drawn } from './answer-map';
 import { ids, isStop, type ExposureMap } from './map';
 import { layoutOf } from './map-layout';
 import { firstRows } from './map-rows';
@@ -135,4 +136,55 @@ test('each tier rolls up above 25', () => {
 	expect(node(map, ids.more('places'))?.name).toBe('2 more places');
 	expect(node(map, ids.rest)?.name).toBe('184 more packages');
 	expect(map.tiers[3].label).toBe('Where it runs · 27');
+});
+
+describe('the neighbours (Story 6.6)', () => {
+	const copy = (pod: string, more = {}) => ({
+		...payments().places[0],
+		pod,
+		container: 'app',
+		...more
+	});
+	const drawWith = (one: SoftwareRow, more: Partial<Drawn>) => {
+		const answer = answerTo(DIGEST, { kind: 'digest', rows: [one], findings: [FINDINGS[0]] });
+		return softwareMap(answer, one, { ...firstRows(answer), ...more }, Date.parse(CREATED));
+	};
+	const pods = ['payments-api-7c9f', 'payments-api-4b21', 'payments-api-e08d', 'other'];
+	const names = (map: ExposureMap) =>
+		map.nodes.filter(({ tier }) => tier === 'copies').map(({ name }) => name);
+
+	test('each copy has its name, of which the end tells it apart', () => {
+		const map = drawWith(payments(), { copies: pods.map((pod) => copy(pod)) });
+		expect(names(map)).toEqual(['…7c9f', '…4b21', '…e08d', 'other']);
+		expect(map.rows).toBe(4);
+		expect(map.nodes.find(({ name }) => name === '…7c9f')?.label).toBe(
+			'payments-api-7c9f, Copies, app, prod-eu-west/payments/payments-api, deployed'
+		);
+		// The place stands in the middle of its copies.
+		expect(map.nodes.find(({ tier }) => tier === 'place')?.row).toBe(1.5);
+	});
+
+	test('one node for each place: with more than 25 copies, and when not all names are read', () => {
+		const many = Array.from({ length: 25 }, (_, n) => copy(`p-${n}`));
+		expect(names(drawWith(payments(40), { copies: many }))).toEqual(['40 copies']);
+		expect(names(drawWith(payments(), { copies: [copy(pods[0])] }))).toEqual(['4 copies']);
+	});
+
+	test('the exact number of packages wins over that of the SBOM, and opened ones leave the group', () => {
+		const clean = [{ name: 'left-pad', version: '1.0', type: 'npm' }];
+		const map = drawWith(payments(4, 300), { clean, cleanTotal: 212 });
+		expect(map.tiers[1].label).toBe('Packages · 213');
+		expect(node(map, ids.rest)?.name).toBe('211 more packages');
+		expect(node(map, ids.package(clean[0]))?.facts).toEqual([{ text: 'No known findings' }]);
+		expect(node(drawWith(payments(4, 1), { clean, cleanTotal: 1 }), ids.rest)).toBeUndefined();
+	});
+
+	test('a package whose finding is gone since the answer is on the map one time, with its finding', () => {
+		// `drawWith` answers with log4j-core, which has a finding.
+		const [entry] = answerTo(DIGEST, { kind: 'digest' }).packages;
+		const map = drawWith(payments(4, 300), { clean: [entry.package], cleanTotal: 212 });
+		const same = map.nodes.filter(({ id }) => id === ids.package(entry.package));
+		expect(same).toHaveLength(1);
+		expect(same[0].facts).not.toEqual([{ text: 'No known findings' }]);
+	});
 });

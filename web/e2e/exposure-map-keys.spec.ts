@@ -43,8 +43,6 @@ test.describe('keys and views (AC 4)', () => {
 		for (let at = 0; at < 14; at += 1) await page.keyboard.press('ArrowDown');
 		await focused(/^batch-import 3\.4\.1, Software, not deployed, Last deployed 12 days ago$/);
 		await expect(inspector()).toContainText('batch-import');
-		await page.keyboard.press('Enter');
-		await focused(/^batch-import /);
 	});
 
 	test('a key that is faster than the URL leaves the focus and the selection on one node', async () => {
@@ -59,7 +57,7 @@ test.describe('keys and views (AC 4)', () => {
 
 	test('a screen reader hears the node that is selected, not the software', async () => {
 		await open(MOCK);
-		await node(/^log4j-core /).click();
+		await node(/^log4j-core /).focus();
 		await expect(page.locator('[role="status"][aria-atomic="true"]')).toContainText(
 			'log4j-core 2.17.0'
 		);
@@ -99,27 +97,28 @@ test.describe('keys and views (AC 4)', () => {
 	});
 
 	test('the map stays where the reader put it: after a resize, and under the pointer', async () => {
-		await open(CVE);
+		// The copies of the centre are only selected, so a click on one does not move the map away.
+		await open('place:prod-eu-west/payments/workload/wide');
 		const pane = await page.locator('[data-map-pane]').boundingBox();
 		if (!pane) throw new Error('no pane');
 		await page.mouse.move(pane.x + 60, pane.y + 60);
 		await page.mouse.down();
-		await page.mouse.move(pane.x + 60, pane.y + 30, { steps: 5 });
+		await page.mouse.move(pane.x + 60, pane.y + 12, { steps: 5 });
 		await page.mouse.up();
 		const moved = await transform();
 		const cut = await page.locator('[data-map-pane]').evaluate((element) => {
 			const { bottom } = element.getBoundingClientRect();
-			const all = [...element.querySelectorAll<HTMLElement>('[data-tier="software"]')];
+			const all = [...element.querySelectorAll<HTMLElement>('[data-tier="copies"]')];
 			return all.findIndex((one) => {
 				const box = one.getBoundingClientRect();
 				return box.top < bottom - 15 && box.bottom > bottom;
 			});
 		});
 		expect(cut).toBeGreaterThan(0);
-		await nodes('software')
+		await nodes('copies')
 			.nth(cut)
 			.click({ position: { x: 18, y: 8 } });
-		await expect(nodes('software').nth(cut)).toHaveAttribute('aria-current', 'true');
+		await expect(nodes('copies').nth(cut)).toHaveAttribute('aria-current', 'true');
 		expect(await transform()).toBe(moved);
 		try {
 			await page.setViewportSize({ width: 1500, height: 800 });
@@ -132,7 +131,7 @@ test.describe('keys and views (AC 4)', () => {
 
 	test('Graph and Table keep the answer and the selection', async () => {
 		await open(MOCK);
-		await node(/^checkout-web /).click();
+		await node(/^checkout-web /).focus();
 		await expect(page).toHaveURL(new RegExp(`software=${software(2)}$`));
 		await reading('Table');
 		await expect(page.locator('[data-exposure-map]')).toHaveCount(0);
@@ -140,7 +139,7 @@ test.describe('keys and views (AC 4)', () => {
 		await reading('Graph');
 		await expect(chosen()).toHaveAttribute('aria-label', /^checkout-web /);
 		// A node that is no software comes back too, and the link to it can be shared.
-		await node(/^log4j-core /).click();
+		await node(/^log4j-core /).focus();
 		await reading('Table');
 		await expect(page.locator('[data-exposure-row] [aria-current]')).toHaveText('checkout-web');
 		await reading('Graph');
@@ -219,7 +218,7 @@ test('the map passes axe in Light and Dark, and nothing scrolls sideways at 390p
 		}
 		// The centre is open as any other node is: the list stays away.
 		await open(DIGEST);
-		await node(/^CVE-2020-9488/).click();
+		await node(/^CVE-2020-9488/).focus();
 		await expect(page.locator('[data-exposure-list]')).toBeHidden();
 		await nodes('software').focus();
 		await focused(/Centre of the map/);

@@ -1046,6 +1046,21 @@ paths:
             format: int32
             minimum: 1
             maximum: 100
+        - name: select
+          in: query
+          required: false
+          description: >-
+            Only the rows of one node of this answer, 25 of each list at most,
+            without pages and in the first order: the other parameters do not
+            apply. `software:<artifact ID>`, `finding:<finding ID>`, or a
+            question, for example `package:npm/left-pad@1.0.0`: the findings
+            that are of it, and the software that has them, contains the
+            package, has the digest or runs at the place. Every count is still
+            of the whole answer; `page.total` is the number of the selected
+            rows.
+          schema:
+            type: string
+            maxLength: 2048
       responses:
         '200':
           description: The question and its answer so far.
@@ -1056,7 +1071,7 @@ paths:
         '400':
           description: >-
             A cursor is not one that this answer gave in this order, or the
-            order or limit is not valid (code `invalid_request`).
+            order, the limit or `select` is not valid (code `invalid_request`).
           content:
             application/json:
               schema:
@@ -1077,6 +1092,96 @@ paths:
           description: >-
             The vulnerability data has no record of the vulnerability (code `no_vulnerability_record`), found
             after the first response; the same envelope as that of the question.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/graph/neighbours:
+    get:
+      operationId: getGraphNeighbours
+      x-supply-chain-role: auditor
+      tags:
+        - blast-radius
+      summary: >-
+        Read the neighbours of a piece of software or of a place that no
+        blast-radius answer holds
+      description: >-
+        The packages of a piece of software that have no finding, or each
+        running container by its name (FR18). They come from the relational
+        tables, so they are never behind them, in pages from one snapshot each.
+      parameters:
+        - name: node
+          in: query
+          required: true
+          description: >-
+            `software:<name>@<digest>` or
+            `place:<cluster>/<namespace>/<kind>/<workload>`, as a question has
+            them.
+          schema:
+            type: string
+            maxLength: 2048
+        - name: tier
+          in: query
+          required: true
+          description: >-
+            `packages`, of software only: by name, version and type. `copies`:
+            the containers that run software in scope, by cluster, namespace,
+            workload, pod and container.
+          schema:
+            $ref: '#/components/schemas/GraphTier'
+        - name: cursor
+          in: query
+          required: false
+          description: >-
+            The `page.next_cursor` of the previous page; the first page when
+            omitted.
+          schema:
+            type: string
+            maxLength: 8192
+        - name: limit
+          in: query
+          required: false
+          description: Neighbours per page; 25 when omitted.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: >-
+            One page of the neighbours; a place where nothing runs now has none,
+            and a caveat says so.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphNeighbours'
+        '400':
+          description: >-
+            The cursor is not one that this list gave, or a parameter is not
+            valid (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: >-
+            No software in scope has the digest under this name (code
+            `not_found`); its packages are not known.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: >-
+            The node has neither form, or the tier is not one of it (code
+            `invalid_identifier`).
           content:
             application/json:
               schema:
@@ -4427,9 +4532,16 @@ components:
       properties:
         query:
           description: >-
-            A vulnerability ID (a CVE ID or any alias, for example a GHSA ID), `name@version`, a version range
-            `name@2.x` or `name@2.*`, or an image digest `sha256:<64 hex>`, alone or after `name@`. At most
-            300 characters.
+            A vulnerability ID (a CVE ID or any alias, for example a GHSA ID),
+            `name@version`, a version range `name@2.x` or `name@2.*`, or an
+            image digest `sha256:<64 hex>`, alone or after `name@`. At most 300
+            characters. Or a node of an answer in its exact form, with at most
+            2,048 characters: `software:<name>@<digest>` (that name first; also
+            a `sha512` or `sha1` digest of a package archive),
+            `package:<type>/<name>@<version>` (no other type, case or version),
+            `vulnerability:<ID>` or
+            `place:<cluster>/<namespace>/<kind>/<workload>` (the software that
+            runs there now).
           type: string
     BlastRadiusQuery:
       description: >-
@@ -4459,10 +4571,11 @@ components:
           $ref: '#/components/schemas/OperationStatus'
         progress:
           description: >-
-            Software: `total` is what the question can cover (checked software for a vulnerability, software
-            with an SBOM for a package, software in scope for a digest) and `done` is `total` without
-            the affected software that is not read yet. The findings can still follow, so only
-            `status` says that the answer is complete.
+            Software: `total` is what the question can cover (checked software
+            for a vulnerability, software with an SBOM for a package, software
+            in scope for a digest or a place) and `done` is `total` without the
+            affected software that is not read yet. The findings can still
+            follow, so only `status` says that the answer is complete.
           allOf:
             - $ref: '#/components/schemas/OperationProgress'
         created_at:
@@ -4517,6 +4630,7 @@ components:
             - vulnerability
             - package
             - digest
+            - place
         ids:
           description: >-
             `vulnerability` only: the asked ID and the IDs that share a record with it, sorted. A finding with
@@ -4686,7 +4800,9 @@ components:
         digest:
           type: string
         places:
-          description: Where it runs now, by cluster, namespace and workload; empty when it is not deployed.
+          description: >-
+            Where it runs now, by cluster, namespace and workload; empty when it
+            is not deployed. In the answer about a place, that place only.
           type: array
           items:
             $ref: '#/components/schemas/BlastRadiusPlace'
@@ -4758,6 +4874,64 @@ components:
         copies:
           type: integer
           format: int64
+    GraphTier:
+      type: string
+      enum:
+        - packages
+        - copies
+    GraphNeighbours:
+      description: >-
+        One page of the neighbours of a node; the list of the other tier is
+        empty.
+      type: object
+      required:
+        - packages
+        - copies
+        - page
+        - provenance
+      properties:
+        packages:
+          description: >-
+            The packages of its SBOM that have no finding; `provenance` says
+            when it is not checked.
+          type: array
+          items:
+            $ref: '#/components/schemas/FindingPackage'
+        copies:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraphCopy'
+        page:
+          $ref: '#/components/schemas/Page'
+        provenance:
+          $ref: '#/components/schemas/Provenance'
+    GraphCopy:
+      description: One running container that runs software in scope.
+      type: object
+      required:
+        - cluster_id
+        - cluster
+        - namespace
+        - workload_kind
+        - workload_name
+        - pod
+        - container
+      properties:
+        cluster_id:
+          type: string
+          format: uuid
+        cluster:
+          type: string
+        namespace:
+          type: string
+        workload_kind:
+          type: string
+        workload_name:
+          type: string
+        pod:
+          type: string
+        container:
+          type: string
     ExportView:
       description: >-
         What an export is of: `exposure` a blast-radius answer, `findings` the

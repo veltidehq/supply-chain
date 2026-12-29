@@ -1,4 +1,4 @@
-<!-- The Exposure map (UX-DR23, UX-DR34): Svelte Flow draws the nodes and the lines of a layout that is known before; the tier names stay above it. No motion. -->
+<!-- The Exposure map (UX-DR23, UX-DR34): Svelte Flow draws the nodes and the lines of a layout that is known before; the tier names stay above it. Its one motion is the ring of a centre that the reader moved to. -->
 <script lang="ts">
 	import '@xyflow/svelte/dist/base.css';
 	import { SvelteFlow, ViewportPortal, type Edge, type Node, Position } from '@xyflow/svelte';
@@ -32,7 +32,9 @@
 		opening,
 		note,
 		failed,
+		moved,
 		select,
+		activate,
 		open
 	}: {
 		map: ExposureMap;
@@ -43,7 +45,11 @@
 		opening?: Opens;
 		note?: string;
 		failed?: { message: string; retry: () => void };
+		/** The reader moved to this map, so the ring of its centre comes in. */
+		moved: boolean;
 		select: (id: string) => void;
+		/** A click or `Enter` on a node that is no roll-up. */
+		activate: (id: string) => void;
 		open: (opens: Opens) => void;
 	} = $props();
 
@@ -58,7 +64,9 @@
 	const layout = $derived(layoutOf(map, width, windowHeight));
 	const pane = $derived({ width, height: paneHeight(layout, width, windowHeight) });
 	const placedOf = (id: string | undefined) => layout.placed.find(({ node }) => node.id === id);
-	const path = $derived(pathOf(map, selectedId));
+	let hovered = $state<string>();
+	/** The pointer shows the path of a node; the selected one stays in the inspector. */
+	const path = $derived(pathOf(map, placedOf(hovered) ? hovered : selectedId));
 	const selected = $derived(placedOf(selectedId)?.node);
 
 	let view = $state.raw<Viewport>(firstView(MAP_WIDTH));
@@ -99,10 +107,13 @@
 	function activated(id: string) {
 		const subject = placedOf(id)?.node.subject;
 		if (subject?.kind === 'more') return open(subject.opens);
+		if (subject?.kind === 'rest') return open('rest');
 		if (id !== selectedId) pointed = id;
-		select(id);
+		activate(id);
 	}
 
+	// The ring comes in one time, and the reader can go on before the map is drawn again.
+	const arrived = untrack(() => moved);
 	let frame = $state<HTMLElement>();
 	/** Shows the node, then gives it the focus, which selects it. */
 	export async function focusNode(id: string) {
@@ -158,7 +169,11 @@
 				data: {
 					placed,
 					selected: node.id === selectedId,
-					busy: node.subject.kind === 'more' && node.subject.opens === opening,
+					busy:
+						(node.subject.kind === 'more' && node.subject.opens === opening) ||
+						(node.subject.kind === 'rest' && opening === 'rest'),
+					moved: arrived,
+					hover: (id) => (hovered = id),
 					focus: focused,
 					activate: activated
 				} satisfies NodeData
@@ -218,7 +233,8 @@
 			edgeTypes={{ exposure: MapEdge }}
 			aria-label={exposureMap.label(
 				label,
-				selected && isStop(selected) ? selected.label : undefined
+				selected && isStop(selected) ? selected.label : undefined,
+				map.nodes.find(({ id }) => id === map.cameFrom)?.name
 			)}
 			onkeydown={keydown}
 			onmovestart={(event) => {

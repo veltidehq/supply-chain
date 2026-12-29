@@ -1,19 +1,22 @@
 //! Blast radius (FR17, Story 6.2): which software has a vulnerability or a package, or what an image digest
-//! has, and where it runs. The graph gives the paths and the tables the details, in one snapshot; an ID that
+//! or a place has, and where it runs. The graph gives the paths and the tables the details, in one snapshot; an ID that
 //! no finding has is looked up in the Grype DB, so an unknown one is never a zero.
 
 mod aliases;
 mod answer;
 mod api;
 mod found;
+mod neighbours;
 mod operations;
 mod paths;
 mod question;
 mod read;
+mod select;
 mod store;
 
 pub use api::take_over;
 pub use found::Order;
+pub use question::{Question, parse as question_in};
 
 use std::{
     sync::Arc,
@@ -33,7 +36,6 @@ use crate::{
 };
 use answer::Answer;
 use operations::{Operation, Operations, Outcome, Pages, Read};
-use question::Question;
 
 /// How long the first response takes at most, unless its coverage takes longer: less than the 2 s after which
 /// the UI shows a part.
@@ -108,6 +110,7 @@ impl BlastRadius {
             software: None,
             order,
             limit: usize::MAX,
+            select: None,
         };
         match operation.read(all) {
             Read::Answer(answer) if answer.status == OperationStatus::Completed => {
@@ -123,12 +126,7 @@ impl BlastRadius {
         let turn = self.turns.clone().try_acquire_owned().ok();
         let mut snapshot = self.snapshot().await?;
         let answer = self.scope(&mut snapshot, &question).await?;
-        let kind = match question {
-            Question::Vulnerability(_) => "vulnerability",
-            Question::Package(_) => "package",
-            Question::Digest(_) => "digest",
-        };
-        let operation = Arc::new(Operation::new(text.to_owned(), kind, answer));
+        let operation = Arc::new(Operation::new(text.to_owned(), question.kind(), answer));
         // NOTE: a question that must wait for its turn gives its connection back and reads again later,
         // else the waiting ones would use up the pool.
         let ready = turn.map(|turn| (turn, snapshot));
@@ -186,8 +184,8 @@ impl BlastRadius {
         }
         let total = match question {
             Question::Vulnerability(_) => provenance.coverage.scanned,
-            Question::Package(_) => provenance.coverage.sbomd,
-            Question::Digest(_) => provenance.coverage.in_scope,
+            Question::Package(_) | Question::Exact(_) => provenance.coverage.sbomd,
+            Question::Digest(_) | Question::Place(_) => provenance.coverage.in_scope,
         };
         let ids = match question {
             Question::Vulnerability(id) => vec![id.clone()],

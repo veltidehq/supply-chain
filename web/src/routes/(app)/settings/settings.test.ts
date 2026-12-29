@@ -147,6 +147,6 @@ test('Personal lists the keyboard map under the shortcut switch', () => {
 	expect(after).toContain('Go to Home g h Software g s Findings g f');
 	expect(after).toContain('Lists Next item J Previous item K Search the list /');
 	expect(after).toContain(
-		'Actions Search or jump to ⌘ K Save and next ⌘ ↵ Export this view x Keyboard shortcuts ? Close the palette Esc'
+		'Actions Search or jump to ⌘ K Save and next ⌘ ↵ Export this view x Back on the Exposure map ⌫ Keyboard shortcuts ? Close the palette Esc'
 	);
 });

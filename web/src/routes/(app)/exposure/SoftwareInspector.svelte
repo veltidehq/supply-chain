@@ -18,6 +18,7 @@
 		whereLine,
 		type SoftwareRow
 	} from '$lib/exposure/answer';
+	import { lastPart } from '$lib/exposure/map';
 	import { loadFinding, settled } from '$lib/issues/issues';
 	import { exposure } from '$lib/messages/exposure';
 	import { exposureMap } from '$lib/messages/exposure-map';
@@ -34,7 +35,8 @@
 		reviewer,
 		now,
 		centre = false,
-		marked = false
+		marked = false,
+		only
 	}: {
 		answer: Answer;
 		row: SoftwareRow;
@@ -44,6 +46,8 @@
 		centre?: boolean;
 		/** It is the selected node of the map. */
 		marked?: boolean;
+		/** The link to the centre of the map without its trail; absent without one. */
+		only?: string;
 	} = $props();
 
 	const SHOWN = 5;
@@ -92,19 +96,21 @@
 		<h2
 			class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-20 font-semibold wrap-anywhere text-text"
 		>
-			{row.software.name}
+			{lastPart(row.software.name)}
 			<span class="font-normal text-text-3">{row.software.version}</span>
 			{#if marked}<MapSelected />{/if}
 		</h2>
 		<dl
 			class="grid grid-cols-1 gap-x-4 gap-y-3 text-15 wrap-anywhere sm:grid-cols-[8rem_minmax(0,1fr)]"
 		>
+			<dt class="text-text-2">{software.name}</dt>
+			<dd class="text-text">{row.software.name}</dd>
 			<dt class="text-text-2">{software.fingerprint}</dt>
 			<dd class="flex flex-wrap items-center gap-3">
 				<span class="font-mono text-13 break-all text-text">{row.digest}</span>
 				<CopyButton value={row.digest} label={software.copyFingerprint} />
 			</dd>
-			<dt class="text-text-2">{software.whereItRuns}</dt>
+			<dt class="text-text-2">{software.runsIn}</dt>
 			<dd class="text-text">
 				{#if known && row.places.length > 0}
 					<ul class="flex flex-col gap-1">
@@ -170,5 +176,8 @@
 		{reviewer}
 		lime={centre ? 'software' : 'review'}
 		status={centre ? undefined : status}
+		answer={marked ? answer : undefined}
+		{only}
+		{centre}
 	/>
 </section>

@@ -40,6 +40,7 @@ import { exportOf } from '$lib/exports/exports-fixtures';
 import { questionKey } from '$lib/exposure/ask';
 import { ApiError } from '$lib/envelope';
 import { answerTo, CVE, DIGEST, row as softwareRow } from './exposure/exposure-fixtures';
+import { answered } from './exposure/exposure-view';
 import { FAILING, ISSUES, seed } from './software/software-fixtures';
 import { ENTRY_WORDS, KIND_WORDS } from '$lib/messages/trail';
 import { KINDS } from '$lib/trail/filters';
@@ -239,7 +240,7 @@ const INSIDE = [
 	'button:log4j-core 2.17.0',
 	'button:payments-api 3.4.1',
 	'button:prod-eu-west/payments',
-	'button:4 copies'
+	...[1, 2, 3, 4].map((n) => `button:…${n}`)
 ];
 const ZOOM = ['button:', 'button:', 'button:Fit'];
 const FINGERPRINT_ROW =
@@ -332,16 +333,16 @@ const CASES: Case[] = [
 		...empty('Exposure', Exposure, 'What is in payments-api 3.4.1, and where does it run?'),
 		name: 'Exposure, a fingerprint',
 		data: (user) => ({ user, q: DIGEST, view: 'graph' }),
-		seed: (client) =>
-			client.setQueryData(
-				questionKey(DIGEST),
-				answerTo(DIGEST, { kind: 'digest', rows: [softwareRow(1, 'payments-api', { copies: 4 })] })
-			),
+		seed: (client) => {
+			const one = softwareRow(1, 'payments-api', { copies: 4 });
+			answered(client, DIGEST, answerTo(DIGEST, { kind: 'digest', rows: [one] }));
+		},
 		controls: [
 			'button:Change the question: payments-api 3.4.1 sha256:9f2c41ab9f2c… ⌘K',
 			...READINGS,
 			...EXPORT_ANSWER,
 			FINGERPRINT_ROW,
+			'a:See Packages in Software',
 			...INSIDE,
 			...ZOOM,
 			'button:Copy',

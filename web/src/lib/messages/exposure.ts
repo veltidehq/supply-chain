@@ -18,6 +18,7 @@ export const NO_AGENT = 'We don’t know where it runs: no cluster agent has rep
 export const exposure = {
 	where: (subject: string): string => `Where are we exposed to ${subject}?`,
 	inside: (subject: string): string => `What is in ${subject}, and where does it run?`,
+	runsThere: (place: string): string => `What runs in ${place}?`,
 	/** The summary line without a question. */
 	purpose: 'Which software has it, and where does it run?',
 	queryLabel: 'Change the question',
@@ -32,6 +33,7 @@ export const exposure = {
 	examples: ['CVE-2026-23012', 'log4j-core@2.17.0', 'sha256:…'],
 	asking: 'Checking which software has it…',
 	askingInside: 'Checking what is in it…',
+	askingThere: 'Checking what runs there…',
 
 	/** Still running (UX-DR32): "Checking — 1,204 of 3,000 pieces of software so far". */
 	checking: (done: number, total: number): string =>
@@ -80,6 +82,17 @@ export const exposure = {
 	runsUnmatched: (places: number): string =>
 		`It runs in ${plural(places, 'place', 'places')}, but we can’t match it to any source, so its findings are unknown, not absent.`,
 	runsNowhere: 'No connected cluster runs it now.',
+
+	/** A place: "1 piece of software runs there, with 4 copies. It has 2 open findings." */
+	runThere: (count: number, copies: number): string =>
+		`${strong(count, 'piece of software runs there', 'pieces of software run there')}, with ${strong(copies, 'copy', 'copies')}.`,
+	nothingThere: 'We know no software that runs there now.',
+	findingsThere: (one: boolean, findings: number): string =>
+		`${one ? 'It has' : 'They have'} ${findings === 0 ? 'no open findings' : strong(findings, 'open finding', 'open findings')}.`,
+	/** After the findings of the software there that is checked. */
+	moreThere: 'Not all of it is checked, so there can be more.',
+	unknownThere: (one: boolean): string =>
+		`${one ? 'It isn’t' : 'Not all of it is'} checked, so its findings are unknown, not absent.`,
 
 	/** The meta line. */
 	exploitedOf: (count: number, of: number): string =>

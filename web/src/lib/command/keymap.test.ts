@@ -55,6 +55,7 @@ test('the map lists the seven g letters, the list keys and the actions, in three
 		'actions ⌘ K Search or jump to',
 		'actions ⌘ ↵ Save and next',
 		'actions x Export this view',
+		'actions ⌫ Back on the Exposure map',
 		'actions ? Keyboard shortcuts',
 		'actions Esc Close the palette'
 	]);

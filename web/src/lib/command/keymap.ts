@@ -43,6 +43,7 @@ export const KEYMAP: readonly Binding[] = [
 		role: 'analyst'
 	},
 	{ keys: [caps.export], label: keys.export, section: 'actions', action: 'view.export' },
+	{ keys: [caps.backspace], label: keys.mapBack, section: 'actions', action: 'map.back' },
 	{ keys: [caps.help], label: keys.shortcuts, section: 'actions', action: 'palette.shortcuts' },
 	{ keys: [caps.escape], label: keys.close, section: 'actions' }
 ];
@@ -56,7 +57,8 @@ const bound = (binding: Binding) =>
 /** The action of each single key (lower case), outside the `g` window. */
 const SINGLE_KEYS: Record<string, string | undefined> = Object.fromEntries(
 	KEYMAP.filter((binding) => bound(binding) && binding.keys.length === 1).map((binding) => [
-		binding.keys[0].toLowerCase(),
+		// The cap of this key is a sign, not its name.
+		binding.keys[0] === caps.backspace ? 'backspace' : binding.keys[0].toLowerCase(),
 		binding.action
 	])
 );

@@ -1,20 +1,24 @@
-// The nodes that both maps of Exposure have (UX-DR23): a vulnerability, a package, a place, a roll-up and the text where nothing runs.
+// The nodes that the maps of Exposure share (UX-DR23, UX-DR24): a vulnerability, a package, a piece of software, a place, its copies, a roll-up and the text where nothing runs.
 import { exposure } from '$lib/messages/exposure';
 import { exposureMap } from '$lib/messages/exposure-map';
 import { GROUP_WORDS, type SeverityGroup } from '$lib/messages/issues';
 import type { FindingGroup } from '$lib/issues/issues';
 import { lastDeployedWords } from '$lib/software/deployment';
 import { software } from '$lib/messages/software';
-import type { Place, SoftwareRow } from './answer';
+import { title } from '$lib/software/software';
+import { copiesOf, isDeployed, type Place, type SoftwareRow } from './answer';
 import {
 	ids,
 	labelOf,
+	lastPart,
 	stateWords,
 	type AnswerPackage,
 	type MapNode,
 	type Opens,
 	type Tier
 } from './map';
+import type { RunningCopy } from './neighbours';
+import { shorterDigest } from './question';
 
 const GROUPS = Object.keys(GROUP_WORDS) as SeverityGroup[];
 const { tiers } = exposureMap;
@@ -93,6 +97,67 @@ export function placeNode(place: Place, copies: number, row: number, whole = tru
 	};
 }
 
+export function softwareNode(
+	one: SoftwareRow,
+	row: number | undefined,
+	known: boolean,
+	now: number
+): MapNode {
+	const deployed = known ? isDeployed(one) : undefined;
+	return {
+		id: ids.software(one.software.id),
+		tier: 'software',
+		subject: { kind: 'software', row: one },
+		name: lastPart(one.software.name),
+		version: one.software.version,
+		facts: [{ text: shorterDigest(one.digest), mono: true }],
+		deployed,
+		label: labelOf(
+			title(one.software),
+			tiers.software,
+			known ? stateWords(deployed) : exposure.whereUnknown,
+			deployed ? exposureMap.copies(copiesOf(one)) : undefined,
+			deployed === false ? lastWords(one, now) : undefined
+		),
+		row
+	};
+}
+
+/** All copies of a place as one node. */
+export function copiesNode(place: Place, row: number): MapNode {
+	const words = exposureMap.copies(place.copies);
+	return {
+		id: ids.copies(place),
+		tier: 'copies',
+		subject: { kind: 'copies', place, copies: place.copies },
+		name: words,
+		facts: [],
+		deployed: true,
+		label: labelOf(words, tiers.copies, pathWords(place), stateWords(true)),
+		row
+	};
+}
+
+/** One copy by its pod. In a narrow column the name starts after that of its workload, because its end tells it apart. */
+export function copyNode(place: Place, copy: RunningCopy, row: number, narrow: boolean): MapNode {
+	const { pod, container } = copy;
+	const short = narrow && pod.startsWith(`${place.workload_name}-`);
+	return {
+		id: ids.copy(place, copy),
+		tier: 'copies',
+		subject: { kind: 'copy', place, copy },
+		name: short ? `…${pod.slice(place.workload_name.length + 1)}` : pod,
+		facts: [{ text: container }],
+		deployed: true,
+		label: labelOf(pod, tiers.copies, container, pathWords(place), stateWords(true)),
+		row
+	};
+}
+
+/** "prod-eu-west/payments/payments-api" */
+const pathWords = ({ cluster, namespace, workload_name: name }: Place): string =>
+	`${cluster}/${namespace}/${name}`;
+
 /** "Last deployed 12 days ago", of software that runs nowhere. */
 export const lastWords = ({ software: { deployment } }: SoftwareRow, now: number): string =>
 	deployment ? lastDeployedWords(deployment, now) : software.notDeployed;
@@ -128,7 +193,9 @@ const TIER_OF: Record<Opens, Tier> = {
 	packages: 'package',
 	deployed: 'software',
 	not_deployed: 'software',
-	places: 'place'
+	places: 'place',
+	rest: 'package',
+	copies: 'copies'
 };
 
 /** A roll-up: "8 more", "5 more places". */
@@ -145,7 +212,7 @@ export function moreNode(opens: Opens, hidden: number, row?: number, known = tru
 		name,
 		facts: words ? [{ text: words }] : [],
 		deployed: band,
-		label: labelOf(name, tiers[tier], stateWords(opens === 'places' || band)),
+		label: labelOf(name, tiers[tier], stateWords(opens === 'places' || opens === 'copies' || band)),
 		row
 	};
 }

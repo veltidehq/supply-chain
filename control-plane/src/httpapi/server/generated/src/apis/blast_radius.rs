@@ -41,7 +41,7 @@ pub enum GetBlastRadiusQueryResponse {
     Status200_TheQuestionAndItsAnswerSoFar
     (models::BlastRadiusQuery)
     ,
-    /// A cursor is not one that this answer gave in this order, or the order or limit is not valid (code `invalid_request`).
+    /// A cursor is not one that this answer gave in this order, or the order, the limit or `select` is not valid (code `invalid_request`).
     Status400_ACursorIsNotOneThatThisAnswerGaveInThisOrder
     (models::Error)
     ,
@@ -55,6 +55,31 @@ pub enum GetBlastRadiusQueryResponse {
     ,
     /// The vulnerability data has no record of the vulnerability (code `no_vulnerability_record`), found after the first response; the same envelope as that of the question.
     Status422_TheVulnerabilityDataHasNoRecordOfTheVulnerability
+    (models::Error)
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[must_use]
+#[allow(clippy::large_enum_variant)]
+pub enum GetGraphNeighboursResponse {
+    /// One page of the neighbours; a place where nothing runs now has none, and a caveat says so.
+    Status200_OnePageOfTheNeighbours
+    (models::GraphNeighbours)
+    ,
+    /// The cursor is not one that this list gave, or a parameter is not valid (code `invalid_request`).
+    Status400_TheCursorIsNotOneThatThisListGave
+    (models::Error)
+    ,
+    /// No valid session (code `unauthenticated`).
+    Status401_NoValidSession
+    (models::Error)
+    ,
+    /// No software in scope has the digest under this name (code `not_found`); its packages are not known.
+    Status404_NoSoftwareInScopeHasTheDigestUnderThisName
+    (models::Error)
+    ,
+    /// The node has neither form, or the tier is not one of it (code `invalid_identifier`).
+    Status422_TheNodeHasNeitherForm
     (models::Error)
 }
 
@@ -93,4 +118,17 @@ pub trait BlastRadius<E: std::fmt::Debug + Send + Sync + 'static = ()>: super::E
       path_params: &models::GetBlastRadiusQueryPathParams,
       query_params: &models::GetBlastRadiusQueryQueryParams,
     ) -> Result<GetBlastRadiusQueryResponse, E>;
+
+    /// Read the neighbours of a piece of software or of a place that no blast-radius answer holds.
+    ///
+    /// GetGraphNeighbours - GET /api/v1/graph/neighbours
+    async fn get_graph_neighbours(
+    &self,
+    
+    method: &Method,
+    host: &Host,
+    cookies: &CookieJar,
+        claims: &Self::Claims,
+      query_params: &models::GetGraphNeighboursQueryParams,
+    ) -> Result<GetGraphNeighboursResponse, E>;
 }

@@ -11,6 +11,8 @@
 	import { exposureMap } from '$lib/messages/exposure-map';
 	import { GROUP_WORDS, issues } from '$lib/messages/issues';
 	import { title } from '$lib/software/software';
+	import type { Answer } from '$lib/exposure/ask';
+	import CentreActions from './CentreActions.svelte';
 	import MapSelected from './MapSelected.svelte';
 	import WhatToDo from './WhatToDo.svelte';
 
@@ -23,9 +25,14 @@
 		reviewer,
 		partly,
 		opening,
-		open
+		open,
+		answer,
+		only
 	}: {
 		node: MapNode;
+		answer: Answer;
+		/** The link to the centre without its trail; absent without one. */
+		only?: string;
 		/** The software on the map. */
 		rows: SoftwareRow[];
 		/** The map has all deployed software of the answer. */
@@ -52,10 +59,12 @@
 
 	const there = $derived.by(() => {
 		if (subject.kind === 'package') {
+			// Every package on the map of a piece of software is in it, also one that no finding names.
+			if (centre) return rows.filter((row) => row.software.id === centre);
 			const key = packageKey(subject.entry.package);
 			return rows.filter((row) => row.packages.some((one) => packageKey(one.package) === key));
 		}
-		if (subject.kind !== 'place' && subject.kind !== 'copies') return [];
+		if (subject.kind !== 'place' && subject.kind !== 'copies' && subject.kind !== 'copy') return [];
 		const key = placeKey(subject.place);
 		return rows.filter((row) => row.places.some((place) => placeKey(place) === key));
 	});
@@ -68,6 +77,18 @@
 {#snippet term(name: string, value: string)}
 	<dt class="text-text-2">{name}</dt>
 	<dd class="text-text">{value}</dd>
+{/snippet}
+
+{#snippet show(opens: Opens, hidden: number)}
+	<button
+		type="button"
+		class="inline-flex min-h-button-height w-fit items-center rounded-sm border-b border-chip-hover bg-chip px-4 font-medium text-text hover:bg-chip-hover"
+		aria-busy={opening || undefined}
+		onclick={() => open(opens)}
+		data-open-more
+	>
+		{exposureMap.show(Math.min(TIER_LIMIT, hidden))}
+	</button>
 {/snippet}
 
 {#snippet status()}
@@ -103,19 +124,12 @@
 		{/if}
 		{#if subject.kind === 'more'}
 			<p class="max-w-[58ch] text-15 text-text-2">{exposureMap.hidden[subject.opens]}</p>
-			<button
-				type="button"
-				class="inline-flex min-h-button-height w-fit items-center rounded-sm border-b border-chip-hover bg-chip px-4 font-medium text-text hover:bg-chip-hover"
-				aria-busy={opening || undefined}
-				onclick={() => open(subject.opens)}
-				data-open-more
-			>
-				{exposureMap.show(Math.min(TIER_LIMIT, subject.hidden))}
-			</button>
+			{@render show(subject.opens, subject.hidden)}
 		{:else if subject.kind === 'rest'}
 			<p class="max-w-[58ch] text-15 text-text-2">
-				{subject.checked ? exposureMap.restNone : exposureMap.restUnknown}
+				{subject.checked ? exposureMap.hidden.rest : exposureMap.restUnknown}
 			</p>
+			{@render show('rest', subject.count)}
 			{#if centre}
 				<!-- eslint-disable svelte/no-navigation-without-resolve -- the path is resolve('/software') with its query -->
 				<a
@@ -139,7 +153,9 @@
 							<SeverityMarker level={node.severity} />
 						{/if}
 						{#if node.exploited}<ExploitedText />{/if}
-						{#each node.facts as { text } (text)}<span class="font-mono text-13">
+						{#each node.facts.filter(({ text }) => text !== exposureMap.centre) as { text } (text)}<span
+								class="font-mono text-13"
+							>
 								{text}
 							</span>{/each}
 					</dd>
@@ -163,14 +179,20 @@
 					{:else if rows.every((row) => row.software.state === 'checked')}
 						{@render term(exposure.findings, exposure.noFindings)}
 					{/if}
-				{:else if subject.kind === 'place' || subject.kind === 'copies'}
+				{:else if subject.kind === 'place' || subject.kind === 'copies' || subject.kind === 'copy'}
+					{#if subject.kind === 'copy'}
+						{@render term(exposureMap.copy, subject.copy.pod)}
+						{@render term(exposureMap.container, subject.copy.container)}
+					{/if}
 					{@render term(exposureMap.cluster, subject.place.cluster)}
 					{@render term(exposureMap.namespace, subject.place.namespace)}
 					{@render term(
 						exposureMap.workload,
 						exposureMap.workloadOf(subject.place.workload_name, subject.place.workload_kind)
 					)}
-					{@render term(exposure.columns.copies, exposureMap.copies(subject.copies))}
+					{#if subject.kind !== 'copy'}
+						{@render term(exposure.columns.copies, exposureMap.copies(subject.copies))}
+					{/if}
 				{/if}
 				{#if there.length > 0 || more > 0}
 					<dt class="text-text-2">
@@ -198,10 +220,11 @@
 					{exposureMap.onlyFindings(partly.read, partly.total)}
 				</p>
 			{/if}
-			{#if (subject.kind === 'place' || subject.kind === 'copies') && !all}
+			{#if (subject.kind === 'place' || subject.kind === 'copies' || subject.kind === 'copy') && !all}
 				<p class="max-w-[58ch] text-14 text-text-2">{exposureMap.onlyDrawn}</p>
 			{/if}
 		{/if}
+		{#if !finding}<CentreActions {answer} {only} centre={node.centre} />{/if}
 	</div>
 	{#if finding}
 		<WhatToDo
@@ -215,6 +238,9 @@
 			{reviewer}
 			lime="review"
 			{status}
+			{answer}
+			{only}
+			centre={node.centre}
 		/>
 	{/if}
 </section>

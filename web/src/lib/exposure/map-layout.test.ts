@@ -140,3 +140,27 @@ test('↑ and ↓ stay in the tier, ← and → follow a line, and text is no st
 	expect(go(LOG4J, 'ArrowRight')).toMatch(/^software:/);
 	expect(go(app(1), 'Home')).toBeUndefined();
 });
+
+test('a centre has room for its ring and its words, and a vulnerability stays in the first column', () => {
+	const rows = [row(1, 'app', { copies: 1 })];
+	const answer = answerTo(CVE, { rows });
+	const about = (of: 'package' | 'vulnerability') =>
+		layoutOf(answerMap(answer, firstRows(answer), Date.parse(CREATED), of), 812, 900);
+	const centre = (of: 'package' | 'vulnerability') =>
+		about(of).placed.find(({ node }) => node.centre);
+	expect(about('package').columns).toEqual({
+		vulnerability: 36,
+		package: 406,
+		software: 516,
+		place: 676
+	});
+	expect(centre('package')?.cx).toBe(406);
+	expect(about('vulnerability').columns).toEqual(layoutOf(map(1, 0), 812, 900).columns);
+	const first = centre('vulnerability');
+	expect(first?.cx).toBe(36);
+	expect(first?.x).toBeGreaterThanOrEqual(0);
+	for (const of of ['package', 'vulnerability'] as const) {
+		const one = centre(of);
+		expect(one && one.y >= 0 && one.y + one.height <= about(of).height).toBe(true);
+	}
+});

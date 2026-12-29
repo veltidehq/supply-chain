@@ -1,12 +1,16 @@
-// The stubbed server of the Exposure, map and palette search specs (Stories 6.3, 6.4): answers for a CVE with 60 pieces of software, a package with 14 or 60, a fingerprint and an ID without data, with their running state, pages and orders, and each call that was sent.
+// The stubbed server of the Exposure, map and palette search specs (Stories 6.3, 6.4, 6.6): answers for a CVE with 60 pieces of software, a package with 14 or 60, a fingerprint, the forms of a node and an ID without data, with their running state, pages, orders and neighbours, and each call that was sent.
 import type { Page, Route } from '@playwright/test';
+import type { SoftwareRow } from '../src/lib/exposure/answer';
 import type { Answer } from '../src/lib/exposure/ask';
+import { formIn, namesFinding, namesPackage, namesSoftware } from '../src/lib/exposure/centre';
+import { ids } from '../src/lib/exposure/map';
 import {
 	answerTo,
 	at,
 	CVE,
 	DIGEST,
 	finding,
+	neighboursIn,
 	row,
 	software
 } from '../src/routes/(app)/exposure/exposure-fixtures';
@@ -20,6 +24,7 @@ export const LARGE = `sha256:${'0a1b2c3d'.repeat(8)}`;
 export const MOCK = 'log4j-core@2.17.x';
 /** 40 of 60 pieces of software are deployed. */
 export const MANY = 'log4j-core@2.x';
+const NEIGHBOURS = /\/api\/v1\/graph\/neighbours\?/;
 const QUERIES = /\/api\/v1\/blast-radius-queries(?:\/[^?/]+)?(?:\?.*)?$/;
 
 /** 60 pieces of software: 3 deployed, and the most copies are at the end of the first order. */
@@ -40,6 +45,8 @@ const MOCKED = NAMES.split(' ').map((name, n) => {
 const RUNNING = Array.from({ length: 60 }, (_, n) =>
 	row(n + 1, `run-${String(n + 1).padStart(2, '0')}`, { copies: n < 40 ? 1 : 0 })
 );
+/** More copies in one place than a map draws at first. */
+const WIDE = row(80, 'wide', { copies: 30 });
 const FINDINGS = [
 	finding('i1'),
 	finding('i2', { kev: false, vulnerability_id: 'CVE-2021-45046' }),
@@ -57,22 +64,91 @@ type State = {
 	hold?: Promise<void>;
 	/** The vulnerability data knows the unknown ID now. */
 	known: boolean;
+	/** Each read of the neighbours, and whether the copies cannot be read. */
+	near: string[];
+	noCopies: boolean;
 };
-export const server: State = { calls: [], running: 0, known: false };
+export const server: State = { calls: [], running: 0, known: false, near: [], noCopies: false };
 export function reset() {
 	Object.assign(server, {
 		calls: [],
 		running: 0,
 		refuse: undefined,
 		hold: undefined,
-		known: false
+		known: false,
+		near: [],
+		noCopies: false
 	});
 }
 
 const refusal = (route: Route, status: number, code: string, details?: Record<string, unknown>) =>
 	route.fulfill({ status, json: { error: { code, message: `Refused: ${code}.`, details } } });
 
+/** The answer about the node with the form `q`; none for a typed question. */
+function centreOf(q: string): Answer | undefined {
+	const form = formIn(q);
+	const everything = [...MOCKED, ...FLEET, ...RUNNING, WIDE];
+	if (form?.kind === 'software') {
+		const one = everything.find((each) => namesSoftware(q, each));
+		if (!one) return answerTo(q, { kind: 'digest', rows: [], findings: [] });
+		const inside = base(DIGEST);
+		const [{ packages }] = inside.software.items;
+		const centre = { ...one, packages, software: { ...one.software, package_count: 214 } };
+		return {
+			...inside,
+			query: { ...inside.query, text: q },
+			software: { items: [centre], page: { total: 1 } }
+		};
+	}
+	if (form?.kind === 'package') {
+		const has = (each: SoftwareRow) => each.packages.some((one) => namesPackage(q, one.package));
+		const rows = MOCKED.filter(has);
+		const [entry] = rows[0]?.packages ?? [];
+		const found = answerTo(q, {
+			kind: 'package',
+			rows,
+			findings: [finding(entry?.findings[0].id ?? 'f1', { package: entry?.package })]
+		});
+		if (entry) found.packages[0].package = entry.package;
+		return found;
+	}
+	if (form?.kind === 'vulnerability')
+		return answerTo(q, { rows: MOCKED, findings: [finding('f1')] });
+	if (form?.kind === 'place') {
+		const rows = everything.filter((each) => each.places.some((place) => ids.place(place) === q));
+		const copies = rows[0]?.places[0].copies ?? 0;
+		return answerTo(q, {
+			kind: 'place',
+			rows,
+			counts: { copies },
+			...(rows.length ? {} : { findings: [] })
+		});
+	}
+	return undefined;
+}
+
+/** Only the rows of one node. */
+function selected(whole: Answer, node: string): Answer {
+	const id = node.replace(/^software:/, '');
+	const rows = whole.software.items.filter(
+		(each) =>
+			each.software.id === id ||
+			namesSoftware(node, each) ||
+			each.places.some((place) => ids.place(place) === node)
+	);
+	const items = whole.findings.items.filter(
+		({ issue }) => `finding:${issue.id}` === node || namesFinding(node, issue)
+	);
+	return {
+		...whole,
+		software: { items: rows.slice(0, 25), page: { total: rows.length } },
+		findings: { items: items.slice(0, 25), page: { total: items.length } }
+	};
+}
+
 function base(q: string): Answer {
+	const centre = centreOf(q);
+	if (centre) return centre;
 	if (q === DIGEST) {
 		const here = [at('i1', { status: 'accepted' }), at('i2'), at('i3', { group: 'low' })];
 		const one = row(1, 'payments-api', { copies: 4, findings: here });
@@ -104,6 +180,8 @@ function base(q: string): Answer {
 /** A page of the software in the asked order; a cursor names its order, as the server's does. */
 function answer(q: string, params: URLSearchParams): Answer | undefined {
 	const whole = base(q);
+	const node = params.get('select');
+	if (node) return selected(whole, node);
 	if (server.running > 0) {
 		server.running -= 1;
 		return {
@@ -146,14 +224,28 @@ function answer(q: string, params: URLSearchParams): Answer | undefined {
 
 /** Answers the Exposure calls of `page`; each question gets an ID of its own, as from the server. */
 export async function serveExposure(page: Page) {
-	let last = CVE;
 	let asked = 0;
+	const questions = new Map<string, string>();
+	await page.route(NEIGHBOURS, async (route) => {
+		const { searchParams } = new URL(route.request().url());
+		const [node, tier] = [searchParams.get('node') ?? '', searchParams.get('tier')];
+		const from = Number(searchParams.get('cursor') ?? 0);
+		server.near.push(`${tier} ${from} ${node}`);
+		if (tier === 'copies' && server.noCopies) return refusal(route, 500, 'internal');
+		// The typed fingerprint asks by the name that its answer has.
+		const whole = base(formIn(node) ? node : DIGEST);
+		return route.fulfill({
+			json: neighboursIn(whole, tier === 'copies' ? 'copies' : 'packages', from)
+		});
+	});
 	await page.route(QUERIES, async (route) => {
 		const request = route.request();
 		const url = new URL(request.url());
 		const post = request.method() === 'POST';
-		if (post) last = (request.postDataJSON() as { query: string }).query;
 		if (post) asked += 1;
+		const id = post ? software(900 + asked) : (url.pathname.split('/').at(-1) ?? '');
+		if (post) questions.set(id, (request.postDataJSON() as { query: string }).query);
+		const last = questions.get(id) ?? CVE;
 		server.calls.push(post ? `ask ${last}` : `read ${url.search}`);
 		if (!post) await server.hold;
 		if (server.refuse) {
@@ -167,11 +259,9 @@ export async function serveExposure(page: Page) {
 			const details = { id: last, db_version: 'v6.1.11', freshness };
 			return refusal(route, 422, 'no_vulnerability_record', details);
 		}
-		if (last === 'log4j') return refusal(route, 422, 'invalid_identifier');
+		if (last === 'log4j' || last === 'place:prod') return refusal(route, 422, 'invalid_identifier');
 		const json = answer(last, url.searchParams);
-		return json
-			? route.fulfill({ json: { ...json, id: software(900 + asked) } })
-			: refusal(route, 400, 'invalid_request');
+		return json ? route.fulfill({ json: { ...json, id } }) : refusal(route, 400, 'invalid_request');
 	});
 }
 
