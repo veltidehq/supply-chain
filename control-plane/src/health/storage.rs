@@ -1,5 +1,6 @@
 //! Storage health (`GET /api/v1/health`): ledger and history size, database volume headroom, the
-//! month-partition runway (R9), a failed ledger checkpoint and what is wrong with the graph.
+//! month-partition runway (R9), a failed ledger checkpoint, what is wrong with the graph, and the latency
+//! of the blast-radius questions (NFR2).
 
 use std::time::Duration;
 
@@ -8,7 +9,11 @@ use sqlx::PgPool;
 use supply_chain_httpapi::models;
 
 use super::Error;
-use crate::{evidence::checkpoint::LastFailure, graph};
+use crate::{
+    blastradius::{self, Latency},
+    evidence::checkpoint::LastFailure,
+    graph,
+};
 
 const DEFAULT_WARN_PERCENT: f64 = 80.0;
 /// The Kubernetes API may be closed by the egress policy; the report must not wait for it.
@@ -102,6 +107,8 @@ pub struct Storage {
     warn_percent: f64,
     /// The last failed ledger checkpoint attempt, shown as the warning `checkpoint`.
     checkpoint: LastFailure,
+    /// The times of the blast-radius questions, shown as `blast_radius` and its warning.
+    latency: Latency,
 }
 
 impl Storage {
@@ -110,12 +117,14 @@ impl Storage {
         capacity: Capacity,
         warn_percent: f64,
         checkpoint: LastFailure,
+        latency: Latency,
     ) -> Self {
         Self {
             pool,
             capacity,
             warn_percent,
             checkpoint,
+            latency,
         }
     }
 
@@ -161,6 +170,13 @@ impl Storage {
         }
         let mut connection = self.pool.acquire().await?;
         warnings.extend(graph::read_health(&mut connection).await?.warnings());
+        let latency = self.latency.report();
+        if let Some(message) = blastradius::latency_warning(&latency) {
+            warnings.push(models::HealthWarning::new(
+                "blast_radius".to_owned(),
+                message,
+            ));
+        }
         let mut sizes = models::StorageSizes::new(ledger, history, database);
         sizes.capacity_bytes = capacity;
         sizes.used_percent = used_percent;
@@ -170,6 +186,7 @@ impl Storage {
             status.to_owned(),
             warnings,
             sizes,
+            latency,
         ))
     }
 

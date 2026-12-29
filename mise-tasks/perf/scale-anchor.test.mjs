@@ -217,6 +217,7 @@ function runTask(dir, bin, { driver = `RESULT ${JSON.stringify(PASS_RESULT)}`, c
 		readStdin: parsed.filter(({ stdin }) => stdin !== '').map(({ tool, args }) => `${tool} ${args}`),
 		createdOwn: /^supply-chain-perf-/.test(created ?? ''),
 		deletedOwn: parsed.some(({ tool, args }) => tool === 'okteto' && args === `namespace delete ${created}`),
+		driverFiles: parsed.find(({ args }) => args.startsWith('create configmap scale-driver '))?.args ?? '',
 		deletes: parsed.filter(({ args }) => /\bdelete\b/.test(args)).length,
 	};
 }
@@ -287,6 +288,7 @@ test('perf:scale-anchor records pass, miss, smoke and fail rows, adds none on in
 	// The pass row carries the shim log's tool costs and the health poll's counts.
 	assert.match(runs.pass.rows[0], /\| Syft spawn 4 ms, run 900 ms p50 \/ 9\.0 s p95 \(2\) · Grype spawn 3 ms, DB open 2\.0 s, run 2\.0 s p50 \/ 4\.0 s p95 \(2\) · workers SBOM 2, scan 2 \|/);
 	assert.match(runs.pass.rows[0], /restarts 0, OOM 0/);
+	assert.match(runs.pass.driverFiles, /--from-file=session\.mjs=/);
 	assert.match(runs.miss.rows[0], /R11: SBOM stage \d+\/h \(2 workers\), scan stage \d+\/h \(2 workers\)/);
 	assert.match(runs.smoke.rows[0], /\| 20 × 3 \+ 30 bases \(90\) \|/);
 	assert.match(runs.miss.output, /blocking finding/);

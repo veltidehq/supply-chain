@@ -56,10 +56,10 @@ paths:
       x-supply-chain-role: auditor
       tags:
         - health
-      summary: Report the storage health of the evidence ledger, its history and the database volume
+      summary: Report the storage health of the evidence ledger, its history and the database volume, and the latency of blast-radius questions
       responses:
         '200':
-          description: The storage sizes, the volume headroom when it is known, and any warnings.
+          description: The storage sizes, the volume headroom when it is known, the blast-radius latency, and any warnings.
           content:
             application/json:
               schema:
@@ -2267,12 +2267,13 @@ components:
           type: integer
           format: int64
     StorageHealth:
-      description: Storage health of the shared Postgres (R9); `healthz` stays the liveness probe.
+      description: Storage health of the shared Postgres (R9) and the blast-radius latency (NFR2); `healthz` stays the liveness probe.
       type: object
       required:
         - status
         - warnings
         - storage
+        - blast_radius
       properties:
         status:
           description: '`warning` when `warnings` is not empty.'
@@ -2286,6 +2287,62 @@ components:
             $ref: '#/components/schemas/HealthWarning'
         storage:
           $ref: '#/components/schemas/StorageSizes'
+        blast_radius:
+          $ref: '#/components/schemas/BlastRadiusLatency'
+    BlastRadiusLatency:
+      description: The blast-radius questions that ended in the last 24 hours, the newest 1,000 at most, since the control plane started. The time of a question runs from its request until its answer is complete or it failed, with the wait for its turn. Without a question the percentiles and `longest_ms` are absent.
+      type: object
+      required:
+        - questions
+        - failed
+        - targets
+      properties:
+        questions:
+          type: integer
+          format: int64
+        failed:
+          description: Those without an answer, also one that newer questions replaced. An unknown vulnerability is an answer.
+          type: integer
+          format: int64
+        p50_ms:
+          type: integer
+          format: int64
+        p95_ms:
+          type: integer
+          format: int64
+        longest_ms:
+          type: integer
+          format: int64
+        graph_p95_ms:
+          description: The 95th percentile of the time in the reads of the exposure graph.
+          type: integer
+          format: int64
+        provenance_p95_ms:
+          description: The 95th percentile of the time in the coverage, the sources and the freshness of an answer.
+          type: integer
+          format: int64
+        targets:
+          $ref: '#/components/schemas/BlastRadiusLatencyTargets'
+    BlastRadiusLatencyTargets:
+      description: The latency objective (NFR2).
+      type: object
+      required:
+        - p50_ms
+        - p95_ms
+        - longest_ms
+      properties:
+        p50_ms:
+          description: The highest `p50_ms` that meets the objective.
+          type: integer
+          format: int64
+        p95_ms:
+          description: The highest `p95_ms` that meets the objective.
+          type: integer
+          format: int64
+        longest_ms:
+          description: Every question must take less than this.
+          type: integer
+          format: int64
     HealthWarning:
       type: object
       required:
@@ -2293,7 +2350,7 @@ components:
         - message
       properties:
         code:
-          description: '`headroom` (the database uses its warning share of the capacity), `partitions` (less than one month of partitions remains), `checkpoint` (the last ledger checkpoint attempt failed; the previous checkpoint stays in force) or `graph` (a check found that the exposure graph differs from the inventory and findings, until a rebuild; a change waits for it for more than 15 minutes; or the check itself fails).'
+          description: '`headroom` (the database uses its warning share of the capacity), `partitions` (less than one month of partitions remains), `checkpoint` (the last ledger checkpoint attempt failed; the previous checkpoint stays in force), `graph` (a check found that the exposure graph differs from the inventory and findings, until a rebuild; a change waits for it for more than 15 minutes; or the check itself fails) or `blast_radius` (a blast-radius question of the last 24 hours failed or took 60 seconds or more, or the p50 or p95 of 20 or more questions is above its target).'
           type: string
         message:
           type: string

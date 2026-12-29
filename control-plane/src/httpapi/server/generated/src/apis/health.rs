@@ -12,7 +12,7 @@ use crate::{models, types::*};
 #[must_use]
 #[allow(clippy::large_enum_variant)]
 pub enum GetHealthResponse {
-    /// The storage sizes, the volume headroom when it is known, and any warnings.
+    /// The storage sizes, the volume headroom when it is known, the blast-radius latency, and any warnings.
     Status200_TheStorageSizes
     (models::StorageHealth)
     ,
@@ -52,7 +52,7 @@ pub enum GetReadyzResponse {
 pub trait Health<E: std::fmt::Debug + Send + Sync + 'static = ()>: super::ErrorHandler<E> {
     type Claims;
 
-    /// Report the storage health of the evidence ledger, its history and the database volume.
+    /// Report the storage health of the evidence ledger, its history and the database volume, and the latency of blast-radius questions.
     ///
     /// GetHealth - GET /api/v1/health
     async fn get_health(

@@ -4389,6 +4389,376 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusF
 
 
 
+/// The blast-radius questions that ended in the last 24 hours, the newest 1,000 at most, since the control plane started. The time of a question runs from its request until its answer is complete or it failed, with the wait for its turn. Without a question the percentiles and `longest_ms` are absent.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct BlastRadiusLatency {
+    #[serde(rename = "questions")]
+    pub questions: i64,
+
+    /// Those without an answer, also one that newer questions replaced. An unknown vulnerability is an answer.
+    #[serde(rename = "failed")]
+    pub failed: i64,
+
+    #[serde(rename = "p50_ms")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub p50_ms: Option<i64>,
+
+    #[serde(rename = "p95_ms")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub p95_ms: Option<i64>,
+
+    #[serde(rename = "longest_ms")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub longest_ms: Option<i64>,
+
+    /// The 95th percentile of the time in the reads of the exposure graph.
+    #[serde(rename = "graph_p95_ms")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub graph_p95_ms: Option<i64>,
+
+    /// The 95th percentile of the time in the coverage, the sources and the freshness of an answer.
+    #[serde(rename = "provenance_p95_ms")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub provenance_p95_ms: Option<i64>,
+
+    #[serde(rename = "targets")]
+          #[validate(nested)]
+    pub targets: models::BlastRadiusLatencyTargets,
+
+}
+
+
+
+impl BlastRadiusLatency {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(questions: i64, failed: i64, targets: models::BlastRadiusLatencyTargets, ) -> BlastRadiusLatency {
+        BlastRadiusLatency {
+ questions,
+ failed,
+ p50_ms: None,
+ p95_ms: None,
+ longest_ms: None,
+ graph_p95_ms: None,
+ provenance_p95_ms: None,
+ targets,
+        }
+    }
+}
+
+/// Converts the BlastRadiusLatency value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for BlastRadiusLatency {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+
+            Some("questions".to_string()),
+            Some(self.questions.to_string()),
+
+
+            Some("failed".to_string()),
+            Some(self.failed.to_string()),
+
+
+            self.p50_ms.as_ref().map(|p50_ms| {
+                [
+                    "p50_ms".to_string(),
+                    p50_ms.to_string(),
+                ].join(",")
+            }),
+
+
+            self.p95_ms.as_ref().map(|p95_ms| {
+                [
+                    "p95_ms".to_string(),
+                    p95_ms.to_string(),
+                ].join(",")
+            }),
+
+
+            self.longest_ms.as_ref().map(|longest_ms| {
+                [
+                    "longest_ms".to_string(),
+                    longest_ms.to_string(),
+                ].join(",")
+            }),
+
+
+            self.graph_p95_ms.as_ref().map(|graph_p95_ms| {
+                [
+                    "graph_p95_ms".to_string(),
+                    graph_p95_ms.to_string(),
+                ].join(",")
+            }),
+
+
+            self.provenance_p95_ms.as_ref().map(|provenance_p95_ms| {
+                [
+                    "provenance_p95_ms".to_string(),
+                    provenance_p95_ms.to_string(),
+                ].join(",")
+            }),
+
+            // Skipping targets in query parameter serialization
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a BlastRadiusLatency value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for BlastRadiusLatency {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub questions: Vec<i64>,
+            pub failed: Vec<i64>,
+            pub p50_ms: Vec<i64>,
+            pub p95_ms: Vec<i64>,
+            pub longest_ms: Vec<i64>,
+            pub graph_p95_ms: Vec<i64>,
+            pub provenance_p95_ms: Vec<i64>,
+            pub targets: Vec<models::BlastRadiusLatencyTargets>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing BlastRadiusLatency".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "questions" => intermediate_rep.questions.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "failed" => intermediate_rep.failed.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "p50_ms" => intermediate_rep.p50_ms.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "p95_ms" => intermediate_rep.p95_ms.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "longest_ms" => intermediate_rep.longest_ms.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "graph_p95_ms" => intermediate_rep.graph_p95_ms.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "provenance_p95_ms" => intermediate_rep.provenance_p95_ms.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "targets" => intermediate_rep.targets.push(<models::BlastRadiusLatencyTargets as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing BlastRadiusLatency".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(BlastRadiusLatency {
+            questions: intermediate_rep.questions.into_iter().next().ok_or_else(|| "questions missing in BlastRadiusLatency".to_string())?,
+            failed: intermediate_rep.failed.into_iter().next().ok_or_else(|| "failed missing in BlastRadiusLatency".to_string())?,
+            p50_ms: intermediate_rep.p50_ms.into_iter().next(),
+            p95_ms: intermediate_rep.p95_ms.into_iter().next(),
+            longest_ms: intermediate_rep.longest_ms.into_iter().next(),
+            graph_p95_ms: intermediate_rep.graph_p95_ms.into_iter().next(),
+            provenance_p95_ms: intermediate_rep.provenance_p95_ms.into_iter().next(),
+            targets: intermediate_rep.targets.into_iter().next().ok_or_else(|| "targets missing in BlastRadiusLatency".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<BlastRadiusLatency> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<BlastRadiusLatency>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<BlastRadiusLatency>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for BlastRadiusLatency - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusLatency> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <BlastRadiusLatency as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into BlastRadiusLatency - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+/// The latency objective (NFR2).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct BlastRadiusLatencyTargets {
+    /// The highest `p50_ms` that meets the objective.
+    #[serde(rename = "p50_ms")]
+    pub p50_ms: i64,
+
+    /// The highest `p95_ms` that meets the objective.
+    #[serde(rename = "p95_ms")]
+    pub p95_ms: i64,
+
+    /// Every question must take less than this.
+    #[serde(rename = "longest_ms")]
+    pub longest_ms: i64,
+
+}
+
+
+
+impl BlastRadiusLatencyTargets {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(p50_ms: i64, p95_ms: i64, longest_ms: i64, ) -> BlastRadiusLatencyTargets {
+        BlastRadiusLatencyTargets {
+ p50_ms,
+ p95_ms,
+ longest_ms,
+        }
+    }
+}
+
+/// Converts the BlastRadiusLatencyTargets value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for BlastRadiusLatencyTargets {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+
+            Some("p50_ms".to_string()),
+            Some(self.p50_ms.to_string()),
+
+
+            Some("p95_ms".to_string()),
+            Some(self.p95_ms.to_string()),
+
+
+            Some("longest_ms".to_string()),
+            Some(self.longest_ms.to_string()),
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a BlastRadiusLatencyTargets value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for BlastRadiusLatencyTargets {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub p50_ms: Vec<i64>,
+            pub p95_ms: Vec<i64>,
+            pub longest_ms: Vec<i64>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing BlastRadiusLatencyTargets".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "p50_ms" => intermediate_rep.p50_ms.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "p95_ms" => intermediate_rep.p95_ms.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "longest_ms" => intermediate_rep.longest_ms.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing BlastRadiusLatencyTargets".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(BlastRadiusLatencyTargets {
+            p50_ms: intermediate_rep.p50_ms.into_iter().next().ok_or_else(|| "p50_ms missing in BlastRadiusLatencyTargets".to_string())?,
+            p95_ms: intermediate_rep.p95_ms.into_iter().next().ok_or_else(|| "p95_ms missing in BlastRadiusLatencyTargets".to_string())?,
+            longest_ms: intermediate_rep.longest_ms.into_iter().next().ok_or_else(|| "longest_ms missing in BlastRadiusLatencyTargets".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<BlastRadiusLatencyTargets> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<BlastRadiusLatencyTargets>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<BlastRadiusLatencyTargets>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for BlastRadiusLatencyTargets - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusLatencyTargets> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <BlastRadiusLatencyTargets as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into BlastRadiusLatencyTargets - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
 #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
 pub struct BlastRadiusPackage {
@@ -14879,7 +15249,7 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<Health> {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
 #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
 pub struct HealthWarning {
-    /// `headroom` (the database uses its warning share of the capacity), `partitions` (less than one month of partitions remains), `checkpoint` (the last ledger checkpoint attempt failed; the previous checkpoint stays in force) or `graph` (a check found that the exposure graph differs from the inventory and findings, until a rebuild; a change waits for it for more than 15 minutes; or the check itself fails).
+    /// `headroom` (the database uses its warning share of the capacity), `partitions` (less than one month of partitions remains), `checkpoint` (the last ledger checkpoint attempt failed; the previous checkpoint stays in force), `graph` (a check found that the exposure graph differs from the inventory and findings, until a rebuild; a change waits for it for more than 15 minutes; or the check itself fails) or `blast_radius` (a blast-radius question of the last 24 hours failed or took 60 seconds or more, or the p50 or p95 of 20 or more questions is above its target).
     #[serde(rename = "code")]
           #[validate(custom(function = "check_xss_string"))]
     pub code: String,
@@ -20842,7 +21212,7 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<Signer> {
 
 
 
-/// Storage health of the shared Postgres (R9); `healthz` stays the liveness probe.
+/// Storage health of the shared Postgres (R9) and the blast-radius latency (NFR2); `healthz` stays the liveness probe.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
 #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
 pub struct StorageHealth {
@@ -20860,17 +21230,22 @@ pub struct StorageHealth {
           #[validate(nested)]
     pub storage: models::StorageSizes,
 
+    #[serde(rename = "blast_radius")]
+          #[validate(nested)]
+    pub blast_radius: models::BlastRadiusLatency,
+
 }
 
 
 
 impl StorageHealth {
     #[allow(clippy::new_without_default, clippy::too_many_arguments)]
-    pub fn new(status: String, warnings: Vec<models::HealthWarning>, storage: models::StorageSizes, ) -> StorageHealth {
+    pub fn new(status: String, warnings: Vec<models::HealthWarning>, storage: models::StorageSizes, blast_radius: models::BlastRadiusLatency, ) -> StorageHealth {
         StorageHealth {
  status,
  warnings,
  storage,
+ blast_radius,
         }
     }
 }
@@ -20888,6 +21263,8 @@ impl std::fmt::Display for StorageHealth {
             // Skipping warnings in query parameter serialization
 
             // Skipping storage in query parameter serialization
+
+            // Skipping blast_radius in query parameter serialization
 
         ];
 
@@ -20909,6 +21286,7 @@ impl std::str::FromStr for StorageHealth {
             pub status: Vec<String>,
             pub warnings: Vec<Vec<models::HealthWarning>>,
             pub storage: Vec<models::StorageSizes>,
+            pub blast_radius: Vec<models::BlastRadiusLatency>,
         }
 
         let mut intermediate_rep = IntermediateRep::default();
@@ -20931,6 +21309,8 @@ impl std::str::FromStr for StorageHealth {
                     "warnings" => return std::result::Result::Err("Parsing a container in this style is not supported in StorageHealth".to_string()),
                     #[allow(clippy::redundant_clone)]
                     "storage" => intermediate_rep.storage.push(<models::StorageSizes as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "blast_radius" => intermediate_rep.blast_radius.push(<models::BlastRadiusLatency as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     _ => return std::result::Result::Err("Unexpected key while parsing StorageHealth".to_string())
                 }
             }
@@ -20944,6 +21324,7 @@ impl std::str::FromStr for StorageHealth {
             status: intermediate_rep.status.into_iter().next().ok_or_else(|| "status missing in StorageHealth".to_string())?,
             warnings: intermediate_rep.warnings.into_iter().next().ok_or_else(|| "warnings missing in StorageHealth".to_string())?,
             storage: intermediate_rep.storage.into_iter().next().ok_or_else(|| "storage missing in StorageHealth".to_string())?,
+            blast_radius: intermediate_rep.blast_radius.into_iter().next().ok_or_else(|| "blast_radius missing in StorageHealth".to_string())?,
         })
     }
 }

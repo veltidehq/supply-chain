@@ -230,7 +230,7 @@ async fn an_answer_with_many_findings_has_each_one_time(superuser: PgPool) -> Te
         "INSERT INTO scan.findings (artifact_id, package_id, vulnerability_id, aliases, severity, \
          severity_source, package_name, package_version, package_type, fix_state, fix_versions) \
          SELECT $1::uuid, 'lib', id, ARRAY[id], 'high', id, 'lib', '1.0.0', 'npm', 'unknown', '{}' \
-         FROM (SELECT 'CVE-2026-' || (1000 + n) AS id FROM generate_series(1, 120) AS n) ids",
+         FROM (SELECT 'CVE-2026-' || (1000 + n) AS id FROM generate_series(1, 520) AS n) ids",
     )
     .bind(crate::blackbox::software::id(1))
     .execute(&mut sql)
@@ -238,19 +238,20 @@ async fn an_answer_with_many_findings_has_each_one_time(superuser: PgPool) -> Te
     followed(&mut sql).await?;
 
     let answer = server.answered(&auditor, &digest(1))?;
-    assert_eq!(answer["counts"]["findings"], 120);
+    // More than the server reads in one step.
+    assert_eq!(answer["counts"]["findings"], 520);
     assert_eq!(findings(&answer).len(), 25, "the first page");
     let mut read = Vec::new();
-    let mut parameters = "limit=50".to_owned();
-    for size in [50, 50, 20] {
+    let mut parameters = "limit=100".to_owned();
+    for size in [100, 100, 100, 100, 100, 20] {
         let page = server.page_of(&auditor, &answer["id"], &parameters)?;
         assert_eq!(findings(&page).len(), size);
         read.extend(findings(&page));
         let next = page["findings"]["page"]["next_cursor"].as_str();
-        assert_eq!(next.is_some(), size == 50);
-        parameters = format!("limit=50&findings_cursor={}", next.unwrap_or_default());
+        assert_eq!(next.is_some(), size == 100);
+        parameters = format!("limit=100&findings_cursor={}", next.unwrap_or_default());
     }
-    let expected: Vec<String> = (1001..=1120)
+    let expected: Vec<String> = (1001..=1520)
         .map(|n| format!("CVE-2026-{n} lib@1.0.0"))
         .collect();
     assert_eq!(read, expected);

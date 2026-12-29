@@ -118,6 +118,7 @@ pub(super) fn api(address_attempts: usize) -> Api {
         posture.clone(),
         feeds.clone(),
         software.clone(),
+        crate::blastradius::Latency::default(),
     );
     let exports = Exports::new(
         pool.clone(),
@@ -139,6 +140,7 @@ pub(super) fn api(address_attempts: usize) -> Api {
             crate::health::Capacity::Unknown,
             80.0,
             crate::evidence::checkpoint::LastFailure::default(),
+            crate::blastradius::Latency::default(),
         ),
         bundles: crate::feeds::bundle::Importer::from_env(
             feeds.clone(),

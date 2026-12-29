@@ -12,7 +12,7 @@ mod vex;
 pub use api::take_over;
 pub(crate) use places::PLACE_VERSION;
 pub(crate) use store::{Applied, Decision, Package, applied, attached, current, decided, subjects};
-pub(crate) use vendor::claims as vendor_claims;
+pub(crate) use vendor::{About, claims as vendor_claims};
 
 use sqlx::PgPool;
 use supply_chain_httpapi::{models, types::Nullable};

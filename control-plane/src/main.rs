@@ -345,11 +345,13 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
         &agent_settings,
         &thresholds,
     );
+    let latency = blastradius::Latency::default();
     let blast_radius = blastradius::BlastRadius::new(
         pool.clone(),
         posture.clone(),
         feeds.clone(),
         software.clone(),
+        latency.clone(),
     );
     let typst = tools::program_from_env("typst", "SUPPLY_CHAIN_TEST_TYPST");
     let exports = exports::Exports::new(
@@ -380,7 +382,13 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
         issues: posture::Issues::new(pool.clone()),
         triage: triage::Triage::new(pool.clone(), store.clone()),
         software,
-        storage: health::Storage::new(pool, capacity, storage.warn_percent, checkpoint_failure),
+        storage: health::Storage::new(
+            pool,
+            capacity,
+            storage.warn_percent,
+            checkpoint_failure,
+            latency,
+        ),
         agents,
         inventory,
         signatures,

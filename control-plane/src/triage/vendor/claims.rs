@@ -1,23 +1,19 @@
 //! Reads what vendors say: the current claims about a finding, and the pages of documents and statements
 //! with what each statement matches in the fleet now.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use sqlx::{AssertSqlSafe, FromRow, PgConnection};
 use supply_chain_httpapi::models::{self, VexMatchRule};
 use uuid::Uuid;
 
 use super::{
-    super::{Package, vex::product::Artifact},
+    super::Package,
     Error, Product, Triage,
     matching::{Candidate, Place, current},
-    purl::Purl,
-    rows::{DOCUMENT, STATEMENT, Said, Stored, fleet, products, time},
+    rows::{DOCUMENT, STATEMENT, Said, Stored, fleet, places, products, time},
 };
-use crate::{
-    enrichment::records::IN_SCOPE,
-    httpapi::cursor::{decode, encode},
-};
+use crate::httpapi::cursor::{decode, encode};
 
 #[derive(FromRow)]
 struct Named {
@@ -27,14 +23,21 @@ struct Named {
     document: Stored,
 }
 
-/// The current claims about the finding of `vulnerability_id` in `package`, whose aliases of every place
-/// are `aliases`: by vendor, then the newest first. Equal claims about several places are one.
+/// A finding: its key and its aliases of every place.
+#[derive(Debug)]
+pub struct About {
+    pub vulnerability_id: String,
+    pub package: Package,
+    pub aliases: Vec<String>,
+}
+
+/// The current claims about each of `findings`, in their order: by vendor, then the newest first. Equal
+/// claims about several places are one.
 pub async fn claims(
     sql: &mut PgConnection,
-    vulnerability_id: &str,
-    package: &Package,
-    aliases: &[String],
-) -> Result<Vec<models::VendorClaim>, Error> {
+    findings: &[About],
+) -> Result<Vec<Vec<models::VendorClaim>>, Error> {
+    let aliases: BTreeSet<&String> = findings.iter().flat_map(|one| &one.aliases).collect();
     // A document that another one replaced says nothing any more.
     let named: Vec<Named> = sqlx::query_as(AssertSqlSafe(format!(
         "SELECT {STATEMENT}, {DOCUMENT} FROM triage.vex_statements s \
@@ -42,17 +45,33 @@ pub async fn claims(
          AND NOT EXISTS (SELECT 1 FROM triage.vex_documents n WHERE n.supersedes = d.id) \
          ORDER BY d.entry_seq, s.position"
     )))
-    .bind(aliases)
+    .bind(aliases.into_iter().collect::<Vec<_>>())
     .fetch_all(&mut *sql)
     .await?;
     if named.is_empty() {
-        return Ok(Vec::new());
+        return Ok(findings.iter().map(|_| Vec::new()).collect());
     }
+    let mut by_id: HashMap<&String, Vec<usize>> = HashMap::new();
+    for (at, one) in named.iter().enumerate() {
+        for id in &one.said.ids {
+            by_id.entry(id).or_default().push(at);
+        }
+    }
+    // The statements that name each finding, in the order of `named`.
+    let naming: Vec<BTreeSet<usize>> = findings
+        .iter()
+        .map(|one| {
+            let ids = one.aliases.iter();
+            ids.filter_map(|id| by_id.get(id))
+                .flatten()
+                .copied()
+                .collect()
+        })
+        .collect();
     let said: Vec<&Said> = named.iter().map(|one| &one.said).collect();
-    let products = products(&mut *sql, &said).await?;
     let candidates: Vec<Candidate> = named
         .iter()
-        .zip(products)
+        .zip(products(&mut *sql, &said).await?)
         .map(|(one, products)| Candidate {
             vendor: one.document.vendor.clone(),
             stated_us: one.said.stated_us,
@@ -61,10 +80,28 @@ pub async fn claims(
             products,
         })
         .collect();
-    let places = places(sql, vulnerability_id, package).await?;
+    let mut places = places(sql, findings, &naming).await?;
+    let each = naming.iter().enumerate().map(|(finding, naming)| {
+        let naming: Vec<(&Named, &Candidate)> = naming
+            .iter()
+            .filter_map(|at| Some((named.get(*at)?, candidates.get(*at)?)))
+            .collect();
+        about(&naming, &places.remove(&finding).unwrap_or_default())
+    });
+    each.collect()
+}
+
+/// The claims of the statements that name one finding, which has `places`.
+fn about(
+    naming: &[(&Named, &Candidate)],
+    places: &[Place],
+) -> Result<Vec<models::VendorClaim>, Error> {
+    let candidates: Vec<&Candidate> = naming.iter().map(|(_, candidate)| *candidate).collect();
     let mut claims: Vec<models::VendorClaim> = Vec::new();
-    for ((at, rule), count) in current(&candidates, &places) {
-        let Some(one) = named.get(at) else { continue };
+    for ((at, rule), count) in current(&candidates, places) {
+        let Some((one, _)) = naming.get(at) else {
+            continue;
+        };
         let mut claim = one.claim(rule)?;
         // Many documents have one statement for each product: the reader sees what they say one time.
         let same = claims.iter_mut().find(|known| {
@@ -102,46 +139,6 @@ impl Named {
         claim.text = said.said;
         Ok(claim)
     }
-}
-
-/// The pieces of software in scope that have the finding, each with the purls of its copies.
-async fn places(
-    sql: &mut PgConnection,
-    vulnerability_id: &str,
-    package: &Package,
-) -> Result<Vec<Place>, Error> {
-    #[derive(FromRow)]
-    struct Row {
-        #[sqlx(flatten)]
-        artifact: Artifact,
-        purls: Vec<String>,
-    }
-    let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(format!(
-        "SELECT a.id AS artifact_id, a.artifact_type, a.repository, a.digest, a.ecosystem, \
-         a.version, c.url, array_remove(array_agg(DISTINCT f.purl), NULL) AS purls \
-         FROM scan.findings f JOIN inventory.artifacts a ON a.id = f.artifact_id \
-         JOIN inventory.connections c ON c.id = a.connection_id WHERE {IN_SCOPE} \
-         AND f.vulnerability_id = $1 AND f.package_type = $2 AND f.package_name = $3 \
-         AND f.package_version = $4 GROUP BY a.id, c.url"
-    )))
-    .bind(vulnerability_id)
-    .bind(&package.package_type)
-    .bind(&package.package_name)
-    .bind(&package.package_version)
-    .fetch_all(sql)
-    .await?;
-    rows.into_iter()
-        .map(|row| {
-            Ok(Place {
-                software: row.artifact.try_into()?,
-                packages: row
-                    .purls
-                    .iter()
-                    .filter_map(|text| Purl::parse(text))
-                    .collect(),
-            })
-        })
-        .collect()
 }
 
 /// The names of a statement's products that a page shows.

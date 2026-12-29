@@ -7,7 +7,12 @@ use sqlx::{AssertSqlSafe, FromRow, PgConnection};
 use supply_chain_httpapi::models;
 use uuid::Uuid;
 
-use super::{super::vex::product::Artifact, Error, Identity, Product, matching::Fleet, purl::Purl};
+use super::{
+    super::vex::product::Artifact,
+    About, Error, Identity, Product,
+    matching::{Fleet, Place},
+    purl::Purl,
+};
 use crate::enrichment::records::IN_SCOPE;
 
 /// A document `d` as `Stored` reads it.
@@ -177,4 +182,59 @@ pub async fn fleet<'a>(
         .map(TryInto::try_into)
         .collect::<Result<_, _>>()?;
     Ok(Fleet::new(software, packages))
+}
+
+/// By the index of each finding that a statement names: the pieces of software in scope that have it, each
+/// with the purls of its copies.
+/// NOTE: the package is one array: with three columns Postgres expects one row and picks a very slow plan.
+pub async fn places(
+    sql: &mut PgConnection,
+    findings: &[About],
+    naming: &[BTreeSet<usize>],
+) -> Result<HashMap<usize, Vec<Place>>, Error> {
+    #[derive(FromRow)]
+    struct Row {
+        finding: i64,
+        #[sqlx(flatten)]
+        artifact: Artifact,
+        purls: Vec<String>,
+    }
+    let asked = (0_i64..).zip(findings).zip(naming);
+    let asked: Vec<(i64, &About)> = asked
+        .filter(|(_, naming)| !naming.is_empty())
+        .map(|(one, _)| one)
+        .collect();
+    let column =
+        |of: fn(&About) -> &String| asked.iter().map(|(_, one)| of(one)).collect::<Vec<_>>();
+    let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT x.finding, a.id AS artifact_id, a.artifact_type, a.repository, a.digest, a.ecosystem, \
+         a.version, c.url, array_remove(array_agg(DISTINCT f.purl), NULL) AS purls \
+         FROM unnest($1::int8[], $2::text[], $3::text[], $4::text[], $5::text[]) \
+         AS x (finding, vulnerability_id, package_type, package_name, package_version) \
+         JOIN scan.findings f ON f.vulnerability_id = x.vulnerability_id \
+         AND ARRAY[f.package_type, f.package_name, f.package_version] \
+         = ARRAY[x.package_type, x.package_name, x.package_version] \
+         JOIN inventory.artifacts a ON a.id = f.artifact_id \
+         JOIN inventory.connections c ON c.id = a.connection_id WHERE {IN_SCOPE} \
+         GROUP BY x.finding, a.id, c.url"
+    )))
+    .bind(asked.iter().map(|(finding, _)| *finding).collect::<Vec<_>>())
+    .bind(column(|one| &one.vulnerability_id))
+    .bind(column(|one| &one.package.package_type))
+    .bind(column(|one| &one.package.package_name))
+    .bind(column(|one| &one.package.package_version))
+    .persistent(false)
+    .fetch_all(sql)
+    .await?;
+    let mut places: HashMap<usize, Vec<Place>> = HashMap::new();
+    for row in rows {
+        let purls = row.purls.iter();
+        let place = Place {
+            software: row.artifact.try_into()?,
+            packages: purls.filter_map(|text| Purl::parse(text)).collect(),
+        };
+        let finding = usize::try_from(row.finding).unwrap_or(usize::MAX);
+        places.entry(finding).or_default().push(place);
+    }
+    Ok(places)
 }

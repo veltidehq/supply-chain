@@ -139,13 +139,15 @@ async fn a_quiet_cluster_and_unmatched_digests_are_gaps_with_caveats(
     .bind(DEV)
     .execute(&mut sql)
     .await?;
-    // Three unmatched rows of two digests, and one without a digest.
+    // Three unmatched rows of two digests, and three without a digest.
     let (sidecar, mirror) = (digest(50), digest(51));
     let rows = [
         ("s1", Some(sidecar.as_str())),
         ("s2", Some(sidecar.as_str())),
         ("m1", Some(mirror.as_str())),
         ("u1", None),
+        ("u2", None),
+        ("u3", None),
     ];
     for (pod, digest) in rows {
         let image = ("mirror.example/app:latest", digest);
@@ -156,7 +158,7 @@ async fn a_quiet_cluster_and_unmatched_digests_are_gaps_with_caveats(
     assert_eq!(
         answer["provenance"]["coverage"]["runtime"],
         json!({ "reporting": 1, "stale": 0, "disconnected": 1,
-                "running": 3, "matched": 1, "unmatched": 2, "unresolved": 1 })
+                "running": 3, "matched": 1, "unmatched": 2, "unresolved": 3 })
     );
     let mut gaps = runtime_gaps(&answer);
     let since = gaps[0]["since"].take();
@@ -193,7 +195,7 @@ async fn a_quiet_cluster_and_unmatched_digests_are_gaps_with_caveats(
         caveats[1..],
         [
             "2 running image digests match no image from a connected source.",
-            "1 running container has no image digest, so it matches no software."
+            "3 running containers have no image digest, so they match no software."
         ]
     );
     Ok(())

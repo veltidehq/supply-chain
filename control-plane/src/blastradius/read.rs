@@ -13,6 +13,7 @@ use super::{
     aliases::{Aliases, Record},
     answer::Answer,
     found::Found,
+    latency::Stage,
     operations::{Operation, Outcome},
     paths,
     question::{Fingerprint, Question},
@@ -22,7 +23,8 @@ use crate::posture::issues;
 
 /// How much one step reads before a reader sees it.
 const SOFTWARE_STEP: usize = 500;
-const FINDINGS_STEP: usize = 50;
+/// NOTE: a step of 500 findings costs about as much as one of 50, because both read the findings of the fleet.
+const FINDINGS_STEP: usize = 500;
 
 impl BlastRadius {
     pub(super) async fn work(
@@ -38,12 +40,14 @@ impl BlastRadius {
                 let turn = self.turns.clone().acquire_owned().await;
                 let turn = turn.map_err(|_| sqlx::Error::PoolClosed)?;
                 let mut snapshot = self.snapshot().await?;
-                let answer = self.scope(&mut snapshot, question).await?;
+                let scope = self.scope(&mut snapshot, question);
+                let answer = operation.time(Stage::Provenance, scope).await?;
                 operation.update(|old| *old = answer);
                 (turn, snapshot)
             }
         };
         let sql = &mut *snapshot;
+        let graph = Stage::Graph;
         let paths = match question {
             Question::Vulnerability(id) => {
                 let Some(keys) = self.keys(sql, id, operation).await? else {
@@ -51,22 +55,28 @@ impl BlastRadius {
                     let body = operation.update(|answer| answer.no_record(id, current.as_deref()));
                     return Ok(Outcome::NoRecord(Box::new(body)));
                 };
-                let paths = paths::of_vulnerabilities(sql, &keys).await?;
-                self.found(sql, paths, Some(&keys), None, false).await?
+                let paths = paths::of_vulnerabilities(sql, &keys);
+                let paths = operation.time(graph, paths).await?;
+                self.found(sql, paths, Some(&keys), None, false, operation)
+                    .await?
             }
             Question::Package(asked) => {
-                let asked = paths::of_package(sql, asked).await?;
+                let asked = paths::of_package(sql, asked);
+                let asked = operation.time(graph, asked).await?;
                 if let Some(caveat) = asked.caveat() {
                     operation.update(|answer| answer.caveat(caveat));
                 }
-                self.found(sql, asked.paths, None, None, true).await?
+                self.found(sql, asked.paths, None, None, true, operation)
+                    .await?
             }
             Question::Exact(exact) => {
-                let asked = paths::of_exact(sql, exact).await?;
+                let asked = paths::of_exact(sql, exact);
+                let asked = operation.time(graph, asked).await?;
                 if let Some(caveat) = asked.caveat() {
                     operation.update(|answer| answer.caveat(caveat));
                 }
-                self.found(sql, asked.paths, None, None, true).await?
+                self.found(sql, asked.paths, None, None, true, operation)
+                    .await?
             }
             Question::Digest(Fingerprint { digest, name }) => {
                 let ids = self.software.with_digest(sql, digest).await?;
@@ -74,20 +84,26 @@ impl BlastRadius {
                     let places = self.software.places_of(sql, digest).await?;
                     operation.update(|answer| answer.unmatched(places));
                 }
-                let paths = paths::of_software(sql, &ids).await?;
+                let paths = operation.time(graph, paths::of_software(sql, &ids)).await?;
                 let first = self.software.called(sql, &ids, name.as_deref()).await?;
-                let mut found = self.found(sql, paths, None, Some(ids), false).await?;
+                let mut found = self
+                    .found(sql, paths, None, Some(ids), false, operation)
+                    .await?;
                 found.put_first(&first);
                 found
             }
             Question::Place(place) => {
-                let running = paths::places(sql).await?.into_iter();
-                let there = running.filter(|(_, places)| places.iter().any(|one| place.is(one)));
+                let running = operation.time(graph, paths::places(sql)).await?;
+                let there = running
+                    .into_iter()
+                    .filter(|(_, places)| places.iter().any(|one| place.is(one)));
                 let ids: Vec<Uuid> = there.map(|(id, _)| id).collect();
                 let others = self.unmatched_at(sql, place).await?;
                 operation.update(|answer| answer.at_place(ids.is_empty(), &others));
-                let paths = paths::of_software(sql, &ids).await?;
-                let mut found = self.found(sql, paths, None, Some(ids), false).await?;
+                let paths = operation.time(graph, paths::of_software(sql, &ids)).await?;
+                let mut found = self
+                    .found(sql, paths, None, Some(ids), false, operation)
+                    .await?;
                 found.only_at(place);
                 found
             }
@@ -156,6 +172,7 @@ impl BlastRadius {
         keys: Option<&[String]>,
         software: Option<Vec<Uuid>>,
         bare: bool,
+        operation: &Operation,
     ) -> Result<Found, Error> {
         let distinct = |mut ids: Vec<Uuid>| {
             ids.sort();
@@ -184,7 +201,7 @@ impl BlastRadius {
         let places = if named.is_empty() {
             HashMap::new()
         } else {
-            paths::places(sql).await?
+            operation.time(Stage::Graph, paths::places(sql)).await?
         };
         let found = Found::new(paths, statuses, groups, named, places, bare)?;
         // The software of a digest is in the answer without a package too.
@@ -202,7 +219,7 @@ impl BlastRadius {
         found: Found,
         operation: &Operation,
     ) -> Result<(), Error> {
-        let (software, keys) = (found.software_ids(), found.keys());
+        let (software, ranked) = (found.software_ids(), found.ranked());
         operation.update(|answer| answer.found = Some(found));
         for step in software.chunks(SOFTWARE_STEP) {
             let items = self.software.items(sql, step).await?;
@@ -214,7 +231,7 @@ impl BlastRadius {
                 .collect::<Result<_, _>>()?;
             operation.update(|answer| answer.software.extend(ordered));
         }
-        for step in keys.chunks(FINDINGS_STEP) {
+        for step in ranked.chunks(FINDINGS_STEP) {
             let groups = issues::groups(sql, step).await?;
             operation.update(|answer| {
                 let findings = groups.into_iter();

@@ -45,7 +45,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Report the storage health of the evidence ledger, its history and the database volume */
+        /** Report the storage health of the evidence ledger, its history and the database volume, and the latency of blast-radius questions */
         get: operations["getHealth"];
         put?: never;
         post?: never;
@@ -833,7 +833,7 @@ export interface components {
              */
             schema_version: number;
         };
-        /** @description Storage health of the shared Postgres (R9); `healthz` stays the liveness probe. */
+        /** @description Storage health of the shared Postgres (R9) and the blast-radius latency (NFR2); `healthz` stays the liveness probe. */
         StorageHealth: {
             /**
              * @description `warning` when `warnings` is not empty.
@@ -842,9 +842,55 @@ export interface components {
             status: "ok" | "warning";
             warnings: components["schemas"]["HealthWarning"][];
             storage: components["schemas"]["StorageSizes"];
+            blast_radius: components["schemas"]["BlastRadiusLatency"];
+        };
+        /** @description The blast-radius questions that ended in the last 24 hours, the newest 1,000 at most, since the control plane started. The time of a question runs from its request until its answer is complete or it failed, with the wait for its turn. Without a question the percentiles and `longest_ms` are absent. */
+        BlastRadiusLatency: {
+            /** Format: int64 */
+            questions: number;
+            /**
+             * Format: int64
+             * @description Those without an answer, also one that newer questions replaced. An unknown vulnerability is an answer.
+             */
+            failed: number;
+            /** Format: int64 */
+            p50_ms?: number;
+            /** Format: int64 */
+            p95_ms?: number;
+            /** Format: int64 */
+            longest_ms?: number;
+            /**
+             * Format: int64
+             * @description The 95th percentile of the time in the reads of the exposure graph.
+             */
+            graph_p95_ms?: number;
+            /**
+             * Format: int64
+             * @description The 95th percentile of the time in the coverage, the sources and the freshness of an answer.
+             */
+            provenance_p95_ms?: number;
+            targets: components["schemas"]["BlastRadiusLatencyTargets"];
+        };
+        /** @description The latency objective (NFR2). */
+        BlastRadiusLatencyTargets: {
+            /**
+             * Format: int64
+             * @description The highest `p50_ms` that meets the objective.
+             */
+            p50_ms: number;
+            /**
+             * Format: int64
+             * @description The highest `p95_ms` that meets the objective.
+             */
+            p95_ms: number;
+            /**
+             * Format: int64
+             * @description Every question must take less than this.
+             */
+            longest_ms: number;
         };
         HealthWarning: {
-            /** @description `headroom` (the database uses its warning share of the capacity), `partitions` (less than one month of partitions remains), `checkpoint` (the last ledger checkpoint attempt failed; the previous checkpoint stays in force) or `graph` (a check found that the exposure graph differs from the inventory and findings, until a rebuild; a change waits for it for more than 15 minutes; or the check itself fails). */
+            /** @description `headroom` (the database uses its warning share of the capacity), `partitions` (less than one month of partitions remains), `checkpoint` (the last ledger checkpoint attempt failed; the previous checkpoint stays in force), `graph` (a check found that the exposure graph differs from the inventory and findings, until a rebuild; a change waits for it for more than 15 minutes; or the check itself fails) or `blast_radius` (a blast-radius question of the last 24 hours failed or took 60 seconds or more, or the p50 or p95 of 20 or more questions is above its target). */
             code: string;
             message: string;
         };
@@ -2604,7 +2650,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The storage sizes, the volume headroom when it is known, and any warnings. */
+            /** @description The storage sizes, the volume headroom when it is known, the blast-radius latency, and any warnings. */
             200: {
                 headers: {
                     [name: string]: unknown;

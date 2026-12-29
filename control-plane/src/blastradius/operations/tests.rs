@@ -207,3 +207,24 @@ fn a_running_answer_shows_what_is_read_and_its_cursor_stays_valid() {
     let beyond = cursor::encode(&(one.id, "software", 3)).unwrap();
     assert!(bad(&one, None, Some(beyond.as_str())));
 }
+
+#[tokio::test]
+async fn an_operation_adds_up_the_time_of_each_stage() {
+    let one = operation();
+    let second = Duration::from_secs(1);
+    assert_eq!(one.stages(), Stages::default());
+    one.add(Stage::Provenance, second);
+    let work = std::future::ready("done");
+    assert_eq!(one.time(Stage::Graph, work).await, "done");
+    one.add(Stage::Graph, second);
+    one.add(Stage::Graph, second);
+    let Stages { graph, provenance } = one.stages();
+    assert_eq!(provenance, second);
+    assert!((2 * second..3 * second).contains(&graph), "{graph:?}");
+
+    // A question that newer ones replaced is dropped inside a stage.
+    let stuck = one.time(Stage::Provenance, std::future::pending::<()>());
+    let limit = Duration::from_millis(50);
+    assert!(tokio::time::timeout(limit, stuck).await.is_err());
+    assert!(one.stages().provenance >= second + limit);
+}

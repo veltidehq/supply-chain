@@ -1,6 +1,7 @@
 // The in-cluster scale-anchor driver (Story 2.13, D2, D4): connects the fleet, probes the reads every 10 s
 // until its stop rule, then prints one `RESULT {json}` line (or `FAIL <reason>` and exit 1).
 import { advance, ENDPOINTS, noteRead, READ_TIMEOUT_MS, START, summarise } from './measure.mjs';
+import { signIn as sessionAt } from './session.mjs';
 
 const env = (name, fallback) => {
 	const value = process.env[name] ?? fallback;
@@ -31,16 +32,7 @@ const log = (line) => console.log(`${new Date().toISOString()} ${line}`);
 let cookie = '';
 
 async function signIn() {
-	const response = await fetch(`${SUPPLY_CHAIN}/api/v1/sessions`, {
-		method: 'POST',
-		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify({ username: env('SUPPLY_CHAIN_USERNAME'), password: env('SUPPLY_CHAIN_PASSWORD') }),
-		signal: AbortSignal.timeout(READ_TIMEOUT_MS),
-	});
-	if (response.status !== 201) throw new Error(`sign-in answered ${response.status}`);
-	const session = response.headers.getSetCookie().find((value) => value.startsWith('supply_chain_session='));
-	if (!session) throw new Error('sign-in set no supply_chain_session cookie');
-	cookie = session.split(';')[0];
+	cookie = await sessionAt(SUPPLY_CHAIN, READ_TIMEOUT_MS);
 }
 
 /** One timed read; a 401 (the session's 24 h lifetime) signs in again and is not counted. */

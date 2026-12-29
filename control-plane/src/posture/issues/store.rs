@@ -252,19 +252,10 @@ pub async fn read_one(pool: &PgPool, issue: &str) -> Result<Option<One>, Error> 
     let Some(placed) = placed else {
         return Ok(None);
     };
-    let package = triage::Package {
-        package_type: placed.row.package_type.clone(),
-        package_name: placed.row.package_name.clone(),
-        package_version: placed.row.package_version.clone(),
-    };
-    let decisions = triage::attached(&mut transaction, &package, &placed.row.aliases).await?;
-    let vendor_claims = triage::vendor_claims(
-        &mut transaction,
-        &placed.row.vulnerability_id,
-        &package,
-        &placed.row.aliases,
-    )
-    .await?;
+    let about = placed.row.about();
+    let decisions = triage::attached(&mut transaction, &about.package, &about.aliases).await?;
+    let claims = triage::vendor_claims(&mut transaction, &[about]).await?;
+    let vendor_claims = claims.into_iter().next().unwrap_or_default();
     let kev = current(&mut transaction, "kev").await?;
     let epss = current(&mut transaction, "epss").await?;
     let checked_us = checked(&mut transaction, &placed.row).await?;

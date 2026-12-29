@@ -15,6 +15,7 @@ use uuid::Uuid;
 use super::{
     answer::{Answer, Range},
     found::Order,
+    latency::{Stage, Stages},
     select::Select,
 };
 use crate::httpapi::cursor;
@@ -34,6 +35,18 @@ pub enum Outcome {
     NoRecord(Box<models::Error>),
 }
 
+impl Outcome {
+    /// The outcome in the log.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Completed => "completed",
+            Self::Failed(_) => "failed",
+            Self::NoRecord(_) => "no_record",
+        }
+    }
+}
+
 #[derive(Debug)]
 struct State {
     outcome: Outcome,
@@ -51,6 +64,7 @@ pub struct Operation {
     state: Mutex<State>,
     ended: watch::Sender<bool>,
     task: Mutex<Option<AbortHandle>>,
+    stages: Mutex<Stages>,
 }
 
 /// The pages that a reader asks for; None is the first one.
@@ -92,12 +106,31 @@ impl Operation {
             }),
             ended: watch::Sender::new(false),
             task: Mutex::new(None),
+            stages: Mutex::default(),
         }
     }
 
     /// Changes the answer; a reader sees all of `change` or nothing.
     pub fn update<T>(&self, change: impl FnOnce(&mut Answer) -> T) -> T {
         change(&mut lock(&self.state).answer)
+    }
+
+    /// Waits for `work` and adds its time to `stage`.
+    pub async fn time<T>(&self, stage: Stage, work: impl Future<Output = T>) -> T {
+        let _timer = Timer {
+            operation: self,
+            stage,
+            started: Instant::now(),
+        };
+        work.await
+    }
+
+    pub fn add(&self, stage: Stage, took: Duration) {
+        lock(&self.stages).add(stage, took);
+    }
+
+    pub fn stages(&self) -> Stages {
+        *lock(&self.stages)
     }
 
     pub fn end(&self, outcome: Outcome) {
@@ -216,6 +249,19 @@ impl Operation {
         query.failure = failure;
         query.vulnerability = answer.vulnerability.clone();
         Read::Answer(Box::new(query))
+    }
+}
+
+/// Adds its time when it goes, so that a stage of an aborted question counts too.
+struct Timer<'a> {
+    operation: &'a Operation,
+    stage: Stage,
+    started: Instant,
+}
+
+impl Drop for Timer<'_> {
+    fn drop(&mut self) {
+        self.operation.add(self.stage, self.started.elapsed());
     }
 }
 

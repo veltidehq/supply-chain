@@ -165,7 +165,7 @@ pub struct Candidate {
 
 /// The current claim of each vendor for each place, as the index of its statement, its rule and its
 /// number of places.
-pub fn current(candidates: &[Candidate], places: &[Place]) -> BTreeMap<(usize, Rule), i64> {
+pub fn current(candidates: &[&Candidate], places: &[Place]) -> BTreeMap<(usize, Rule), i64> {
     let mut claims = BTreeMap::new();
     for place in places {
         let mut latest: BTreeMap<&str, _> = BTreeMap::new();

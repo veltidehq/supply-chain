@@ -18,7 +18,7 @@ use super::{Error, time};
 use crate::triage;
 use details::Described;
 pub(crate) use given::{
-    Key, Ranked, Stored, described_by, groups, ordered, retrieved, vulnerability,
+    Key, Listed, Ranked, Stored, described_by, groups, ordered, retrieved, vulnerability,
 };
 use row::Row;
 pub(crate) use row::id as issue_id;

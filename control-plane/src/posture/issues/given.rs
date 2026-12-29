@@ -8,7 +8,7 @@ use supply_chain_httpapi::models;
 use super::{
     details::{self, Described},
     group, item,
-    row::{RECORDS, Records, Row, SNAPSHOT_IDS, records, select},
+    row::{RECORDS, Records, Row, SNAPSHOT_IDS, records, select_many},
     store::listed,
 };
 use crate::{
@@ -33,12 +33,20 @@ pub struct Ranked {
     pub key: Key,
     pub group: models::SeverityGroup,
     pub kev: bool,
+    /// The group as `listed` ranked it, for `groups`.
+    pub listed: Listed,
 }
 
+/// A row of `listed` as JSON text, so that a later read does not rank the group again.
+#[derive(Clone, Debug, sqlx::Type)]
+#[sqlx(transparent)]
+pub struct Listed(String);
+
 /// The findings `f` of the keys that `bind` binds.
-const GIVEN: &str = "AND f.vulnerability_id = ANY ($1) AND (f.vulnerability_id, f.package_type, \
-     f.package_name, f.package_version) IN (SELECT * FROM unnest($1::text[], $2::text[], $3::text[], \
-     $4::text[]))";
+/// NOTE: the package is one array: with three columns Postgres expects one row and picks a very slow plan.
+const GIVEN: &str = "AND f.vulnerability_id = ANY ($1) AND (f.vulnerability_id, \
+     ARRAY[f.package_type, f.package_name, f.package_version]) IN (SELECT id, ARRAY[type, name, version] \
+     FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) AS k (id, type, name, version))";
 
 /// NOTE: not a kept statement, so that the plan always fits the number of the keys.
 fn bind<T>(statement: String, keys: &[Key]) -> QueryAs<'static, sqlx::Postgres, T, PgArguments>
@@ -60,48 +68,78 @@ struct Placed {
     key: Key,
     rank: i32,
     kev: bool,
+    listed: Listed,
 }
 
 /// `keys` in the order of the findings list, without those that no software in scope has.
 pub async fn ordered(sql: &mut PgConnection, keys: &[Key]) -> Result<Vec<Ranked>, Error> {
     let statement = format!(
-        "{}SELECT vulnerability_id, package_type, package_name, package_version, rank, kev \
-         FROM listed l \
+        "{}SELECT vulnerability_id, package_type, package_name, package_version, rank, kev, \
+         to_jsonb(l)::text AS listed FROM listed l \
          ORDER BY {}",
         listed("NULL", "NULL", GIVEN),
         order_by("l")
     );
     let rows: Vec<Placed> = bind(statement, keys).fetch_all(sql).await?;
-    let ranked = rows.into_iter().map(|Placed { key, rank, kev }| {
-        let group = group(rank)?;
-        Ok(Ranked { key, group, kev })
+    let ranked = rows.into_iter().map(|placed| {
+        Ok(Ranked {
+            key: placed.key,
+            group: group(placed.rank)?,
+            kev: placed.kev,
+            listed: placed.listed,
+        })
     });
     ranked.collect()
 }
 
-/// The finding groups of `keys` in the order of the list, each with the current claims of vendors.
+/// The most places of the findings whose claims are matched at one time: each one is in memory for that.
+const CLAIMED_PLACES: i64 = 100_000;
+
+/// How many of the next findings have at most `most` places together; at least one.
+fn at_once(places: impl Iterator<Item = i64>, most: i64) -> usize {
+    let mut all = 0;
+    let fit = places.take_while(|places| {
+        all += places;
+        all <= most
+    });
+    fit.count().max(1)
+}
+
+/// The columns of `listed` that `Row` and the order read.
+const LISTED: &str = "vulnerability_id text, package_type text, package_name text, package_version text, \
+     rank int4, lead_rank int4, epss_rank numeric, kev bool, places int8, triage_status text, mixed int8, \
+     own_decisions int8, artifact_status text, needs_attention bool";
+
+/// The finding groups that `ordered` ranked in this snapshot, in the order of the list, each with the current
+/// claims of vendors.
 pub async fn groups(
     sql: &mut PgConnection,
-    keys: &[Key],
+    ranked: &[Listed],
 ) -> Result<Vec<(models::FindingGroup, Vec<models::VendorClaim>)>, Error> {
     let statement = format!(
-        "{}, page AS (SELECT * FROM listed) {}",
-        listed("NULL", "NULL", GIVEN),
-        select("NULL")
+        "WITH {SNAPSHOT_IDS}, page AS MATERIALIZED (SELECT l.*, row_number() OVER () AS n \
+         FROM jsonb_to_recordset($1::text::jsonb) AS l({LISTED})), {}",
+        select_many()
     );
-    let rows: Vec<Row> = bind(statement, keys).fetch_all(&mut *sql).await?;
-    let mut groups = Vec::with_capacity(rows.len());
-    for row in rows {
-        let package = triage::Package {
-            package_type: row.package_type.clone(),
-            package_name: row.package_name.clone(),
-            package_version: row.package_version.clone(),
-        };
-        let claims =
-            triage::vendor_claims(&mut *sql, &row.vulnerability_id, &package, &row.aliases).await?;
-        groups.push((item(row)?, claims));
+    let ranked: Vec<&str> = ranked.iter().map(|one| one.0.as_str()).collect();
+    let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(statement))
+        .bind(format!("[{}]", ranked.join(",")))
+        .persistent(false)
+        .fetch_all(&mut *sql)
+        .await?;
+    let about: Vec<triage::About> = rows.iter().map(Row::about).collect();
+    let mut claims = Vec::with_capacity(about.len());
+    let mut waiting = about.as_slice();
+    while !waiting.is_empty() {
+        let places = rows.iter().skip(claims.len()).map(|row| row.places);
+        let (some, rest) = waiting.split_at(at_once(places, CLAIMED_PLACES).min(waiting.len()));
+        claims.extend(triage::vendor_claims(&mut *sql, some).await?);
+        waiting = rest;
     }
-    Ok(groups)
+    let groups = rows.into_iter().zip(claims);
+    groups
+        .map(|(row, claims)| Ok((item(row)?, claims)))
+        .collect()
 }
 
 /// The Grype record of a finding, owned.
@@ -178,4 +216,18 @@ pub async fn vulnerability(
     );
     vulnerability.sentence = details::sentence(described, &found)?;
     Ok(vulnerability)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::at_once;
+
+    #[test]
+    fn the_claims_at_one_time_stay_below_the_limit_of_places() {
+        let of = |places: &[i64]| at_once(places.iter().copied(), 100);
+        assert_eq!(of(&[40, 60, 1]), 2);
+        assert_eq!(of(&[40, 61, 1]), 1);
+        assert_eq!(of(&[101, 1]), 1, "a finding with more is read alone");
+        assert_eq!(of(&[1, 1]), 2);
+    }
 }

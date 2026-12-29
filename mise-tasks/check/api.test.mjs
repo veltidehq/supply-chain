@@ -134,11 +134,16 @@ test('the ledger entries, their verification and storage health are auditor read
 
 	const health = body(spec.paths['/api/v1/health'].get);
 	assert.deepEqual(health.properties.status.enum, ['ok', 'warning']);
-	assert.deepEqual([...health.required].sort(), ['status', 'storage', 'warnings']);
+	assert.deepEqual([...health.required].sort(), ['blast_radius', 'status', 'storage', 'warnings']);
 	assert.deepEqual(Object.keys(resolve(resolve(health.properties.warnings).items).properties).sort(), ['code', 'message']);
 	const storage = resolve(health.properties.storage);
 	assert.deepEqual(Object.keys(storage.properties).sort(), ['capacity_bytes', 'database_bytes', 'history_bytes', 'ledger_bytes', 'note', 'used_percent']);
 	assert.deepEqual([...storage.required].sort(), ['database_bytes', 'history_bytes', 'ledger_bytes']);
+	// Story 6.7: the times and the targets of the blast-radius questions, and never a question itself.
+	const latency = resolve(health.properties.blast_radius);
+	assert.deepEqual(Object.keys(latency.properties).sort(), ['failed', 'graph_p95_ms', 'longest_ms', 'p50_ms', 'p95_ms', 'provenance_p95_ms', 'questions', 'targets']);
+	assert.deepEqual([...latency.required].sort(), ['failed', 'questions', 'targets']);
+	assert.deepEqual([...resolve(latency.properties.targets).required].sort(), ['longest_ms', 'p50_ms', 'p95_ms']);
 
 	// `healthz` and `readyz` are the liveness and readiness probes: public, and without sizes.
 	assert.deepEqual(Object.keys(spec.components.schemas.Health.properties), ['status']);

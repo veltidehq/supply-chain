@@ -322,6 +322,7 @@ test('perf:reeval records pass, miss, smoke and fail rows, adds none on interrup
 		assert.ok(limit >= 0 && limit < calls.findIndex((call) => call.startsWith('kubectl rollout status ')), calls.join('\n'));
 		assert.ok(rows[0].includes(`| size ${size} (8 scan workers) · `), rows[0]);
 	}
+	assert.ok(online.some((call) => call.startsWith('kubectl create configmap scale-driver ') && call.includes('--from-file=session.mjs=')), 'the driver has its sign-in');
 	assert.ok(online.some((call) => call.startsWith('kubectl create configmap feed-gate-settings ') && call.includes('--from-literal=GATE_FEEDS=closed')));
 	assert.ok(runs.bundle[0].calls.some((call) => call.startsWith('kubectl create configmap feed-gate-settings ') && call.includes('--from-literal=GATE_FEEDS=open')));
 	// Every kubectl call names the kube context and this run's own namespace.

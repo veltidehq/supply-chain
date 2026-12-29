@@ -105,6 +105,7 @@ const CASES = [
 	{ name: 'perf:minute-29', task: 'perf/minute-29', env: { SUPPLY_CHAIN_MINUTE29_RECORD: '/dev/null' } },
 	{ name: 'perf:scale-anchor', task: 'perf/scale-anchor', env: { SUPPLY_CHAIN_SCALE_RECORD: '/dev/null' } },
 	{ name: 'perf:reeval', task: 'perf/reeval', env: { SUPPLY_CHAIN_REEVAL_RECORD: '/dev/null' } },
+	{ name: 'perf:blast-radius', task: 'perf/blast-radius', env: { SUPPLY_CHAIN_BLAST_RECORD: '/dev/null' } },
 ];
 const byName = (name) => CASES.find((kase) => kase.name === name);
 

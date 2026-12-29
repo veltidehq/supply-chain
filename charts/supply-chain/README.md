@@ -45,7 +45,8 @@ the control plane reports ready (`GET /api/v1/readyz`) only after it has finishe
   does the same on every install and upgrade.
 - `GET /api/v1/evidence/verification` recomputes the evidence ledger's hash chain and reports
   `intact` or the first broken entry. `GET /api/v1/health` reports the ledger, history and database
-  size and the headroom of the database volume (see "Storage health"). Both need a session; every
+  size, the headroom of the database volume (see "Storage health") and the times of the Exposure questions
+  (see "Exposure answer times"). Both need a session; every
   role may read them.
 - Generated passwords and S3 keys are kept across `helm upgrade`. Helm output and `NOTES.txt` never
   print them.
@@ -722,12 +723,27 @@ ledger. The product has no call that changes or removes an export, and nothing r
   Typst makes no network call and uses a private folder in `/tmp` for each report. The fonts have Latin,
   Greek and Cyrillic letters. Another letter prints as an empty box; the CSV and the JSON have it.
 
+## Exposure answer times
+
+The objective: half of the Exposure questions have their answer in 5 s or less (p50), 95 % in 30 s or less
+(p95), and each one in less than 60 s. `GET /api/v1/health` reports it as `blast_radius`: the questions of the
+last 24 hours (the newest 1,000 at most), how many failed, p50, p95 and the longest time, the p95 of the
+time in the graph and in the coverage and sources (`provenance`), and the targets, all in milliseconds. The
+time of a question includes the wait for its turn: four questions work at one time.
+
+The warning `blast_radius` shows when a question failed or took 60 s or more, or when the p50 or p95 of 20
+or more questions is above its target. The times are in memory, so a restart of the control plane clears them.
+A failed or slow question leaves the report after 24 hours, or when 1,000 newer ones ended. Each question also
+writes the log line `blast-radius question ended` with its `id` (absent when it failed before it started), `kind`,
+`outcome`, `total_ms`, `graph_ms` and `provenance_ms`. Neither has the text of a question.
+
 ## Storage health
 
 `GET /api/v1/health` reports the size of the ledger, of all history tables and of the database
 (`pg_database_size`), and warns (`status: warning`) when the database uses
 `storage.headroomWarningPercent` (default 80 %) of its capacity, or when less than one month of
-partitions remains.
+partitions remains. The same `status` is `warning` for a failed checkpoint ("Signed ledger checkpoints"), for the
+graph ("Exposure graph") and for slow or failed questions ("Exposure answer times").
 
 - Bundled database: the capacity is the size of the Postgres PersistentVolumeClaim. The control
   plane may `get` that one claim (a Role and RoleBinding, and the ServiceAccount token); it has no

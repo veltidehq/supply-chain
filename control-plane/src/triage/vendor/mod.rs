@@ -22,7 +22,7 @@ use supply_chain_httpapi::models::{self, VendorStatus, VexFormat};
 
 use super::{Error, Triage};
 use crate::{auth::Claims, blob, evidence::Person};
-pub use claims::claims;
+pub use claims::{About, claims};
 use fields::Text;
 use purl::Purl;
 

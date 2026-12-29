@@ -160,6 +160,7 @@ fi
 current=driver
 kubectl create configmap scale-driver "${kube[@]}" --from-file=driver.mjs="$fixtures/driver.mjs" \
   --from-file=measure.mjs="$fixtures/measure.mjs" --from-file=scale-measure.mjs="$scale/measure.mjs" \
+  --from-file=session.mjs="$scale/session.mjs" \
   --from-file=databases.json="$fixtures/databases.json"
 kubectl create configmap scale-driver-settings "${kube[@]}" --from-literal=SCALE_REPOSITORIES="$repositories" \
   --from-literal=SCALE_TAGS="$tags" --from-literal=SCALE_BASES="$bases" --from-literal=REEVAL_SOURCE="$via" \

@@ -193,7 +193,8 @@ fn the_latest_claim_of_each_vendor_is_current_before_the_more_specific_rule() {
         })
         .collect();
     let now = |candidates: &[Candidate]| -> Vec<((usize, Rule), i64)> {
-        current(candidates, &places).into_iter().collect()
+        let candidates: Vec<&Candidate> = candidates.iter().collect();
+        current(&candidates, &places).into_iter().collect()
     };
     let digest = format!("pkg:oci/app@sha256:{}", hex(1));
 

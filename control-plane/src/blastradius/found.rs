@@ -19,7 +19,7 @@ use super::{
 };
 use crate::{
     inventory::Named,
-    posture::issues::{Key, Ranked},
+    posture::issues::{Key, Listed, Ranked},
 };
 pub use order::Order;
 
@@ -30,6 +30,7 @@ struct Group {
     key: Key,
     severity: SeverityGroup,
     kev: bool,
+    listed: Listed,
 }
 
 /// The findings on one package in one piece of software, by the index of their group.
@@ -86,9 +87,9 @@ impl Found {
                 .or_default()
                 .insert(status.key.vulnerability_id.clone(), status);
         }
-        let rank: HashMap<Key, (usize, SeverityGroup, bool)> = (0..)
+        let rank: HashMap<Key, (usize, Ranked)> = (0..)
             .zip(ranked)
-            .map(|(rank, one)| (one.key, (rank, one.group, one.kev)))
+            .map(|(rank, one)| (one.key.clone(), (rank, one)))
             .collect();
         // Every group of `ranked` that a path reaches, by its rank.
         let mut groups: Vec<Option<Group>> = rank.iter().map(|_| None).collect();
@@ -115,16 +116,17 @@ impl Found {
                     continue;
                 };
                 let status = status.parse().map_err(Error::Status)?;
-                let Some((rank, severity, kev)) = rank.get(&key).copied() else {
+                let Some((rank, one)) = rank.get(&key) else {
                     continue;
                 };
-                if let Some(group) = groups.get_mut(rank) {
-                    findings.push((rank, status));
-                    *group = Some(Group {
+                if let Some(group) = groups.get_mut(*rank) {
+                    findings.push((*rank, status));
+                    group.get_or_insert_with(|| Group {
                         id,
                         key,
-                        severity,
-                        kev,
+                        severity: one.group,
+                        kev: one.kev,
+                        listed: one.listed.clone(),
                     });
                 }
             }
@@ -226,7 +228,8 @@ impl Found {
         self.software.iter().map(|one| one.id).collect()
     }
 
-    pub fn keys(&self) -> Vec<Key> {
-        self.groups.iter().map(|group| group.key.clone()).collect()
+    pub fn ranked(&self) -> Vec<Listed> {
+        let groups = self.groups.iter();
+        groups.map(|group| group.listed.clone()).collect()
     }
 }

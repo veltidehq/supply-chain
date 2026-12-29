@@ -48,12 +48,13 @@ pub async fn read(sql: &mut PgConnection) -> Result<Option<Facts>, Error> {
     .fetch_all(&mut *sql)
     .await?;
     let digests = sqlx::query_as(AssertSqlSafe(format!(
-        "SELECT count(DISTINCT digest) FILTER (WHERE reconciled = 'matched') AS matched, \
-         count(DISTINCT digest) FILTER (WHERE reconciled = 'unmatched') AS unmatched, \
-         count(*) FILTER (WHERE reconciled = 'unresolved') AS unresolved \
-         FROM (SELECT k.digest, {} AS reconciled FROM agentgw.containers k \
-         JOIN agentgw.clusters cl ON cl.id = k.cluster_id WHERE {COPY}) running",
-        running_match("k.digest")
+        "SELECT count(*) FILTER (WHERE reconciled = 'matched') AS matched, \
+         count(*) FILTER (WHERE reconciled = 'unmatched') AS unmatched, \
+         coalesce(sum(copies) FILTER (WHERE reconciled = 'unresolved'), 0)::int8 AS unresolved \
+         FROM (SELECT one.copies, {} AS reconciled FROM (SELECT k.digest, count(*) AS copies \
+         FROM agentgw.containers k JOIN agentgw.clusters cl ON cl.id = k.cluster_id WHERE {COPY} \
+         GROUP BY k.digest) one) running",
+        running_match("one.digest")
     )))
     .fetch_one(sql)
     .await?;

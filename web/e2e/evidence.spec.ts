@@ -81,8 +81,10 @@ test('an admin verifies the ledger and reads the storage health of the bundled d
 		0
 	);
 	// A fresh volume is far below the warning threshold, and migrate left three months of partitions.
-	expect(health.warnings).toEqual([]);
-	expect(health.status).toBe('ok');
+	// NOTE: other specs and people ask Exposure questions here, so their times can add a warning (Story 6.7).
+	const warnings = health.warnings.filter(({ code }: { code: string }) => code !== 'blast_radius');
+	expect(warnings).toEqual([]);
+	expect(health.status).toBe(health.warnings.length === 0 ? 'ok' : 'warning');
 });
 
 test('verification and storage health need a session', async ({ request }) => {

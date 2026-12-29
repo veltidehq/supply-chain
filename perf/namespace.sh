@@ -1,5 +1,7 @@
-# The supply-chain-perf-* namespace lifecycle that `perf:scale-anchor` and `perf:reeval` source (Stories 2.13, 4.8).
+# The supply-chain-perf-* namespace lifecycle that `perf:scale-anchor`, `perf:reeval` and `perf:blast-radius` source
+# (Stories 2.13, 4.8, 6.7).
 # The task sets task, root, fixtures, record, namespace, kube, control_plane and work, and defines append_fail_row.
+# It can set keep (the namespace stays) and finding (what a miss puts in Portfolio).
 # shellcheck shell=bash disable=SC2154 # the task sets these variables
 created=""
 interrupted=""
@@ -75,7 +77,7 @@ keep_awake() {
   done
 }
 
-# Deletes only the namespace this run created, also on failure and interrupt; an interrupt adds no row.
+# Deletes only the namespace this run created, unless the task keeps it; also on failure and interrupt; an interrupt adds no row.
 cleanup() {
   local status=$?
   trap - EXIT
@@ -89,7 +91,9 @@ cleanup() {
     status=1
     append_fail_row || echo "$task: could not append the row to $record" >&2
   fi
-  if [ -n "$created" ]; then
+  if [ -n "$created" ] && [ -n "${keep:-}" ]; then
+    echo "$task: kept namespace $namespace; delete it by hand: OKTETO_CONTEXT=$VELTIDE_OKTETO_CONTEXT okteto namespace delete $namespace"
+  elif [ -n "$created" ]; then
     echo "$task: deleting namespace $namespace"
     OKTETO_CONTEXT="$VELTIDE_OKTETO_CONTEXT" okteto namespace delete "$namespace" ||
       echo "$task: could not delete namespace $namespace; delete it by hand" >&2
@@ -114,7 +118,7 @@ finish() {
     ;;
   *)
     echo "$task: MISS: a ${task#perf:} gate was missed." >&2
-    echo "$task: this is a blocking finding: raise it in Portfolio (add_item) with severity high and the R11 line above." >&2
+    echo "$task: this is a blocking finding: raise it in Portfolio (add_item) with severity high and ${finding:-the R11 line above}." >&2
     exit 1
     ;;
   esac

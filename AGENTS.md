@@ -82,7 +82,8 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            pages and caveats; operations.rs: the last 32 answers, in memory for 10 minutes; found/order.rs:
                            the order of the software that a reader asks for (Story 6.3); question/node.rs: the four exact
                            forms of a node of the map; select.rs, found/selected.rs: the rows of one node; neighbours.rs:
-                           `GET /api/v1/graph/neighbours`, the packages without a finding and the copies by name (Story 6.6)
+                           `GET /api/v1/graph/neighbours`, the packages without a finding and the copies by name (Story 6.6);
+                           latency.rs: the times of the last 24 hours' questions and their stages, for the health (Story 6.7)
   src/exports/             `/api/v1/exports` (Story 6.5): a CSV, JSON or PDF of a whole view, stored with its insert-only
                            record and ledger entry; view.rs: the request and the screen's own read in one snapshot; csv.rs,
                            json.rs: the file forms; report.rs, answer.typ: the Exposure report; words.rs: the plain words,
@@ -169,7 +170,10 @@ perf/scale-anchor/         `mise run perf:scale-anchor` (NFR1, NFR3, Story 2.13)
                            in-cluster driver, its arithmetic and the committed record; reused by later load tests
 perf/reeval/               `mise run perf:reeval` (NFR5, Story 4.8): pinned Grype DBs A/B/C, the feed gate, the
                            bundle maker, the re-evaluation driver, its arithmetic and the record; perf/namespace.sh:
-                           the namespace lifecycle both scale tasks source
+                           the namespace lifecycle that the scale tasks source
+perf/blast-radius/         `mise run perf:blast-radius` (NFR2, Story 6.7): the running inventory and the questions by SQL, the
+                           in-cluster driver, its gates and the record; it evaluates with perf/scale-anchor/ and can ask a
+                           kept fleet again
 okteto.yaml                Okteto build, deploy, dev container and e2e test container
 .pi/extensions/           Pi extensions that .pi-recipe loads: readiness-enforce.ts (path rules)
                            and bmad-flow/ (`/bmad-loop`, the story stage loop)

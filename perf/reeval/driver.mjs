@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { get, request } from 'node:http';
 
 import { dbActive, detailSeen, ENDPOINTS, evaluatedOn, FEEDS, feedSeen, noteRead, READ_TIMEOUT_MS, summarise, versionOf } from './measure.mjs';
+import { signIn as sessionAt } from './session.mjs';
 
 const env = (name, fallback) => {
 	const value = process.env[name] ?? fallback;
@@ -42,16 +43,7 @@ let sampling = false;
 const samples = Object.fromEntries(ENDPOINTS.map((endpoint) => [endpoint, { ms: [], errors: 0, lastError: '' }]));
 
 async function signIn() {
-	const response = await fetch(`${SUPPLY_CHAIN}/api/v1/sessions`, {
-		method: 'POST',
-		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify({ username: env('SUPPLY_CHAIN_USERNAME'), password: env('SUPPLY_CHAIN_PASSWORD') }),
-		signal: AbortSignal.timeout(READ_TIMEOUT_MS),
-	});
-	if (response.status !== 201) throw new Error(`sign-in answered ${response.status}`);
-	const session = response.headers.getSetCookie().find((value) => value.startsWith('supply_chain_session='));
-	if (!session) throw new Error('sign-in set no supply_chain_session cookie');
-	cookie = session.split(';')[0];
+	cookie = await sessionAt(SUPPLY_CHAIN, READ_TIMEOUT_MS);
 }
 
 /** One timed read; a 401 signs in again and is not counted. */

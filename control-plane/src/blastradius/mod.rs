@@ -6,6 +6,7 @@ mod aliases;
 mod answer;
 mod api;
 mod found;
+mod latency;
 mod neighbours;
 mod operations;
 mod paths;
@@ -16,6 +17,7 @@ mod store;
 
 pub use api::take_over;
 pub use found::Order;
+pub use latency::{Latency, warning as latency_warning};
 pub use question::{Question, parse as question_in};
 
 use std::{
@@ -35,6 +37,7 @@ use crate::{
     posture::{self, Posture},
 };
 use answer::Answer;
+use latency::{Stage, Stages, Took, millis};
 use operations::{Operation, Operations, Outcome, Pages, Read};
 
 /// How long the first response takes at most, unless its coverage takes longer: less than the 2 s after which
@@ -74,6 +77,8 @@ pub struct BlastRadius {
     software: Software,
     operations: Operations,
     turns: Arc<Semaphore>,
+    /// The times of the questions, which the storage health reads.
+    latency: Latency,
 }
 
 /// A held answer with all its rows.
@@ -89,7 +94,13 @@ pub enum Whole {
 type Snapshot = Transaction<'static, Postgres>;
 
 impl BlastRadius {
-    pub fn new(pool: PgPool, posture: Posture, feeds: Feeds, software: Software) -> Self {
+    pub fn new(
+        pool: PgPool,
+        posture: Posture,
+        feeds: Feeds,
+        software: Software,
+        latency: Latency,
+    ) -> Self {
         Self {
             pool,
             posture,
@@ -97,6 +108,7 @@ impl BlastRadius {
             software,
             operations: Operations::default(),
             turns: Arc::new(Semaphore::new(AT_ONCE)),
+            latency,
         }
     }
 
@@ -124,9 +136,17 @@ impl BlastRadius {
     async fn ask(&self, text: &str, question: Question) -> Result<Arc<Operation>, Error> {
         let started = Instant::now();
         let turn = self.turns.clone().try_acquire_owned().ok();
-        let mut snapshot = self.snapshot().await?;
-        let answer = self.scope(&mut snapshot, &question).await?;
-        let operation = Arc::new(Operation::new(text.to_owned(), question.kind(), answer));
+        let mut stages = Stages::default();
+        let kind = question.kind();
+        let (snapshot, answer) = match self.covered(&question, &mut stages).await {
+            Ok(covered) => covered,
+            Err(error) => {
+                self.ended(None, kind, &Outcome::Failed(NO_ANSWER), started, stages);
+                return Err(error);
+            }
+        };
+        let operation = Arc::new(Operation::new(text.to_owned(), kind, answer));
+        operation.add(Stage::Provenance, stages.provenance);
         // NOTE: a question that must wait for its turn gives its connection back and reads again later,
         // else the waiting ones would use up the pool.
         let ready = turn.map(|turn| (turn, snapshot));
@@ -137,14 +157,18 @@ impl BlastRadius {
         operation.runs_as(work.abort_handle());
         self.operations.hold(operation.clone());
         tokio::spawn({
-            let operation = operation.clone();
+            let (this, operation) = (self.clone(), operation.clone());
             async move {
                 let failed = |reason| Outcome::Failed(reason);
-                operation.end(match work.await {
+                let outcome = match work.await {
                     Ok(Ok(outcome)) => outcome,
                     Ok(Err(error)) => {
                         tracing::error!(%error, id = %operation.id, "a blast-radius question failed");
-                        failed(if matches!(error, Error::Feeds(_)) { NO_SEARCH } else { NO_ANSWER })
+                        failed(if matches!(error, Error::Feeds(_)) {
+                            NO_SEARCH
+                        } else {
+                            NO_ANSWER
+                        })
                     }
                     Err(error) if error.is_cancelled() => {
                         tracing::info!(id = %operation.id, "newer blast-radius questions replaced one that ran");
@@ -154,11 +178,54 @@ impl BlastRadius {
                         tracing::error!(%error, id = %operation.id, "a blast-radius question stopped");
                         failed(NO_ANSWER)
                     }
-                });
+                };
+                // First, so that a reader of the end finds the question in the health.
+                let id = Some(operation.id);
+                this.ended(id, kind, &outcome, started, operation.stages());
+                operation.end(outcome);
             }
         });
         operation.wait(WAIT.saturating_sub(started.elapsed())).await;
         Ok(operation)
+    }
+
+    /// The snapshot of a new question, and what it can cover.
+    async fn covered(
+        &self,
+        question: &Question,
+        stages: &mut Stages,
+    ) -> Result<(Snapshot, Answer), Error> {
+        let mut snapshot = self.snapshot().await?;
+        let started = Instant::now();
+        let answer = self.scope(&mut snapshot, question).await;
+        stages.add(Stage::Provenance, started.elapsed());
+        Ok((snapshot, answer?))
+    }
+
+    /// Records the times of a question that ended. NOTE: neither the log nor the health has its text.
+    fn ended(
+        &self,
+        id: Option<Uuid>,
+        kind: &'static str,
+        outcome: &Outcome,
+        started: Instant,
+        stages: Stages,
+    ) {
+        let total = started.elapsed();
+        self.latency.record(Took {
+            total,
+            stages,
+            failed: matches!(outcome, Outcome::Failed(_)),
+        });
+        tracing::info!(
+            id = id.map(tracing::field::display),
+            kind,
+            outcome = outcome.name(),
+            total_ms = millis(total),
+            graph_ms = millis(stages.graph),
+            provenance_ms = millis(stages.provenance),
+            "blast-radius question ended"
+        );
     }
 
     /// The one snapshot of an answer.
