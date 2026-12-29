@@ -4,10 +4,12 @@
 	import type { CreateMutationResult } from '@tanstack/svelte-query';
 	import Sparkline from '$lib/design/Sparkline.svelte';
 	import { resolve } from '$app/paths';
+	import { softwareForm } from '$lib/exposure/centre';
+	import { questionQuery } from '$lib/exposure/question';
 	import { issuesQuery } from '$lib/issues/filters';
 	import { statusAt } from '$lib/issues/issues';
 	import { number } from '$lib/messages/home';
-	import { review } from '$lib/messages/review';
+	import { review, reviewFacts } from '$lib/messages/review';
 	import { software } from '$lib/messages/software';
 	import { trail } from '$lib/messages/trail';
 	import { lastDeployedWords, runningPaths } from '$lib/software/deployment';
@@ -105,6 +107,17 @@
 			{:else}
 				<p class="mt-2 text-14 text-text-2">{software.noAgent}</p>
 			{/if}
+			<p class="mt-2 text-14">
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- the path is resolve('/exposure') with its query -->
+				<a
+					href="{resolve('/exposure')}{questionQuery(softwareForm(detail.name, detail.digest))}"
+					class="font-medium text-forest-ink underline-offset-2 hover:underline"
+					data-see-map
+				>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+					{reviewFacts.seeMap}
+				</a>
+			</p>
 		</section>
 	</div>
 </div>

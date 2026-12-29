@@ -32,14 +32,13 @@ export function formIn(text: string): NodeForm | undefined {
 	return workload ? { kind: 'place', cluster, namespace, workloadKind, workload } : undefined;
 }
 
-export const softwareForm = ({ software: { name }, digest }: SoftwareRow): string =>
-	`software:${name}@${digest}`;
+export const softwareForm = (name: string, digest: string): string => `software:${name}@${digest}`;
 
 /** The question that a click on `node` asks; none for a roll-up, for text, and for a licence, which is no vulnerability. */
 export function questionOf({ subject, severity }: MapNode): string | undefined {
 	switch (subject.kind) {
 		case 'software':
-			return softwareForm(subject.row);
+			return softwareForm(subject.row.software.name, subject.row.digest);
 		case 'package':
 			return ids.package(subject.entry.package);
 		case 'vulnerability':
@@ -80,7 +79,7 @@ const isPlace = (form: NodeForm, place: Place): boolean =>
 /** Whether `text`, a form or a typed fingerprint, names this software. */
 export function namesSoftware(text: string, row: SoftwareRow): boolean {
 	const form = formIn(text);
-	if (form) return form.kind === 'software' && softwareForm(row) === text;
+	if (form) return form.kind === 'software' && softwareForm(row.software.name, row.digest) === text;
 	return digestIn(text) === row.digest;
 }
 

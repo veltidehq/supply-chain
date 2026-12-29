@@ -317,6 +317,8 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
     tokio::spawn(signatures.clone().sync_helm(queue.clone()));
     tokio::spawn(scan::enqueue_missing(pool.clone(), queue.clone()));
     tokio::spawn(inventory::index_missing_keys(pool.clone(), store.clone()));
+    let cgroup = tools::memory::Cgroup::from_env();
+    tokio::spawn(feeds.clone().follow_github_ids(cgroup));
     if let Some(source) = feeds_source {
         tokio::spawn(feeds.clone().update_every(source, feeds_update));
     }

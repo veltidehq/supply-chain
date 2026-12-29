@@ -34,7 +34,7 @@ async function readNeighbours(
 export function neighboursOf(answer: Answer | undefined): string | undefined {
 	const [centre] = answer?.software.items ?? [];
 	if (!answer || !centre) return undefined;
-	if (answer.query.kind === 'digest') return softwareForm(centre);
+	if (answer.query.kind === 'digest') return softwareForm(centre.software.name, centre.digest);
 	return answer.query.kind === 'place' ? answer.query.text : undefined;
 }
 

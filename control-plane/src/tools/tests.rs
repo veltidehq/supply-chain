@@ -52,6 +52,25 @@ async fn only_the_given_environment_reaches_the_tool() {
 }
 
 #[tokio::test]
+async fn the_output_goes_to_a_new_file() {
+    let folder = fake("echo written; [ ! -f fail ] || { echo broken >&2; exit 2; }");
+    let (program, out) = (folder.join("tool"), folder.join("out"));
+    let run = |path| run_into(invocation(&folder, &program, Duration::from_secs(10)), path);
+    let output = run(&out).await.unwrap();
+    assert_eq!(output.stdout, b"");
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "written\n");
+    let again = run(&out).await.unwrap_err();
+    assert!(matches!(again, Error::Io(_)), "never over a file: {again}");
+    std::fs::write(folder.join("fail"), "").unwrap();
+    let failed = run(&folder.join("other")).await.unwrap_err();
+    assert!(
+        matches!(&failed, Error::Exit { code: Some(2), stderr } if stderr == "broken\n"),
+        "{failed}"
+    );
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[tokio::test]
 async fn stderr_is_captured_on_failure() {
     let folder = fake(
         "i=0; while [ $i -lt 600 ]; do echo \"line $i of a long log\" >&2; i=$((i+1)); done; echo 'the last words' >&2; exit 3",

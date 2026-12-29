@@ -35,7 +35,7 @@ async fn a_connected_start_fetches_the_db_into_its_version_folder(superuser: PgP
         .join("6/vulnerability.db");
     let fetched = becomes_true(Duration::from_secs(30), || Ok(database.is_file()))?;
     assert!(fetched, "no DB in its version folder:\n{}", server.log());
-    let calls = grype.calls();
+    let calls = grype.imports();
     assert_eq!(calls.len(), 2, "{calls:?}");
     assert!(
         calls[0].starts_with("db import /") && calls[0].ends_with("/db.tar.zst"),
@@ -101,7 +101,7 @@ async fn a_connected_start_fetches_the_db_into_its_version_folder(superuser: PgP
         "{}",
         server.log()
     );
-    assert_eq!(grype.calls().len(), 2, "no second import");
+    assert_eq!(grype.imports().len(), 2, "no second import");
     assert_eq!(grype.listing.downloads(), 1, "no second download");
     let count: i64 = query_scalar(
         "SELECT count(*) FROM evidence.ledger WHERE entry_type = 'feed.grype_db.activated'",

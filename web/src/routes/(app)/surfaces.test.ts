@@ -39,6 +39,15 @@ import { exportKey, exportsKey } from '$lib/exports/exports';
 import { exportOf } from '$lib/exports/exports-fixtures';
 import { questionKey } from '$lib/exposure/ask';
 import { ApiError } from '$lib/envelope';
+import {
+	EXPOSURE_ROWS,
+	FINGERPRINT_ROW,
+	INSIDE,
+	MAP,
+	READINGS,
+	TABLE,
+	ZOOM
+} from './exposure/exposure-controls';
 import { answerTo, CVE, DIGEST, row as softwareRow } from './exposure/exposure-fixtures';
 import { answered } from './exposure/exposure-view';
 import { FAILING, ISSUES, seed } from './software/software-fixtures';
@@ -124,8 +133,11 @@ const SOFTWARE_TABS = [
 	'a:Audit trail',
 	'button:Copy'
 ];
-// Story 5.2: each issue of the software opens in Findings.
-const SOFTWARE_ISSUE = 'a:log4j-core 2.14.1 Critical · CVE-2021-44228 Not reviewed yet';
+// Stories 6.8 and 5.2: the map of the software, and each issue of it opens in Findings.
+const SOFTWARE_CELLS = [
+	'a:See the map',
+	'a:log4j-core 2.14.1 Critical · CVE-2021-44228 Not reviewed yet'
+];
 /** Software with its list and first detail loaded; `band` holds the error band's controls below admin. */
 function software(name: string, band?: string[]): Case {
 	const asOf = `As of ${clock(FAILING.last_success_at ?? '')} · registry.acme.internal`;
@@ -139,14 +151,14 @@ function software(name: string, band?: string[]): Case {
 		summary: '4 pieces of software.',
 		data: (user) => ({ user, software: null, tab: 'overview' }),
 		seed: (client) => seed(client, { connections: band ? [FAILING] : [] }),
-		controls: [...(band ?? []), ...EXPORT, ...rows, ...SOFTWARE_TABS, SOFTWARE_ISSUE],
+		controls: [...(band ?? []), ...EXPORT, ...rows, ...SOFTWARE_TABS, ...SOFTWARE_CELLS],
 		analystControls: [
 			...(band ? ['button:Try again', ...band] : []),
 			...EXPORT,
 			...rows,
 			...SOFTWARE_TABS,
 			'button:Check again',
-			SOFTWARE_ISSUE,
+			...SOFTWARE_CELLS,
 			'a:Review'
 		],
 		adminControls: [
@@ -156,7 +168,7 @@ function software(name: string, band?: string[]): Case {
 			'a:Add software',
 			...SOFTWARE_TABS,
 			'button:Check again',
-			SOFTWARE_ISSUE,
+			...SOFTWARE_CELLS,
 			'a:Review'
 		]
 	};
@@ -220,31 +232,6 @@ function reports(name: string, open: boolean): Case {
 		]
 	};
 }
-const READINGS = ['button:Graph', 'button:Table'];
-const EXPOSURE_ROWS = [
-	'a:payments-api 3.4.1 prod-eu-west · 4 copies Critical',
-	'a:billing 3.4.1 Last deployed 12 days ago Critical',
-	'a:See them in Software'
-];
-/** Tier by tier: the vulnerability, the package, the software and the place; then the zoom. */
-const MAP = [
-	'button:CVE-2021-44228',
-	'button:log4j-core 2.17.0',
-	'button:payments-api 3.4.1',
-	'button:billing 3.4.1',
-	'button:prod-eu-west/payments'
-];
-/** The map of a fingerprint: what is in it, the centre, the place and its copies. */
-const INSIDE = [
-	MAP[0],
-	'button:log4j-core 2.17.0',
-	'button:payments-api 3.4.1',
-	'button:prod-eu-west/payments',
-	...[1, 2, 3, 4].map((n) => `button:…${n}`)
-];
-const ZOOM = ['button:', 'button:', 'button:Fit'];
-const FINGERPRINT_ROW =
-	'a:log4j-core 2.17.0 Critical · Actively exploited · CVE-2021-44228 Not reviewed yet';
 /** An answer about a CVE that two pieces of software have, in one of the two readings. */
 function exposure(name: string, view: 'graph' | 'table', rows: string[]): Case {
 	const controls = [
@@ -321,13 +308,7 @@ const CASES: Case[] = [
 		controls: ['button:Ask a question ⌘K']
 	},
 	exposure('Exposure, a map', 'graph', [...EXPOSURE_ROWS, ...MAP, ...ZOOM]),
-	exposure('Exposure, a table', 'table', [
-		...['Software', 'Version', 'Deployed?', 'Where it runs', 'Copies', 'Severity', 'Review'].map(
-			(header) => `button:${header}`
-		),
-		'a:payments-api',
-		'a:billing'
-	]),
+	exposure('Exposure, a table', 'table', TABLE),
 	{
 		// The one lime action is Open software, as the answer is about it (EXPERIENCE Exposure).
 		...empty('Exposure', Exposure, 'What is in payments-api 3.4.1, and where does it run?'),

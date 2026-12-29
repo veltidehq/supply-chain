@@ -1,4 +1,4 @@
-// The stubbed server of the Exposure, map and palette search specs (Stories 6.3, 6.4, 6.6): answers for a CVE with 60 pieces of software, a package with 14 or 60, a fingerprint, the forms of a node and an ID without data, with their running state, pages, orders and neighbours, and each call that was sent.
+// The stubbed server of the Exposure, map and palette search specs (Stories 6.3, 6.4, 6.6): answers for a CVE with 60 pieces of software, a package with 14 or 60, one with 40 findings, a fingerprint, the forms of a node and an ID without data, with their running state, pages, orders and neighbours, and each call that was sent.
 import type { Page, Route } from '@playwright/test';
 import type { SoftwareRow } from '../src/lib/exposure/answer';
 import type { Answer } from '../src/lib/exposure/ask';
@@ -44,6 +44,16 @@ const MOCKED = NAMES.split(' ').map((name, n) => {
 });
 const RUNNING = Array.from({ length: 60 }, (_, n) =>
 	row(n + 1, `run-${String(n + 1).padStart(2, '0')}`, { copies: n < 40 ? 1 : 0 })
+);
+/** A package with 40 findings in two versions; 40 of its 60 pieces of software are deployed, and no page shows one with the second version. */
+export const DEEP = 'openssl@3.x';
+const OPENSSL = ['3.0.7', '3.0.8'].map((version) => ({ name: 'openssl', version, type: 'deb' }));
+const DEEP_FINDINGS = Array.from({ length: 40 }, (_, n) =>
+	finding(`d${n + 1}`, {
+		kev: false,
+		vulnerability_id: `CVE-2022-${1_001 + n}`,
+		package: OPENSSL[n % 2]
+	})
 );
 /** More copies in one place than a map draws at first. */
 const WIDE = row(80, 'wide', { copies: 30 });
@@ -173,11 +183,24 @@ function base(q: string): Answer {
 		answer.packages.push({ package: SHIM, software: 2, findings: 1 });
 		return answer;
 	}
+	if (q === DEEP) {
+		const rows = RUNNING.map((one) => ({
+			...one,
+			packages: [{ package: OPENSSL[0], findings: [at('d1')] }]
+		}));
+		return answerTo(q, {
+			kind: 'package',
+			rows,
+			findings: DEEP_FINDINGS,
+			counts: { packages: 2 },
+			answer: { packages: OPENSSL.map((one) => ({ package: one, software: 60, findings: 20 })) }
+		});
+	}
 	if (q === MANY) return answerTo(q, { kind: 'package', rows: RUNNING, findings: [finding('f1')] });
 	return answerTo(q, { rows: FLEET, findings: [FINDINGS[0]] });
 }
 
-/** A page of the software in the asked order; a cursor names its order, as the server's does. */
+/** A page of the software in the asked order, and one of the findings; a cursor names its order, as the server's does. */
 function answer(q: string, params: URLSearchParams): Answer | undefined {
 	const whole = base(q);
 	const node = params.get('select');
@@ -192,15 +215,15 @@ function answer(q: string, params: URLSearchParams): Answer | undefined {
 			software: { items: whole.software.items.slice(0, 5 - server.running), page: { total: 60 } }
 		};
 	}
-	if (q === LARGE) {
-		const from = Number(params.get('findings_cursor') ?? 0);
-		const { items } = whole.findings;
-		const next_cursor = from + 25 < items.length ? `${from + 25}` : undefined;
-		return {
-			...whole,
-			findings: { items: items.slice(from, from + 25), page: { total: items.length, next_cursor } }
-		};
-	}
+	const first = Number(params.get('findings_cursor') ?? 0);
+	const { items: issues } = whole.findings;
+	const findings = {
+		items: issues.slice(first, first + 25),
+		page: {
+			total: issues.length,
+			...(first + 25 < issues.length ? { next_cursor: `${first + 25}` } : {})
+		}
+	};
 	const [by, down] = [params.get('software_sort'), params.get('software_descending') === 'true'];
 	const rows = [...whole.software.items];
 	const copies = (one: (typeof rows)[number]) => one.places[0]?.copies ?? 0;
@@ -212,6 +235,7 @@ function answer(q: string, params: URLSearchParams): Answer | undefined {
 	const next = Number(from) + 25;
 	return {
 		...whole,
+		findings,
 		software: {
 			items: rows.slice(Number(from), next),
 			page: {

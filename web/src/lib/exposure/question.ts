@@ -15,9 +15,9 @@ export type ExposureState = {
 	view: Reading;
 	/** The ID of the selected software. */
 	software?: string;
-	/** The ID of the selected finding, of a fingerprint's answer. */
+	/** The ID of the selected finding: of a fingerprint's answer, or which row of the vulnerability `node` it is in a Table. */
 	issue?: string;
-	/** The selected node of the map that is neither of them: a vulnerability, a package, a place or a roll-up; or the form of any node, in the link of a step. */
+	/** The selected node of the map that is no software, and in a fingerprint's answer no finding: a vulnerability, a package, a place or a roll-up; or the form of any node, in the link of a step. */
 	node?: string;
 	/** The questions before this one, oldest first. */
 	from?: readonly string[];

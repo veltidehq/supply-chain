@@ -7,7 +7,7 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use crate::blackbox::{
-    TestResult, assert_log_holds_none,
+    TestResult, assert_log_holds_none, becomes_true,
     blast_radius::{QUERIES, findings, log4j, served, software},
     deployment::{A, fleet},
     findings::{checked, finding, place},
@@ -200,6 +200,9 @@ async fn questions_that_wait_for_a_turn_leave_the_database_to_others(
     // The waiting questions hold no transaction, and they read what is there when their turn comes.
     let held = "SELECT (SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() \
                 AND state = 'idle in transaction') = 4";
+    // A transaction is idle for a moment before its question starts Grype, so both must be true.
+    let started = becomes_true(Duration::from_secs(20), || Ok(grype.searched().len() >= 4))?;
+    assert!(started, "{:?}", grype.searched());
     until(&mut sql, held).await?;
     assert_eq!(grype.searched().len(), 4, "4 questions work at one time");
     checked(&mut sql, DB_VERSION, &[(2, A, false)]).await?;

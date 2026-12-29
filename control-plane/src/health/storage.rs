@@ -1,6 +1,6 @@
 //! Storage health (`GET /api/v1/health`): ledger and history size, database volume headroom, the
-//! month-partition runway (R9), a failed ledger checkpoint, what is wrong with the graph, and the latency
-//! of the blast-radius questions (NFR2).
+//! month-partition runway (R9), a failed ledger checkpoint, what is wrong with the graph, a failed read of the
+//! GitHub records, and the latency of the blast-radius questions (NFR2).
 
 use std::time::Duration;
 
@@ -12,7 +12,7 @@ use super::Error;
 use crate::{
     blastradius::{self, Latency},
     evidence::checkpoint::LastFailure,
-    graph,
+    feeds, graph,
 };
 
 const DEFAULT_WARN_PERCENT: f64 = 80.0;
@@ -170,6 +170,9 @@ impl Storage {
         }
         let mut connection = self.pool.acquire().await?;
         warnings.extend(graph::read_health(&mut connection).await?.warnings());
+        if let Some(message) = feeds::github::warning(&mut connection).await? {
+            warnings.push(models::HealthWarning::new("github_ids".to_owned(), message));
+        }
         let latency = self.latency.report();
         if let Some(message) = blastradius::latency_warning(&latency) {
             warnings.push(models::HealthWarning::new(

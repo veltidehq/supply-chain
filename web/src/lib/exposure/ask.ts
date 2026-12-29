@@ -22,7 +22,7 @@ export const PAGE_SIZE = 25;
 export type Order = { by: SortColumn; descending: boolean };
 export type AnswerPage = {
 	order?: Order;
-	/** Of the software, or of the findings: an answer shows a list of one of them. */
+	/** A cursor of one of the two lists: each list has its own pages. */
 	software?: string;
 	findings?: string;
 	/** Only the rows of one node, without pages: `software:<ID>`, `finding:<ID>` or a question. */
@@ -36,7 +36,13 @@ export const pageKey = (id: string, { order, software, findings, select }: Answe
 		'page',
 		id,
 		order ? `${order.by} ${order.descending}` : null,
-		select === undefined ? (software ?? findings ?? null) : `select ${select}`
+		select !== undefined
+			? `select ${select}`
+			: software !== undefined
+				? `software ${software}`
+				: findings !== undefined
+					? `findings ${findings}`
+					: null
 	] as const;
 
 const client = (fetch: Fetch) => createClient<paths>({ fetch: (request) => fetch(request) });

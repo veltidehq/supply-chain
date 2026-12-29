@@ -334,7 +334,13 @@ describe('packages and vulnerabilities', () => {
 		const lines = (one: ExposureMap) =>
 			one.edges.filter(({ from }) => from === VULNERABILITY).map(({ dashed }) => dashed);
 		expect(lines(map)).toEqual([false, true, true]);
+		expect(node(map, ids.package(versions[1]))?.label).toMatch(/, not deployed$/);
 		answer.counts.deployed = 2;
-		expect(lines(draw(answer))).toEqual([false, false, false]);
+		const cut = draw(answer);
+		expect(lines(cut)).toEqual([false, false, false]);
+		// The two of the software that does not run can be in the software that is not drawn (Story 6.8).
+		const states = versions.map((one) => node(cut, ids.package(one))?.label.split(', ').at(-1));
+		const undecided = 'Not known yet if it is deployed';
+		expect(states).toEqual(['deployed', undecided, undecided]);
 	});
 });

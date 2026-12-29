@@ -1,4 +1,4 @@
-<!-- The table reading of a fingerprint's answer (UX-DR23): its findings grouped by severity, actively exploited first, with the package they come from and the review status there. -->
+<!-- The findings of an answer as a table (UX-DR23, UX-DR34), grouped by severity: with the package they come from and the review status, which is that at the software of a fingerprint, else that of the whole finding. -->
 <script lang="ts">
 	import ExploitedText from '$lib/design/ExploitedText.svelte';
 	import SeverityMarker from '$lib/design/SeverityMarker.svelte';
@@ -16,6 +16,7 @@
 		rows,
 		selectedId,
 		complete,
+		busy = false,
 		label,
 		href
 	}: {
@@ -23,10 +24,13 @@
 		rows: FindingRow[];
 		selectedId?: string;
 		complete: boolean;
+		/** Another page loads; the rows are the last ones. */
+		busy?: boolean;
 		label: string;
-		href: (id: string) => string;
+		href: (row: FindingRow) => string;
 	} = $props();
 
+	const digest = $derived(answer.query.kind === 'digest');
 	const cell = 'px-4 py-table-cell-y align-top first:pl-detail-cell-x last:pr-detail-cell-x';
 	const HEADERS = [exposure.finding, exposure.package, issues.exploited, exposure.columns.review];
 </script>
@@ -40,7 +44,7 @@
 	class="overflow-x-auto border-b border-rule -outline-offset-2"
 	data-exposure-table
 >
-	<table class="w-full min-w-xl border-collapse text-left text-14">
+	<table class="w-full min-w-xl border-collapse text-left text-14" aria-busy={busy}>
 		<thead class="bg-paper text-13 text-text-2">
 			<tr>
 				{#each HEADERS as header (header)}
@@ -63,7 +67,8 @@
 						</span>
 					</th>
 				</tr>
-				{#each inGroup as { issue } (issue.id)}
+				{#each inGroup as row (row.issue.id)}
+					{@const { issue } = row}
 					{@const current = issue.id === selectedId}
 					<tr
 						class={[
@@ -75,7 +80,7 @@
 						<th scope="row" class={['font-mono text-13 font-normal', cell]}>
 							<!-- eslint-disable svelte/no-navigation-without-resolve -- the page passes a resolved path with its query -->
 							<a
-								href={href(issue.id)}
+								href={href(row)}
 								data-sveltekit-noscroll
 								data-sveltekit-keepfocus
 								aria-current={current ? 'true' : undefined}
@@ -95,7 +100,18 @@
 						<td class={cell}>
 							{#if issue.kev}<ExploitedText selected={current} />{:else}{exposure.no}{/if}
 						</td>
-						<td class={cell}><StatusChip status={statusAt(issue)} selected={current} /></td>
+						<td class={cell}>
+							{#if digest}
+								<StatusChip status={statusAt(issue)} selected={current} />
+							{:else}
+								<StatusChip
+									status={issue.triage_status}
+									mixed={issue.mixed}
+									places={issue.places}
+									selected={current}
+								/>
+							{/if}
+						</td>
 					</tr>
 				{/each}
 			</tbody>

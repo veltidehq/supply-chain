@@ -127,6 +127,8 @@ export const exposure = {
 	yes: 'Yes',
 	no: 'No',
 	notKnown: 'Not known',
+	/** Software that was not read, or that is not checked, decides it. */
+	notKnownYet: 'Not known yet',
 	morePlaces: (place: string, more: number): string =>
 		more === 0 ? place : `${place} and ${number(more)} more`,
 	noFindings: 'No known findings',
@@ -135,6 +137,9 @@ export const exposure = {
 		`${number(waiting)} of ${number(of)} not reviewed yet`,
 	allReviewed: (count: number): string => `All ${number(count)} reviewed`,
 	noRows: 'No findings in it.',
+	/** Under the software of an answer about a package. */
+	noneChecked: 'No known findings in the software that is checked.',
+	pagesOfFindings: 'Pages of findings',
 	/** Under a heading whose rows are not on this page. */
 	onLaterPages: 'They are on the next pages.',
 	next: 'Next row',

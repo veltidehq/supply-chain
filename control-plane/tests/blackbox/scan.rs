@@ -11,6 +11,7 @@ use super::{
     Server, TestResult,
     connections::body,
     database::Store,
+    github_ids::GITHUB_READ,
     grype_listing::GrypeListing,
     nanos,
     registry_image::Image,
@@ -62,6 +63,12 @@ db)
     if [ -f "$here/status.json" ]; then /bin/cat "$here/status.json"; else /bin/cat "$GRYPE_DB_CACHE_DIR/6/status.json"; fi ;;
   search)
     if [ "$GRYPE_DB_AUTO_UPDATE" != false ] || [ ! -d "$GRYPE_DB_CACHE_DIR/6" ]; then exit 8; fi
+    if [ "$3" = --provider ]; then
+      if [ "$GOGC" != 25 ]; then echo "ERROR no GOGC" >&2; exit 8; fi
+      while [ -f "$here/slow-github" ]; do /bin/sleep 0.2; done
+      if [ -f "$here/fail-github" ]; then echo "[0001] ERROR unable to read the records" >&2; exit 1; fi
+      /bin/cat "$here/github.json"; exit 0
+    fi
     while [ -f "$here/slow-search" ]; do /bin/sleep 0.2; done
     if [ -f "$here/fail-search" ]; then echo "[0001] ERROR unable to read the DB" >&2; exit 1; fi
     for word in "$@"; do
@@ -93,6 +100,8 @@ esac
         std::fs::write(&path, script)?;
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
         fake.output(SCAN_OUTPUT)?;
+        // A DB always has GitHub records; without one, each server would report a failed read.
+        fake.github(&[("GHSA-fake-fake-fake", &["CVE-1999-9999"])])?;
         let mut clean: serde_json::Value = serde_json::from_str(SCAN_OUTPUT)?;
         clean["matches"] = serde_json::json!([]);
         std::fs::write(fake.folder.join("clean.json"), clean.to_string())?;
@@ -149,10 +158,12 @@ esac
         Ok(())
     }
 
-    /// The argv of every `db search` so far.
+    /// The argv of every `db search` of a question so far.
     pub fn searched(&self) -> Vec<String> {
         let calls = self.calls().into_iter();
-        calls.filter(|call| call.starts_with("db search")).collect()
+        let of_a_question =
+            |call: &String| call.starts_with("db search") && call.as_str() != GITHUB_READ;
+        calls.filter(of_a_question).collect()
     }
 
     /// Makes every scan fail with `stderr`, or succeed again with None.

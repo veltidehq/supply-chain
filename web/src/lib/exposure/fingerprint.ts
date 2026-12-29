@@ -1,5 +1,5 @@
 // The findings of a fingerprint's answer as rows (UX-DR23): each with the review status at the software that the answer is centred on, in their severity groups.
-import type { FindingGroup, VendorClaim } from '$lib/issues/issues';
+import { statusAt, type FindingGroup, type VendorClaim } from '$lib/issues/issues';
 import { GROUP_WORDS, type SeverityGroup } from '$lib/messages/issues';
 import type { ReviewStatus } from '$lib/messages/catalogue';
 import { findingsAt, type SoftwareRow } from './answer';
@@ -22,6 +22,10 @@ export const findingRow = (
 	claims: VendorClaim[],
 	software: SoftwareRow | undefined
 ): FindingRow => ({ issue: { ...issue, artifact_status: statusIn(software, issue) }, claims });
+
+/** The finding that Review opens: the first that waits, else the first. */
+export const firstToReview = (rows: FindingRow[]): FindingRow | undefined =>
+	rows.find(({ issue }) => statusAt(issue) === 'untriaged') ?? rows[0];
 
 /** The rows of a page in the severity groups that it has; the server's order stays inside each. */
 export const byGroup = (rows: FindingRow[]): { group: SeverityGroup; rows: FindingRow[] }[] =>

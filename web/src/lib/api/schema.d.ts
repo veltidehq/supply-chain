@@ -890,7 +890,7 @@ export interface components {
             longest_ms: number;
         };
         HealthWarning: {
-            /** @description `headroom` (the database uses its warning share of the capacity), `partitions` (less than one month of partitions remains), `checkpoint` (the last ledger checkpoint attempt failed; the previous checkpoint stays in force), `graph` (a check found that the exposure graph differs from the inventory and findings, until a rebuild; a change waits for it for more than 15 minutes; or the check itself fails) or `blast_radius` (a blast-radius question of the last 24 hours failed or took 60 seconds or more, or the p50 or p95 of 20 or more questions is above its target). */
+            /** @description `headroom` (the database uses its warning share of the capacity), `partitions` (less than one month of partitions remains), `checkpoint` (the last ledger checkpoint attempt failed; the previous checkpoint stays in force), `graph` (a check found that the exposure graph differs from the inventory and findings, until a rebuild; a change waits for it for more than 15 minutes; or the check itself fails), `github_ids` (the last read of the GitHub records of the vulnerability database failed, so a CVE and its GitHub ID can give different answers; the read is tried again) or `blast_radius` (a blast-radius question of the last 24 hours failed or took 60 seconds or more, or the p50 or p95 of 20 or more questions is above its target). */
             code: string;
             message: string;
         };

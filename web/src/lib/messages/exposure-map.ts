@@ -33,6 +33,8 @@ export const exposureMap = {
 	notDeployed: software.notDeployedGroup,
 	deployedState: 'deployed',
 	notDeployedState: 'not deployed',
+	/** A package, while deployed software that is not on the map decides it. */
+	undecided: 'Not known yet if it is deployed',
 	exploitedState: 'actively exploited',
 	centre: 'Centre of the map',
 	/** The node that the reader moved the map from, and its place in the legend. */

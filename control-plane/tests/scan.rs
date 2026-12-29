@@ -185,11 +185,11 @@ async fn a_stored_sbom_gets_typed_findings_and_a_ledger_entry(superuser: PgPool)
     );
     let left: Vec<_> = std::fs::read_dir(&server.temp)?
         .flatten()
-        .filter(|entry| {
-            entry
-                .file_name()
-                .to_string_lossy()
-                .starts_with("supply-chain-grype-")
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        // The read of the GitHub records runs beside the scans, with a folder of its own.
+        .filter(|name| {
+            name.starts_with("supply-chain-grype-")
+                && !name.starts_with("supply-chain-grype-github-")
         })
         .collect();
     assert!(left.is_empty(), "the run folder is removed");

@@ -17,7 +17,7 @@ import {
 	tiers,
 	transform
 } from './exposure-map-page';
-import { CVE, DIGEST, MANY, MOCK, server, software } from './exposure-server';
+import { CVE, DEEP, DIGEST, MANY, MOCK, server, software } from './exposure-server';
 
 onTheMap();
 
@@ -55,6 +55,14 @@ test.describe('keys and views (AC 4)', () => {
 		await expect(inspector()).toContainText('payments-api');
 	});
 
+	test('a package says that nobody knows yet if it is deployed (Story 6.8)', async () => {
+		await open(DEEP);
+		await expect(node(/^openssl 3\.0\.7, Package, .*, deployed$/)).toBeVisible();
+		await expect(
+			node(/^openssl 3\.0\.8, Package, .*, Not known yet if it is deployed$/)
+		).toBeVisible();
+	});
+
 	test('a screen reader hears the node that is selected, not the software', async () => {
 		await open(MOCK);
 		await node(/^log4j-core /).focus();
@@ -72,6 +80,10 @@ test.describe('keys and views (AC 4)', () => {
 		await page.keyboard.press('-');
 		await expect.poll(scale).toBeCloseTo(first);
 		const zoom = page.getByRole('group', { name: 'Zoom' });
+		await zoom.getByRole('button', { name: 'Zoom in' }).click();
+		await expect.poll(scale).toBeCloseTo(first * 1.25);
+		await zoom.getByRole('button', { name: 'Zoom out' }).click();
+		await expect.poll(scale).toBeCloseTo(first);
 		await zoom.getByRole('button', { name: 'Zoom in' }).click();
 		await expect.poll(scale).toBeCloseTo(first * 1.25);
 		await zoom.getByRole('button', { name: 'Fit' }).click();
@@ -141,7 +153,9 @@ test.describe('keys and views (AC 4)', () => {
 		// A node that is no software comes back too, and the link to it can be shared.
 		await node(/^log4j-core /).focus();
 		await reading('Table');
-		await expect(page.locator('[data-exposure-row] [aria-current]')).toHaveText('checkout-web');
+		await expect(page.locator('[data-exposure-row] [aria-current]')).toHaveText(
+			'log4j-core 2.17.0'
+		);
 		await reading('Graph');
 		await expect(chosen()).toHaveAttribute('aria-label', /^log4j-core /);
 		await page.reload();

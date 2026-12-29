@@ -3,6 +3,7 @@
 //! folder with the latest `built`, and the previous one is kept.
 
 pub mod bundle;
+pub mod github;
 mod listing;
 mod schedule;
 pub mod search;
@@ -44,6 +45,12 @@ pub enum Error {
     Status(String),
     #[error("Grype's search output is not usable: {0}")]
     Search(String),
+    #[error("the free memory of the container is not readable: {0}")]
+    Memory(std::io::Error),
+    #[error(
+        "only {free_mib} MiB of the container's memory is free, less than the {needed_mib} MiB that it needs"
+    )]
+    LowMemory { free_mib: u64, needed_mib: u64 },
 }
 
 /// An activated Grype DB: its version and the folder that Grype gets as `GRYPE_DB_CACHE_DIR`.

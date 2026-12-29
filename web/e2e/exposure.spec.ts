@@ -4,6 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import {
 	CVE,
+	DEEP,
 	DIGEST,
 	GHSA,
 	LARGE,
@@ -43,7 +44,10 @@ test.beforeEach(async () => {
 });
 
 const words = () => page.locator('[data-answer-words]');
-const rows = () => page.locator('[data-exposure-row]');
+/** The findings and the packages of a Table have rows and pages of their own (`exposure-table.spec.ts`). */
+const under = ':is([data-table-findings], [data-table-packages]) *';
+const rows = () => page.locator(`[data-exposure-row]:not(${under})`);
+const pager = () => page.locator(`[data-pager]:not(${under})`);
 const current = () =>
 	page.locator('[data-exposure-row]:is([aria-current]), [data-exposure-row] [aria-current]');
 const inspector = () => page.locator('[data-inspector]');
@@ -92,7 +96,7 @@ test('the selection stays across Graph and Table and the pages; J and K move it'
 	await page.keyboard.press('k');
 	await expect(current()).toHaveText('app-02');
 	// The next page does not have it, and the inspector keeps it.
-	await page.locator('[data-pager]').getByRole('button', { name: 'Next' }).click();
+	await pager().getByRole('button', { name: 'Next' }).click();
 	await expect(rows().first()).toContainText('app-26');
 	await expect(inspector()).toContainText('app-02');
 	await reading('Graph').click();
@@ -102,30 +106,30 @@ test('the selection stays across Graph and Table and the pages; J and K move it'
 
 test('a header sorts the whole answer; another order starts on its first page', async () => {
 	await page.goto(`/exposure?q=${CVE}&view=table`);
-	const header = (name: string) => page.getByRole('columnheader', { name });
+	const header = (name: string) => page.getByRole('columnheader', { name, exact: true });
 	await expect(rows()).toHaveCount(25);
 	await page.getByRole('button', { name: 'Copies' }).click();
 	await expect(header('Copies')).toHaveAttribute('aria-sort', 'descending');
 	await expect(rows().first()).toContainText('app-03');
-	await page.locator('[data-pager]').getByRole('button', { name: 'Next' }).click();
-	await expect(page.locator('[data-pager]')).toContainText('26–50 of 60 · page 2 of 3');
+	await pager().getByRole('button', { name: 'Next' }).click();
+	await expect(pager()).toContainText('26–50 of 60 · page 2 of 3');
 	await page.getByRole('button', { name: 'Software', exact: true }).click();
 	await expect(header('Software')).toHaveAttribute('aria-sort', 'ascending');
 	await expect(header('Copies')).not.toHaveAttribute('aria-sort', /./);
-	await expect(page.locator('[data-pager]')).toContainText('page 1 of 3');
+	await expect(pager()).toContainText('page 1 of 3');
 	await page.getByRole('button', { name: 'Software', exact: true }).click();
 	await expect(rows().first()).toContainText('app-60');
 	expect(server.calls.filter((call) => call.startsWith('ask'))).toHaveLength(1);
 	// The answer is gone: the page asks the question again and keeps the order.
 	server.refuse = 404;
-	await page.locator('[data-pager]').getByRole('button', { name: 'Next' }).click();
+	await pager().getByRole('button', { name: 'Next' }).click();
 	await expect.poll(() => server.calls.filter((call) => call.startsWith('ask')).length).toBe(2);
 	await expect(rows().first()).toContainText('app-60');
 	await expect(words()).toHaveText(ANSWER);
 	// The server refuses the cursor: the same order starts on its first page.
 	server.refuse = 400;
-	await page.locator('[data-pager]').getByRole('button', { name: 'Next' }).click();
-	await expect(page.locator('[data-pager]')).toContainText('page 1 of 3');
+	await pager().getByRole('button', { name: 'Next' }).click();
+	await expect(pager()).toContainText('page 1 of 3');
 	await expect(rows().first()).toContainText('app-60');
 	// Another failure shows no rows of another page under this order.
 	server.refuse = 500;
@@ -200,7 +204,7 @@ test('the findings of a fingerprint have pages, and the selected one stays in th
 	const row = page.locator('[data-issue-row]');
 	await row.nth(1).click();
 	await expect(inspector()).toContainText('CVE-2020-1002');
-	await page.locator('[data-pager]').getByRole('button', { name: 'Next' }).click();
+	await pager().getByRole('button', { name: 'Next' }).click();
 	await expect(row).toHaveCount(5);
 	await expect(row.first()).toContainText('CVE-2020-1026');
 	await expect(inspector()).toContainText('CVE-2020-1002');
@@ -244,7 +248,7 @@ test('below 1024px the list, then the detail with Back; nothing scrolls sideways
 			page.evaluate(
 				() => document.documentElement.scrollWidth - document.documentElement.clientWidth
 			);
-		for (const path of [`q=${CVE}`, `q=${CVE}&view=table`, `q=${DIGEST}`, `q=${UNKNOWN}`, '']) {
+		for (const path of [`q=${CVE}`, `q=${DEEP}&view=table`, `q=${DIGEST}`, `q=${UNKNOWN}`, '']) {
 			await page.goto(`/exposure?${path}`);
 			await expect(page.locator('[data-answer]')).toBeVisible();
 			await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
@@ -267,6 +271,7 @@ test('every state passes axe in Light and Dark', async () => {
 		for (const path of [
 			`q=${CVE}`,
 			`q=${CVE}&view=table`,
+			`q=${DEEP}&view=table&node=package:deb/openssl@3.0.8`,
 			`q=${DIGEST}`,
 			`q=${DIGEST}&view=table`,
 			`q=${UNKNOWN}`,

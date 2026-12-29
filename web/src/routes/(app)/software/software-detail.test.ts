@@ -327,7 +327,12 @@ describe('the Packages cell end-of-life line (Story 4.9)', () => {
 });
 
 describe('where it runs (Story 3.5)', () => {
-	const where = (html: string) => text(section(html, 'data-where-it-runs').split('</section>')[0]);
+	const where = (html: string) => {
+		const words = text(section(html, 'data-where-it-runs').split('</section>')[0]);
+		// The link of Story 6.8 ends the cell in every state.
+		expect(words).toMatch(/ See the map$/);
+		return words.replace(/ See the map$/, '');
+	};
 	const location = (cluster: string, copies: number, ended?: string) => ({
 		cluster_id: GHCR,
 		cluster,
@@ -340,6 +345,16 @@ describe('where it runs (Story 3.5)', () => {
 		ended_at: ended
 	});
 	const reported = { list: { ...LIST, deployment: { deployed: 1, not_deployed: 3 } } };
+
+	test('See the map opens Exposure with this software as the centre (Story 6.8)', () => {
+		const link = (detail: ArtifactDetail) =>
+			section(softwareView(auditor, { detail }), 'data-where-it-runs').match(
+				/<a\s[^>]*data-see-map/
+			)?.[0];
+		const named = { ...DETAIL, name: 'acme/payments-api' };
+		const href = `href="/exposure?q=software:acme/payments-api@${DETAIL.digest}"`;
+		expect(link(named)).toContain(href);
+	});
 
 	test('where it runs lists each location as a path', () => {
 		const running = {

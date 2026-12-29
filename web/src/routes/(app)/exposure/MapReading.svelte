@@ -264,6 +264,7 @@
 			{open}
 			{answer}
 			{only}
+			marked
 		/>
 	{:else}
 		<AnswerInspector {answer} {row} {finding} {reviewer} {now} marked {only} />

@@ -11,6 +11,7 @@
 		pageSize,
 		next,
 		onNext,
+		label = pager.label,
 		cursor = $bindable(),
 		visited = $bindable([])
 	}: {
@@ -22,6 +23,8 @@
 		next?: string;
 		/** Goes on in place of the pager, where `next` alone would skip rows (a reviewed Findings page). */
 		onNext?: () => void;
+		/** Its name, where a page has two of them. */
+		label?: string;
 		/** The cursor of the page shown; undefined for the first. */
 		cursor?: string;
 		/** The cursors of the pages before this one; bound only where a key turns the page too. */
@@ -54,7 +57,7 @@
 
 {#if total > 0}
 	<nav
-		aria-label={pager.label}
+		aria-label={label}
 		class="flex items-center gap-3 border-t border-rule px-list-gutter py-3 text-14 text-text-2"
 		data-pager
 	>

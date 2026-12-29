@@ -18,6 +18,7 @@ use crate::blackbox::{
         sources::SCOPE_RECORDS,
     },
     database::Store,
+    github_ids::read_of,
     records_stub::BASELINE_MINIMUM,
     reeval::{enumerated, fleet_syft, full_run, run_becomes, run_row, selected, sorted},
     scan::FakeGrype,
@@ -51,6 +52,8 @@ async fn an_admin_import_activates_every_component_together(superuser: PgPool) -
     let state = feed_state(&mut sql, &server).await?;
     assert_eq!(state["grype"], json!([imports.first_db]), "{state}");
     assert_eq!(state["folders"], json!([imports.first_db]), "{state}");
+    // The GitHub records of an imported DB are read too (Story 6.8).
+    read_of(&mut sql, &imports.first_db).await?;
     let sources: Vec<&str> = state["snapshots"]
         .as_array()
         .into_iter()

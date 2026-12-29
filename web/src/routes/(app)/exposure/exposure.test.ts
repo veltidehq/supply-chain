@@ -7,7 +7,17 @@ import { pageKey } from '$lib/exposure/ask';
 import { limeFills } from '$lib/theme/lime';
 import { section } from '../home-fixtures';
 import { answerTo, at, CVE, DIGEST, finding, row, software } from './exposure-fixtures';
-import { admin, auditor, caveats, failing, rows, said, view, words } from './exposure-view';
+import {
+	admin,
+	auditor,
+	caveats,
+	failing,
+	rows,
+	said,
+	softwarePart,
+	view,
+	words
+} from './exposure-view';
 
 describe('an answer', () => {
 	const answer = answerTo(CVE, { counts: { software: 14, deployed: 9, not_deployed: 5 } });
@@ -42,7 +52,8 @@ describe('an answer', () => {
 
 	test('the table has the same rows, sortable headers and what it does not list', () => {
 		const html = view(CVE, answer, { view: 'table' });
-		const headers = [...html.matchAll(/<th scope="col"[^>]*>([\s\S]*?)<\/th>/g)];
+		const table = softwarePart(html);
+		const headers = [...table.matchAll(/<th scope="col"[^>]*>([\s\S]*?)<\/th>/g)];
 		expect(headers.map((header) => text(header[1]))).toEqual([
 			'Software',
 			'Version',
@@ -53,7 +64,7 @@ describe('an answer', () => {
 			'Review'
 		]);
 		expect(headers.every((header) => header[1].includes('<button'))).toBe(true);
-		expect(rows(html)).toEqual([
+		expect(rows(table)).toEqual([
 			'payments-api 3.4.1 Yes prod-eu-west/payments/payments-api 4 Critical Not reviewed yet',
 			'billing 3.4.1 No Last deployed 12 days ago 0 Critical Not reviewed yet'
 		]);
@@ -155,7 +166,7 @@ describe('an answer', () => {
 		expect(said(list)).toContain('We don’t know where it runs');
 		expect(list).not.toContain('data-split');
 		expect(text(list)).not.toMatch(/Not deployed|Last deployed/);
-		expect(rows(view(CVE, unknown, { view: 'table' }))).toEqual([
+		expect(rows(softwarePart(view(CVE, unknown, { view: 'table' })))).toEqual([
 			'app 3.4.1 Not known Not known Not known Critical Not reviewed yet'
 		]);
 	});

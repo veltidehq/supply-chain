@@ -1,7 +1,7 @@
 //! `grype db search --vuln <ID>` (N5): the records of the Grype DB that name affected packages for an ID.
 //! Grype does not resolve aliases; each record lists its own. Supply Chain never reads the DB itself.
 
-use std::time::Duration;
+use std::{path::Path, time::Duration};
 
 use serde::{Deserialize, de::IgnoredAny};
 use serde_json::Value;
@@ -104,6 +104,15 @@ fn parse(bytes: &[u8]) -> Result<Option<Found>, serde_json::Error> {
     Ok(Some(found))
 }
 
+/// `db_env` for a search. The import checked the DB; hashing it again would take 2 s more for each question.
+pub(super) fn search_env(database: &Database, home: &Path) -> Vec<(String, String)> {
+    let mut env = db_env(&database.folder, home);
+    for name in ["GRYPE_DB_AUTO_UPDATE", "GRYPE_DB_VALIDATE_BY_HASH_ON_START"] {
+        env.push((name.to_owned(), "false".to_owned()));
+    }
+    env
+}
+
 impl Feeds {
     /// What `database` says about `ids`; None when it has no affected package for any of them.
     pub async fn search(
@@ -117,11 +126,7 @@ impl Feeds {
             .map(str::to_owned)
             .to_vec();
         args.extend(ids.iter().flat_map(|id| ["--vuln".to_owned(), id.clone()]));
-        let mut env = db_env(&database.folder, folder.path());
-        // The import checked the DB; hashing it again would take 2 s more for each question.
-        for name in ["GRYPE_DB_AUTO_UPDATE", "GRYPE_DB_VALIDATE_BY_HASH_ON_START"] {
-            env.push((name.to_owned(), "false".to_owned()));
-        }
+        let env = search_env(database, folder.path());
         let output = tools::run(tools::Invocation {
             program: &self.grype,
             args,

@@ -9,7 +9,7 @@
 	import Pager from '$lib/design/Pager.svelte';
 	import Surface from '$lib/design/Surface.svelte';
 	import { errorMessage } from '$lib/envelope';
-	import { answeredAt, shown, spokenWords, type SoftwareRow } from '$lib/exposure/answer';
+	import { answeredAt, shown, spokenWords } from '$lib/exposure/answer';
 	import { askAgain, PAGE_SIZE, questionQuery } from '$lib/exposure/ask';
 	import { formIn, stepWords } from '$lib/exposure/centre';
 	import { mapState } from '$lib/exposure/map-state.svelte';
@@ -17,6 +17,7 @@
 	import { nearby } from '$lib/exposure/near.svelte';
 	import { digestIn, type ExposureState } from '$lib/exposure/question';
 	import { answerRows, type Kept } from '$lib/exposure/selection.svelte';
+	import { tableRows } from '$lib/exposure/table-rows.svelte';
 	import { questionWords, subject } from '$lib/exposure/question-words';
 	import { shell } from '$lib/messages/catalogue';
 	import { exposure } from '$lib/messages/exposure';
@@ -47,6 +48,7 @@
 	const answer = $derived('answer' in view ? view.answer : undefined);
 	const complete = $derived(view.kind === 'answer');
 	const digest = $derived(answer?.query.kind === 'digest');
+	const now = $derived(answer ? Date.parse(answeredAt(answer)) : 0);
 
 	const rows = answerRows(() => ({ url: data, answer, complete }));
 	const route = moves(() => ({ url: data }));
@@ -77,7 +79,16 @@
 				}
 			: undefined
 	);
-	const node = $derived(map.drawing?.named ? map.drawing.node : undefined);
+	const more = tableRows(() => ({
+		url: data,
+		answer,
+		complete,
+		software: rows.software,
+		node: rows.node,
+		reading: rows.reading,
+		now
+	}));
+	const node = $derived(map.drawing?.named ? map.drawing.node : more.node);
 
 	const selectedId = $derived(digest ? finding?.issue.id : row?.software.id);
 	// A link can name a row that the answer does not have: then the first one shows, and nothing is open.
@@ -88,7 +99,6 @@
 		if (digest) return finding && `${finding.issue.package.name} ${finding.issue.package.version}`;
 		return row && title(row.software);
 	});
-	const now = $derived(answer ? Date.parse(answeredAt(answer)) : 0);
 	const asked = $derived(data.q ? questionWords(data.q, answer) : exposure.purpose);
 
 	const announcer = getAnnouncer();
@@ -99,27 +109,33 @@
 	});
 
 	const selecting = (id: string): Partial<ExposureState> => ({
-		...(digest ? { issue: id } : { software: id }),
+		...(digest ? { issue: id } : { software: id, issue: undefined }),
 		node: undefined
 	});
-	const select = (id: string) => link({ ...data, ...selecting(id) });
+	const href = (change: Partial<ExposureState>) => link({ ...data, ...change });
+	const select = (id: string) => href(selecting(id));
 	const unpinned = { software: undefined, issue: undefined, node: undefined };
 
 	/** Selects a node of the map; its row can be of a page that the list does not show. */
 	function choose(change: Partial<ExposureState>, of: Kept) {
 		const id = of.row?.software.id ?? of.finding?.issue.id;
 		if (id) rows.keep(id, of);
-		return route.go(change);
+		// Only the Table says which finding of a vulnerability it is.
+		return route.go(digest ? change : { issue: undefined, ...change });
 	}
 
 	/** The rows of the page, as `J` and `K` go through them. */
 	function step(by: 1 | -1) {
-		const ids = digest
+		if (more.pending) return;
+		const first = digest
 			? rows.findings.map(({ issue }) => issue.id)
 			: rows.software.map((one) => one.software.id);
-		const at = selectedId === undefined ? -1 : ids.indexOf(selectedId);
-		const id = ids[at + by];
-		if (id) void route.go(selecting(id));
+		const all = [...first.map((id) => ({ id, to: selecting(id) })), ...more.stops];
+		const at = all.findIndex(({ id }) => id === (more.selectedId ?? selectedId));
+		// A selected finding of another page of them: on from the start of the page that shows.
+		const away = at < 0 && more.selectedId !== undefined;
+		const next = away ? all[first.length + Math.min(by, 0)] : all[at + by];
+		if (next) void route.go(next.to);
 	}
 	onDestroy(
 		registerActions([
@@ -175,17 +191,15 @@
 	{/if}
 {/snippet}
 
-{#snippet inside(centre: SoftwareRow)}
-	{#if answer}<PackagesInside {answer} row={centre} without={near.packages?.page.total} />{/if}
-{/snippet}
-
 {#snippet column()}
 	{#if answer}
 		{#if digest}
 			<FindingColumn {answer} rows={rows.findings} {selectedId} {complete} href={select} />
 			{@render pager()}
 			{#if centre && centre.places.length > 0}<RunningPlaces places={centre.places} />{/if}
-			{#if centre}{@render inside(centre)}{/if}
+			{#if centre}
+				<PackagesInside {answer} row={centre} without={near.packages?.page.total} />
+			{/if}
 		{:else}
 			<SoftwareColumn {answer} rows={rows.software} {selectedId} {complete} {now} href={select} />
 			{@render pager()}
@@ -240,20 +254,20 @@
 		{#if table && hasRows}
 			<TableReading
 				{answer}
-				software={rows.software}
-				findings={rows.findings}
-				{selectedId}
+				{rows}
+				{more}
+				{row}
+				{finding}
+				{near}
 				{complete}
-				order={rows.order}
-				sort={rows.sort}
-				busy={rows.busy}
 				label={asked}
+				{reviewer}
 				{now}
-				href={select}
+				{select}
+				{href}
 				{pager}
 			/>
-		{/if}
-		{#if map.drawing}
+		{:else if map.drawing}
 			<MapReading
 				{answer}
 				drawing={map.drawing}
@@ -277,21 +291,6 @@
 			</div>
 		{:else}
 			<AnswerInspector {answer} {row} {finding} {reviewer} {now} />
-		{/if}
-		{#if table && centre && (digest || answer.query.kind === 'place')}
-			<!-- What the map has beside the rows of the table. -->
-			{#if centre.places.length > 0}
-				<RunningPlaces
-					places={digest
-						? centre.places
-						: [{ ...centre.places[0], copies: answer.counts.copies ?? 0 }]}
-					copies={near.copies?.copies}
-				/>
-			{/if}
-			{#if digest}{@render inside(centre)}{/if}
-			{#if near.failure}
-				<InlineError message={near.failure.message} onRetry={near.failure.retry} />
-			{/if}
 		{/if}
 		{#if answer.unmatched_places.length > 0}
 			<RunningPlaces places={answer.unmatched_places} />

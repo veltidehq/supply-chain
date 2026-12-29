@@ -61,3 +61,5 @@ export const rows = (html: string) =>
 	[...html.matchAll(/<(a|tr)\b[^>]*data-exposure-row[^>]*>([\s\S]*?)<\/\1>/g)].map((m) =>
 		text(m[2])
 	);
+/** The Table without the findings and the packages under its software (Story 6.8). */
+export const softwarePart = (html: string) => html.split('data-table-findings')[0];

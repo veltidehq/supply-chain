@@ -356,6 +356,16 @@ elsewhere is accepted.
   no scan runs; each artifact reports "no vulnerability database — import a feed bundle", a
   coverage gap, never zero findings. An offline feed bundle carries the data across and its import
   activates it (next section).
+- **GitHub IDs:** after a new DB is active, by update or by bundle, the control plane reads its GitHub
+  records one time (`grype db search --provider github`), beside the scans, and stores which CVE each one
+  names. So a CVE and its GitHub ID give the same exposure answer. The read takes 1.1 to
+  1.6 GiB of the container's memory and 240 MB of the scratch folder. Alone it takes about five minutes; with the
+  default size, beside four Syft and four Grype runs, it took 17 minutes, and the container used 2.0 GiB of its
+  5 GiB at most. It starts only when 2.5 GiB of the memory limit is free, and stops itself when less than 512 MiB
+  is left, so it does not take the memory of Syft and Grype. When it fails, the IDs of the previous DB stay in use, `GET /api/v1/health` has the warning
+  `github_ids` with the reason, and the control plane tries again after 1 min, doubling to at most 1 h. If the
+  warning stays with "MiB of the container's memory is free", raise `control-plane.resources.limits.memory`
+  or lower `control-plane.sbom.workers` and `control-plane.scan.workers`.
 - **KEV and EPSS enrichment:** in connected mode, at start and then every
   `control-plane.enrichment.updateInterval` (default `6h`), the control plane fetches the CISA KEV
   catalogue (`https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json`)

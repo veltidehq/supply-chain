@@ -44,7 +44,8 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            (manifest, scope manifest, the five sources, the signed tar; Story 4.5);
                            bundle/import/: `POST /api/v1/feed-bundles`, the trusted keys, the not-newer
                            rule and the one-transaction activation of a bundle (Story 4.6);
-                           search.rs: `grype db search`, the records of an ID that no finding has (Story 6.2)
+                           search.rs: `grype db search`, the records of an ID that no finding has (Story 6.2);
+                           github.rs: the CVE of each GitHub record, read one time for each DB (Story 6.8)
   src/scan/                the scan job: Grype's one fixed call on a stored SBOM, typed findings with
                            their aliases, `scan.completed` (Story 2.4); on a new DB, resolved findings and
                            `scan.reevaluated` (Story 4.2); grype/cvss.rs: each finding's CVSS from the Grype
@@ -91,7 +92,7 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
   src/print/               printed reports: the Typst run, the fonts, the shared look `report.typ` and its typed blocks
                            (Story 6.5; evidence packs reuse it, Epic 9)
   src/tools/               runs pinned CLIs (Syft, Grype, cosign, Typst) with a cleared environment, a timeout,
-                           stderr capture and a run folder
+                           stderr capture and a run folder; memory.rs: the free memory of the container (Story 6.8)
   src/signing/             cosign `sign-blob` with a key and offline `verify-blob`, with a strict check of
                            the Sigstore bundle file (Story 4.5; checkpoints 4.11, packs 9.4); key.rs: the
                            mounted signing key, imported once at start, and the trusted public keys (Story 4.11)
@@ -110,7 +111,7 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            is gen:api output
   migrations/              forward-only sqlx migrations (`supply-chain migrate`, Helm hook Job); the
                            `evidence` schema: ledger, `enable_history`, month partitions; `inventory`,
-                           `feeds`, `scan` (with `scan.backlog()`, the pipeline backlog, Story 2.5),
+                           `feeds` (with the GitHub IDs, Story 6.8), `scan` (with `scan.backlog()`, the pipeline backlog, Story 2.5),
                            `agentgw` (clusters, token hashes, the CA, running containers, heartbeats and
                            their transport), `reeval` (runs and their selection; with
                            `inventory.sbom_match_keys`, `scan.resolved_findings` and the
@@ -148,7 +149,8 @@ web/                       SvelteKit SPA (adapter-static, SSR off), Tailwind v4,
                            answer in words, and the summary of a finding on Home and Findings (Story 6.3); map.ts: the
                            model of the map, answer-map.ts and software-map.ts make it, map-rows.ts reads the
                            roll-ups, map-state.svelte.ts holds both for the page, map-layout.ts places the nodes, with the zoom and the arrow keys (Story 6.4);
-                           centre.ts: the forms of a node and what a step names, place-map.ts, neighbours.ts, near.svelte.ts: what no answer holds, drawing.ts: the
+                           table-rows.svelte.ts: the findings and packages under the software of a Table, list-pages.svelte.ts: the pages of
+                           one list (Story 6.8); centre.ts: the forms of a node and what a step names, place-map.ts, neighbours.ts, near.svelte.ts: what no answer holds, drawing.ts: the
                            map with its selection and "Came from here", moves.svelte.ts: the moves, the trail and Back,
                            selection.svelte.ts: the rows of the page and the selected one (Story 6.6)
   src/lib/software/        the Software calls, query keys and the words of its rows and detail

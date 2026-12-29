@@ -41,6 +41,20 @@ export type Drawn = {
 	copiesTotal?: number;
 };
 
+/** Whether a package is in deployed software of `read`; undefined before an agent reported, and while deployed software that was not read decides it. */
+export function packageRuns(answer: Answer, read: SoftwareRow[]) {
+	const known = reported(answer);
+	const runs = read.filter(isDeployed);
+	const all = runs.length >= (answer.counts.deployed ?? 0);
+	return (one: AnswerPackage['package']): boolean | undefined => {
+		if (!known) return undefined;
+		const key = packageKey(one);
+		if (runs.some((row) => row.packages.some((other) => packageKey(other.package) === key)))
+			return true;
+		return all ? false : undefined;
+	};
+}
+
 /** `centred`: the answer is about one node of the map, which is its centre. */
 export function answerMap(
 	answer: Answer,
@@ -60,12 +74,7 @@ export function answerMap(
 
 	const contains = (key: string) => (row: SoftwareRow) =>
 		row.packages.some((one) => packageKey(one.package) === key);
-	/** Whether the package is in deployed software; undefined while undrawn software decides it. */
-	const packageRuns = (key: string): boolean | undefined => {
-		if (!known) return undefined;
-		if (runs.some(contains(key))) return true;
-		return hiddenRuns > 0 ? undefined : false;
-	};
+	const running = packageRuns(answer, drawn.software);
 
 	// The packages of drawn software come first, in its order: software that comes later moves none of them out.
 	const byKey = new Map(answer.packages.map((one) => [packageKey(one.package), one]));
@@ -92,7 +101,7 @@ export function answerMap(
 		const key = packageKey(entry);
 		const to = shownPackages.has(key) ? ids.package(entry) : ids.more('packages');
 		if (shownPackages.has(key) || hiddenPackages > 0)
-			edges.add(ids.vulnerability(vulnerability), to, packageRuns(key) === false);
+			edges.add(ids.vulnerability(vulnerability), to, running(entry) === false);
 	};
 	for (const one of drawn.findings) affects(one.vulnerability_id, one.package);
 	// One vulnerability can have more findings than are read: the software and the packages name the others.
@@ -106,6 +115,7 @@ export function answerMap(
 
 	const allChecked = drawn.software.every((row) => row.software.state === 'checked');
 	for (const entry of packages) {
+		const runs = running(entry.package);
 		const none = entry.findings === 0 && allChecked ? [exposure.noFindings] : [];
 		nodes.push(
 			packageNode(
@@ -114,9 +124,10 @@ export function answerMap(
 				[
 					exposureMap.inSoftwareLabel(entry.software),
 					...none,
-					...(known ? [] : [exposure.whereUnknown])
+					...(known ? [] : [exposure.whereUnknown]),
+					...(known && runs === undefined ? [exposureMap.undecided] : [])
 				],
-				packageRuns(packageKey(entry.package))
+				runs
 			)
 		);
 	}

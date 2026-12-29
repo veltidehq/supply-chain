@@ -1,6 +1,7 @@
 //! Tools capability: runs a pinned CLI (Syft, Grype, cosign) with a cleared environment, a timeout and stderr capture.
 
 mod folder;
+pub mod memory;
 
 pub use folder::{RunFolder, steady, sweep};
 
@@ -28,8 +29,8 @@ pub struct Invocation<'a> {
     pub workdir: &'a Path,
 }
 
-/// A successful run: everything on stdout (stderr matters only on a failure), the time to spawn
-/// the process and the time from the spawn call to its exit (the per-run cost, ARCH28 R11).
+/// A successful run: everything on stdout, empty after `run_into` (stderr matters only on a failure), the
+/// time to spawn the process and the time from the spawn call to its exit (the per-run cost, ARCH28 R11).
 #[derive(Debug)]
 pub struct Output {
     pub stdout: Vec<u8>,
@@ -51,6 +52,16 @@ pub enum Error {
 
 /// Runs the tool to its exit; past the timeout, or when the future is dropped, the tool is killed.
 pub async fn run(invocation: Invocation<'_>) -> Result<Output, Error> {
+    execute(invocation, Stdio::piped()).await
+}
+
+/// `run` with stdout in the new file `path`, for an output that is too large for the memory.
+pub async fn run_into(invocation: Invocation<'_>, path: &Path) -> Result<Output, Error> {
+    let file = std::fs::File::create_new(path).map_err(Error::Io)?;
+    execute(invocation, file.into()).await
+}
+
+async fn execute(invocation: Invocation<'_>, stdout: Stdio) -> Result<Output, Error> {
     let started = Instant::now();
     let mut child = Command::new(invocation.program)
         .args(&invocation.args)
@@ -58,7 +69,7 @@ pub async fn run(invocation: Invocation<'_>) -> Result<Output, Error> {
         .envs(invocation.env.iter().map(|(name, value)| (name, value)))
         .current_dir(invocation.workdir)
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
+        .stdout(stdout)
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()

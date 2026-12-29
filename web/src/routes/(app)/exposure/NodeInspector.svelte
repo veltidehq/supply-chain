@@ -1,4 +1,4 @@
-<!-- The inspector of a map node that is neither a piece of software nor a finding (UX-DR23): a vulnerability, a package, a place or a roll-up. Only Review, of a vulnerability, is lime. -->
+<!-- The inspector of a node of the map, also as a row of the Table, that is neither a piece of software nor a finding (UX-DR23): a vulnerability, a package, a place or a roll-up. Only Review, of a vulnerability, is lime. -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import ExploitedText from '$lib/design/ExploitedText.svelte';
@@ -6,6 +6,7 @@
 	import StatusChip from '$lib/design/StatusChip.svelte';
 	import { isDeployed, type SoftwareRow } from '$lib/exposure/answer';
 	import { packageKey, placeKey, TIER_LIMIT, type MapNode, type Opens } from '$lib/exposure/map';
+	import { packageFindings } from '$lib/exposure/table-rows.svelte';
 	import type { VendorClaim } from '$lib/issues/issues';
 	import { exposure } from '$lib/messages/exposure';
 	import { exposureMap } from '$lib/messages/exposure-map';
@@ -19,15 +20,17 @@
 	let {
 		node,
 		rows,
-		all,
+		all = true,
 		claims,
 		centre,
 		reviewer,
 		partly,
-		opening,
+		opening = false,
 		open,
 		answer,
-		only
+		only,
+		marked = false,
+		chosen
 	}: {
 		node: MapNode;
 		answer: Answer;
@@ -35,24 +38,31 @@
 		only?: string;
 		/** The software on the map. */
 		rows: SoftwareRow[];
-		/** The map has all deployed software of the answer. */
-		all: boolean;
+		/** The map has all deployed software of the answer; only a place needs it. */
+		all?: boolean;
 		claims: Record<string, VendorClaim[]>;
 		/** The ID of the software that a fingerprint's answer is about. */
 		centre?: string;
 		reviewer: boolean;
 		/** Which findings of the answer were read, when that is not all of them. */
 		partly?: { read: number; total: number };
-		opening: boolean;
-		open: (opens: Opens) => void;
+		opening?: boolean;
+		/** Of a roll-up. */
+		open?: (opens: Opens) => void;
+		/** The map shows it: with its mark, its actions and how we know. */
+		marked?: boolean;
+		/** The ID of the finding that the Table has selected: a node can have several. */
+		chosen?: string;
 	} = $props();
 
 	const SHOWN = 5;
 	const subject = $derived(node.subject);
 	const findings = $derived(subject.kind === 'vulnerability' ? subject.findings : []);
-	/** Review opens the first finding that waits, as for a piece of software. */
+	/** Review opens the row that is selected in the Table, else the first finding that waits, as for a piece of software. */
 	const finding = $derived(
-		findings.find((one) => one.triage_status === 'untriaged') ?? findings[0]
+		findings.find((one) => one.id === chosen) ??
+			findings.find((one) => one.triage_status === 'untriaged') ??
+			findings[0]
 	);
 	const waiting = $derived(findings.filter((one) => one.triage_status === 'untriaged').length);
 	const same = $derived(findings.every((one) => one.triage_status === finding?.triage_status));
@@ -84,7 +94,7 @@
 		type="button"
 		class="inline-flex min-h-button-height w-fit items-center rounded-sm border-b border-chip-hover bg-chip px-4 font-medium text-text hover:bg-chip-hover"
 		aria-busy={opening || undefined}
-		onclick={() => open(opens)}
+		onclick={() => open?.(opens)}
 		data-open-more
 	>
 		{exposureMap.show(Math.min(TIER_LIMIT, hidden))}
@@ -117,7 +127,7 @@
 		>
 			{node.name}
 			{#if node.version}<span class="font-normal text-text-3">{node.version}</span>{/if}
-			<span class="ml-auto font-sans"><MapSelected /></span>
+			{#if marked}<span class="ml-auto font-sans"><MapSelected /></span>{/if}
 		</h2>
 		{#if finding?.sentence}
 			<p class="max-w-[58ch] text-15 wrap-anywhere text-text-2">{finding.sentence.text}</p>
@@ -176,6 +186,8 @@
 					{@render term(exposureMap.type, subject.entry.package.type)}
 					{#if subject.entry.findings > 0}
 						{@render term(exposure.findings, exposure.openFindingsShort(subject.entry.findings))}
+					{:else if !marked}
+						{@render term(exposure.findings, packageFindings(answer, subject.entry))}
 					{:else if rows.every((row) => row.software.state === 'checked')}
 						{@render term(exposure.findings, exposure.noFindings)}
 					{/if}
@@ -224,7 +236,7 @@
 				<p class="max-w-[58ch] text-14 text-text-2">{exposureMap.onlyDrawn}</p>
 			{/if}
 		{/if}
-		{#if !finding}<CentreActions {answer} {only} centre={node.centre} />{/if}
+		{#if !finding && marked}<CentreActions {answer} {only} centre={node.centre} />{/if}
 	</div>
 	{#if finding}
 		<WhatToDo
@@ -238,7 +250,7 @@
 			{reviewer}
 			lime="review"
 			{status}
-			{answer}
+			answer={marked ? answer : undefined}
 			{only}
 			centre={node.centre}
 		/>

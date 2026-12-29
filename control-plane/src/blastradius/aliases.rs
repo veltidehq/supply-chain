@@ -100,8 +100,8 @@ impl Aliases {
                 && (cves.peek().is_none() || cves.any(|cve| self.ids.contains(cve))))
     }
 
-    /// Joins what the findings in scope and the OSV records say, and gives the key IDs of the findings
-    /// that the question is about.
+    /// Joins what the findings in scope, the OSV records and the GitHub records of the Grype DB say, and
+    /// gives the key IDs of the findings that the question is about.
     pub async fn read(&mut self, sql: &mut PgConnection) -> sqlx::Result<Vec<String>> {
         let mut records = Vec::new();
         for _ in 0..ROUNDS {
@@ -111,7 +111,9 @@ impl Aliases {
                  JOIN inventory.artifacts a ON a.id = f.artifact_id \
                  WHERE {IN_SCOPE} AND f.aliases && $1 UNION ALL \
                  SELECT NULL, o.keys FROM enrichment.osv_records o \
-                 WHERE o.keys && $1 AND o.withdrawn IS NULL"
+                 WHERE o.keys && $1 AND o.withdrawn IS NULL UNION ALL \
+                 SELECT NULL, ARRAY[g.id, g.cve] FROM feeds.github_ids g \
+                 WHERE g.id = ANY ($1) OR g.cve = ANY ($1)"
             )))
             .bind(ids)
             .persistent(false)

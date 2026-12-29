@@ -75,6 +75,7 @@ mod feed_runs;
 mod feed_sources;
 mod feed_updates;
 mod feeds;
+mod github_ids;
 mod grants;
 mod graph_check;
 mod graph_neighbours;

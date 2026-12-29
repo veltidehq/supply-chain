@@ -5,12 +5,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
-use sqlx::{PgConnection, PgPool, query_as};
+use sqlx::{PgConnection, PgPool, query_as, query_scalar};
 
 use crate::blackbox::{
     Server, TestResult,
     connections::body,
     database::Store,
+    github_ids::read_of,
     grype_listing::GrypeListing,
     reeval::{run_becomes, run_row, version},
     registry_image::Image,
@@ -135,6 +136,13 @@ async fn a_re_evaluation_stores_what_one_grype_run_on_each_sbom_gives(
         ("full", cases, Some(0))
     );
     let after_run = findings(&mut sql).await?;
+    // The real output of the read of the GitHub records gives the join (Story 6.8).
+    read_of(&mut sql, &b).await?;
+    let named: Option<String> =
+        query_scalar("SELECT cve FROM feeds.github_ids WHERE id = 'GHSA-4g8c-wm8x-jfhw'")
+            .fetch_optional(&mut sql)
+            .await?;
+    assert_eq!(named.as_deref(), Some("CVE-2025-24970"));
 
     // Another instance that never had A: one Grype run on each SBOM alone, on B.
     let alone = scanned_on(&superuser, "reevalalone", B, DB_B, &sboms).await?;
