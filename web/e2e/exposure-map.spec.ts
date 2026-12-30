@@ -178,6 +178,9 @@ test.describe('roll-ups (AC 3)', () => {
 		await expect(inspector()).toContainText('run-31 (workload)');
 		await reading('Table');
 		await expect(page.locator('[data-exposure-map]')).toHaveCount(0);
+		// The place has no row in the Table, so no other row is selected for it.
+		await expect(inspector()).toContainText('run-31 (workload)');
+		await expect(page.locator('[data-exposure-row] [aria-current]')).toHaveCount(0);
 		await reading('Graph');
 		await expect(chosen()).toHaveAttribute('aria-label', /run-31, Where it runs/);
 	});

@@ -148,6 +148,7 @@ impl BlastRadius {
             searched = Some((found, database.version));
         }
         let (id, ids) = (aliases.id(), aliases.ids());
+        let (asked, others) = aliases.not_covered();
         let stored = match searched {
             Some((found, version)) if keys.is_empty() => issues::Stored {
                 description: found.description,
@@ -158,6 +159,7 @@ impl BlastRadius {
         };
         let known = issues::vulnerability(sql, &id, &ids, stored.described()).await?;
         operation.update(|answer| {
+            answer.not_covered(&asked, &others);
             answer.ids = ids;
             answer.vulnerability = Some(known);
         });

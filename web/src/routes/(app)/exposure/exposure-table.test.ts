@@ -7,7 +7,17 @@ import { ids } from '$lib/exposure/map';
 import { CLAIM } from '$lib/issues/vendor-claim-fixture';
 import { section } from '../home-fixtures';
 import { answerTo, at, CVE, finding, row, software } from './exposure-fixtures';
-import { admin, failing, rows, softwarePart, view, type Url } from './exposure-view';
+import {
+	admin,
+	chosen,
+	failing,
+	heading,
+	inspected,
+	rows,
+	softwarePart,
+	view,
+	type Url
+} from './exposure-view';
 
 const PACKAGE = 'log4j-core@2.x';
 const SHIM = { name: 'shim', version: '1.4', type: 'java-archive' };
@@ -41,13 +51,6 @@ const part = (html: string, name: 'findings' | 'packages') => {
 	const from = section(html, `data-table-${name}`);
 	return from.slice(0, from.indexOf('</section>'));
 };
-const heading = (html: string) => text(html.match(/<h2[\s\S]*?<\/h2>/)?.[0] ?? '');
-/** The text of each selected row, and the title of the inspector. */
-const chosen = (html: string) =>
-	[...html.matchAll(/<a [^>]*aria-current="true"[^>]*>([\s\S]*?)<\/a>/g)].map((one) =>
-		text(one[1])
-	);
-const inspected = (html: string) => heading(section(html, 'data-inspector'));
 
 describe('under the software', () => {
 	const html = table(answer);

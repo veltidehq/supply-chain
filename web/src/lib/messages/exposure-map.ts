@@ -96,6 +96,8 @@ export const exposureMap = {
 		`From the first ${number(read)} of the ${number(total)} findings of this answer.`,
 	onlyDrawn:
 		'Only the software on the map is counted here. Open “more” in Software to see the rest.',
+	/** The same under the Table. */
+	onlyRead: 'Not all software of this answer was read, so more of it can run there.',
 	hidden: {
 		vulnerabilities: 'Vulnerabilities of the answer that are not on the map yet.',
 		packages: 'Packages of the answer that are not on the map yet.',

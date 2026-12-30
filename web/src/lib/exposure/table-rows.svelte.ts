@@ -5,11 +5,11 @@ import { unchecked, type SoftwareRow } from './answer';
 import { packageRuns } from './answer-map';
 import type { Answer } from './ask';
 import { formIn, namesPackage } from './centre';
-import { draw, type Asked } from './drawing';
+import { draw, type Asked, type MapInput } from './drawing';
 import { byGroup, findingRows, firstToReview, type FindingRow } from './fingerprint';
 import { listPages } from './list-pages.svelte';
 import { ids, packageKey, type AnswerPackage } from './map';
-import { firstRows, withFinding } from './map-rows';
+import { firstRows, withFinding, type Rows } from './map-rows';
 import type { ExposureState } from './question';
 
 /** A row that `J` and `K` go to, with what its link changes in the URL. */
@@ -24,6 +24,9 @@ type Input = {
 	node?: Asked;
 	/** Those rows are still read. */
 	reading: boolean;
+	/** What the map has beside the answer, and the rows that it read. */
+	near: MapInput['near'] & { reading: boolean };
+	rowsOf: (answer: Answer) => Rows;
 	now: number;
 };
 
@@ -54,7 +57,17 @@ export function packageFindings(
 }
 
 export function tableRows(input: () => Input) {
-	const { url, answer, complete, software, node: named, reading, now } = $derived(input());
+	const {
+		url,
+		answer,
+		complete,
+		software,
+		node: named,
+		reading,
+		near,
+		rowsOf,
+		now
+	} = $derived(input());
 	/** The answer while its Table has these rows: the map of a place or a fingerprint has other ones. */
 	const of = $derived(
 		url.view === 'table' &&
@@ -102,6 +115,23 @@ export function tableRows(input: () => Input) {
 		const node = { text, found: named?.found };
 		return draw({ answer: of, node, near: {}, now }, withFinding(firstRows(of), finding));
 	});
+	/** The answer while the URL names a node that perhaps has no row: each finding and each listed package has one. */
+	const beside = $derived(
+		url.view === 'table' &&
+			complete &&
+			answer !== undefined &&
+			answer.software.items.length > 0 &&
+			url.node !== undefined &&
+			!['vulnerability', 'software'].includes(formIn(url.node)?.kind ?? '') &&
+			entry === undefined
+			? answer
+			: undefined
+	);
+	const apart = $derived.by(() => {
+		if (!beside) return undefined;
+		const shown = draw({ answer: beside, node: named, near, now }, rowsOf(beside));
+		return shown.named ? shown : undefined;
+	});
 	const runs = $derived.by(() => {
 		if (!of) return () => undefined;
 		const { items } = of.software;
@@ -140,15 +170,21 @@ export function tableRows(input: () => Input) {
 		get selectedId() {
 			return finding?.issue.id ?? (entry && ids.package(entry.package));
 		},
-		/** The selected node as the map draws it, and the rows that it is drawn from. */
+		/** The selected node as the map draws it, and the rows that it is drawn from; a roll-up is only on the map. */
 		get node() {
-			return drawing?.node;
+			const node = (drawing ?? apart)?.node;
+			return node && ['more', 'rest'].includes(node.subject.kind) ? undefined : node;
 		},
 		get drawn() {
-			return drawing?.rows;
+			return (drawing ?? apart)?.rows;
 		},
-		/** The selected finding is still read. */
+		/** The selected node has no row, so no row is selected in its place. */
+		get apart() {
+			return apart !== undefined;
+		},
+		/** The selected finding or node is still read. */
 		get pending() {
+			if (beside) return !apart && (reading || near.reading);
 			return reading && asked === 'vulnerability' && finding === undefined;
 		},
 		get stops() {

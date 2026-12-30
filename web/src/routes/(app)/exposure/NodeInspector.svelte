@@ -233,7 +233,9 @@
 				</p>
 			{/if}
 			{#if (subject.kind === 'place' || subject.kind === 'copies' || subject.kind === 'copy') && !all}
-				<p class="max-w-[58ch] text-14 text-text-2">{exposureMap.onlyDrawn}</p>
+				<p class="max-w-[58ch] text-14 text-text-2">
+					{marked ? exposureMap.onlyDrawn : exposureMap.onlyRead}
+				</p>
 			{/if}
 		{/if}
 		{#if !finding && marked}<CentreActions {answer} {only} centre={node.centre} />{/if}

@@ -93,7 +93,7 @@ export function answerRows(input: () => Input) {
 			return form === 'software' ? url.node : `software:${url.software}`;
 		if (asksFinding && !findingHere && issues.page.next_cursor)
 			return form === 'vulnerability' ? url.node : `finding:${url.issue}`;
-		if (!table && !digest && url.node && form && form !== 'software' && isLater(answer, url.node))
+		if (!digest && url.node && form && form !== 'software' && isLater(answer, url.node))
 			return url.node;
 		return undefined;
 	});

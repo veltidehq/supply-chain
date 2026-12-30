@@ -4,7 +4,7 @@
 	import InlineError from '$lib/design/InlineError.svelte';
 	import Pager from '$lib/design/Pager.svelte';
 	import { errorMessage } from '$lib/envelope';
-	import { unchecked, type SoftwareRow } from '$lib/exposure/answer';
+	import { isDeployed, reported, unchecked, type SoftwareRow } from '$lib/exposure/answer';
 	import { PAGE_SIZE, type Answer } from '$lib/exposure/ask';
 	import type { FindingRow } from '$lib/exposure/fingerprint';
 	import type { nearby } from '$lib/exposure/near.svelte';
@@ -60,6 +60,11 @@
 	const digest = $derived(answer.query.kind === 'digest');
 	const centre = $derived(
 		digest || answer.query.kind === 'place' ? answer.software.items[0] : undefined
+	);
+	/** All deployed software was read, so what runs at a place is known. */
+	const all = $derived(
+		!reported(answer) ||
+			(more.drawn?.software ?? []).filter(isDeployed).length >= (answer.counts.deployed ?? 0)
 	);
 	const elsewhere = $derived(more.selectedId !== undefined || more.pending);
 </script>
@@ -143,11 +148,13 @@
 		/>
 	</section>
 {/if}
-{#if more.node && more.drawn}
+{#if more.node && more.node.subject.kind !== 'software' && more.drawn}
 	<NodeInspector
 		{answer}
 		node={more.node}
 		rows={more.drawn.software}
+		{all}
+		centre={digest ? centre?.software.id : undefined}
 		claims={more.drawn.claims}
 		partly={more.drawn.issues.next
 			? { read: more.drawn.issues.read, total: answer.counts.findings }

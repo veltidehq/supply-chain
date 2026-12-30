@@ -73,6 +73,29 @@ fn unmatched_there(others: &[Unmatched]) -> Option<String> {
     ))
 }
 
+/// How many CVEs of an advisory its caveat names.
+const NAMED_CVES: usize = 20;
+
+/// "The records about ELSA-2021-5206 name vulnerabilities that this answer does not cover: …"
+/// NOTE: the web app finds this caveat by "that this answer does not cover:" (`lib/exposure/answer.ts`).
+fn advisory(id: &str, cves: &[String]) -> Option<String> {
+    let named = cves.iter().take(NAMED_CVES).cloned().collect::<Vec<_>>();
+    let more = match cves.len().saturating_sub(NAMED_CVES) {
+        0 => String::new(),
+        more => format!(" and {more} more"),
+    };
+    let (what, them, each) = match cves.len() {
+        0 => return None,
+        1 => ("a vulnerability", "it", "it"),
+        _ => ("vulnerabilities", "them", "each one"),
+    };
+    Some(format!(
+        "The records about {id} name {what} that this answer does not cover: {}{more}. Other software can \
+         have {them}, so ask about {each} too.",
+        named.join(", ")
+    ))
+}
+
 /// The part of a list that a response has.
 #[derive(Clone, Copy, Debug)]
 pub struct Range {
@@ -152,6 +175,11 @@ impl Answer {
         self.provenance.caveats.push(caveat);
     }
 
+    /// The caveat of an advisory for several CVEs: a zero about it is no zero about them.
+    pub fn not_covered(&mut self, id: &str, cves: &[String]) {
+        self.provenance.caveats.extend(advisory(id, cves));
+    }
+
     /// The caveats of a place: whether software in scope runs there, and the containers that match none.
     pub fn at_place(&mut self, nothing: bool, others: &[Unmatched]) {
         if nothing && self.reported {
@@ -222,36 +250,4 @@ impl Answer {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_caveat_of_a_place_counts_every_container_that_matches_nothing() {
-        let of = |names: &[(&str, i64)]| {
-            let others: Vec<Unmatched> = (names.iter())
-                .map(|(name, copies)| Unmatched {
-                    container: (*name).to_owned(),
-                    image: "x".to_owned(),
-                    copies: *copies,
-                })
-                .collect();
-            unmatched_there(&others)
-        };
-        assert_eq!(of(&[]), None);
-        assert_eq!(
-            of(&[("proxy", 1)]).as_deref(),
-            Some(
-                "1 container there matches no software in scope, so what is in it is not known: proxy (x)."
-            )
-        );
-        let seven: Vec<_> = ["a", "b", "c", "d", "e", "f", "g"]
-            .map(|name| (name, 2))
-            .into();
-        assert_eq!(
-            of(&seven).as_deref(),
-            Some(
-                "14 containers there match no software in scope, so what is in them is not known: a (x), b (x), c (x), d (x), e (x) and 2 more."
-            )
-        );
-    }
-}
+mod tests;

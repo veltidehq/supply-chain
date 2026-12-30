@@ -1,4 +1,5 @@
 // The map of an answer as the page holds it (UX-DR23), so that a look at the Table keeps what the roll-ups read.
+import type { Answer } from './ask';
 import { draw, type Drawing, type MapInput } from './drawing';
 import { firstRows, type Rows } from './map-rows';
 
@@ -20,6 +21,8 @@ export function mapState(input: () => (MapInput & { waiting: boolean }) | undefi
 		get drawing() {
 			return drawing;
 		},
-		keep: (rows: Rows) => void (read = rows)
+		keep: (rows: Rows) => void (read = rows),
+		/** What was read of `answer`, also while the Table shows. */
+		rowsOf: (answer: Answer): Rows => (read?.of === answer.id ? read : firstRows(answer))
 	};
 }

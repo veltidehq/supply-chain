@@ -101,6 +101,16 @@ describe('the answer in words', () => {
 		expect(why('Another caveat.')).toBe(zero);
 	});
 
+	test('a zero about an advisory says that it does not cover the vulnerabilities that it names', () => {
+		const caveats = [
+			'The records about ELSA-1 name vulnerabilities that this answer does not cover: CVE-1, CVE-2. Other software can have them, so ask about each one too.'
+		];
+		expect(words(answerTo('ELSA-1', { rows: [], findings: [], caveats }))).toMatch(
+			/^No software has it — .* But this ID names other vulnerabilities, which this answer does not cover\. See them below\.$/
+		);
+		expect(words(answerTo('ELSA-1', { caveats }))).not.toContain('But this ID');
+	});
+
 	test('a fingerprint: its findings, where it runs, the packages, the other sources', () => {
 		const findings = [finding('a'), finding('b', { severity: 'low', kev: false })];
 		const one = row(1, 'payments-api', { copies: 4 });

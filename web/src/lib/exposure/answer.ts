@@ -88,7 +88,7 @@ export function sentences(answer: Answer): string[] {
 			progress.total,
 			percent(progress.total, provenance.coverage.in_scope)
 		);
-		const why = answer.query.kind === 'package' ? whyNobody(provenance.caveats) : undefined;
+		const why = whyNobody(answer.query.kind, provenance.caveats);
 		return why ? [zero, why] : [zero];
 	}
 	return [
@@ -99,8 +99,13 @@ export function sentences(answer: Answer): string[] {
 	];
 }
 
-/** Why no software has the package. NOTE: the server says it only as a caveat (`paths.rs`), which also stays on the page. */
-function whyNobody(caveats: string[]): string | undefined {
+/** Why no software has the package, or what a zero about an advisory leaves out. NOTE: the server says it only as a caveat (`paths.rs`, `answer.rs`), which also stays on the page. */
+function whyNobody(kind: Answer['query']['kind'], caveats: string[]): string | undefined {
+	if (kind === 'vulnerability')
+		return caveats.some((caveat) => caveat.includes(' that this answer does not cover: '))
+			? exposure.advisoryOnly
+			: undefined;
+	if (kind !== 'package') return undefined;
 	if (
 		caveats.some((caveat) => /^No software in scope has a package with this name\.$/.test(caveat))
 	)

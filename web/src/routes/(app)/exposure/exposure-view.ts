@@ -63,3 +63,10 @@ export const rows = (html: string) =>
 	);
 /** The Table without the findings and the packages under its software (Story 6.8). */
 export const softwarePart = (html: string) => html.split('data-table-findings')[0];
+export const heading = (html: string) => text(html.match(/<h2[\s\S]*?<\/h2>/)?.[0] ?? '');
+/** The text of each selected row, and the title of the inspector. */
+export const chosen = (html: string) =>
+	[...html.matchAll(/<a [^>]*aria-current="true"[^>]*>([\s\S]*?)<\/a>/g)].map((one) =>
+		text(one[1])
+	);
+export const inspected = (html: string) => heading(section(html, 'data-inspector'));

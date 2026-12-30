@@ -59,6 +59,9 @@ export const exposure = {
 	/** The coverage-scoped zero. */
 	nobody: (checked: number, percent: number): string =>
 		`No software has it — across the ${pieces(checked)} we’ve checked (${percent}%).`,
+	/** After the zero of an advisory that names several vulnerabilities; the caveat has their IDs. */
+	advisoryOnly:
+		'But this ID names other vulnerabilities, which this answer does not cover. See them below.',
 	noSuchPackage: 'No software has a package with this name. Check the spelling.',
 	otherVersions: (versions: string): string =>
 		`Your software has this package only in other versions: ${versions}.`,

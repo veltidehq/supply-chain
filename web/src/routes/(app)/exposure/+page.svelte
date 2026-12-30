@@ -60,9 +60,6 @@
 	const mapped = $derived(!table && complete && hasRows);
 	/** The map has a centre of its own, so no row of the list is selected before the reader chooses one. */
 	const centred = $derived(mapped && !digest && formIn(data.q) !== undefined);
-	const row = $derived(rows.row ?? (centred ? undefined : rows.software[0]));
-	const finding = $derived(rows.finding ?? (table ? rows.findings[0] : undefined));
-
 	const drawn = $derived(mapped ? answer : undefined);
 	const near = nearby(() => (complete && hasRows ? answer : undefined));
 	const map = mapState(() =>
@@ -86,8 +83,18 @@
 		software: rows.software,
 		node: rows.node,
 		reading: rows.reading,
+		near,
+		rowsOf: map.rowsOf,
 		now
 	}));
+	/** The first row stands in only while nothing else is selected. */
+	const elsewhere = $derived(more.apart || more.pending);
+	const row = $derived(
+		elsewhere ? undefined : (rows.row ?? (centred ? undefined : rows.software[0]))
+	);
+	const finding = $derived(
+		elsewhere ? undefined : (rows.finding ?? (table ? rows.findings[0] : undefined))
+	);
 	const node = $derived(map.drawing?.named ? map.drawing.node : more.node);
 
 	const selectedId = $derived(digest ? finding?.issue.id : row?.software.id);

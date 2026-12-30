@@ -22,6 +22,8 @@ pub struct Aliases {
     /// The asked ID as typed and in the cases that databases use.
     asked: Vec<String>,
     ids: BTreeSet<String>,
+    /// The CVEs of the records of the question that name several, which join none.
+    several: BTreeSet<String>,
 }
 
 fn is_cve(id: &str) -> bool {
@@ -39,6 +41,7 @@ impl Aliases {
         Self {
             asked: cases,
             ids: BTreeSet::new(),
+            several: BTreeSet::new(),
         }
     }
 
@@ -68,6 +71,19 @@ impl Aliases {
             .any(|asked| asked.eq_ignore_ascii_case(id))
     }
 
+    /// The asked ID as its records write it, with the CVEs of an advisory that the question does not cover;
+    /// none when a CVE is asked.
+    pub fn not_covered(&self) -> (String, Vec<String>) {
+        let asked = (self.ids.iter().find(|id| self.is_asked(id)))
+            .or(self.asked.first())
+            .cloned()
+            .unwrap_or_default();
+        if self.asked.iter().any(|id| is_cve(id)) {
+            return (asked, Vec::new());
+        }
+        (asked, self.several.difference(&self.ids).cloned().collect())
+    }
+
     /// Joins the IDs of `records`; true when that gave a new one.
     pub fn join(&mut self, records: &[Record]) -> bool {
         let known = self.ids.clone();
@@ -84,8 +100,13 @@ impl Aliases {
             // Through another alias, only a record of a CVE that is already known, or of none.
             let through = ids.iter().any(|id| known.contains(id))
                 && (!has_cve || cves.iter().all(|cve| known.contains(*cve)));
-            if cves.len() <= 1 && (direct || through) {
+            if !direct && !through {
+                continue;
+            }
+            if cves.len() <= 1 {
                 self.ids.extend(ids.iter().cloned());
+            } else {
+                self.several.extend(cves.into_iter().cloned());
             }
         }
         self.ids.len() > known.len()
@@ -185,10 +206,25 @@ mod tests {
         let whole = joined("elsa-2021-1", &shared);
         assert_eq!(whole.ids(), ["ELSA-2021-1"]);
         assert_eq!(whole.id(), "ELSA-2021-1");
+        let cves = |of: &[&str]| of.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
+        let two = cves(&["CVE-2021-0001", "CVE-2021-0002"]);
+        assert_eq!(whole.not_covered(), ("ELSA-2021-1".to_owned(), two.clone()));
+        assert!(one.not_covered().1.is_empty(), "a CVE covers itself");
         // The ID that both CVEs share is a question about both.
         let both = joined("GHSA-aaaa-aaaa-aaaa", &shared);
         assert_eq!(both.ids().len(), 3);
         assert_eq!(both.id(), "GHSA-aaaa-aaaa-aaaa");
+        assert!(both.not_covered().1.is_empty(), "it answers for both");
+
+        // One record joins a CVE and another names two: the caveat is about the asked ID and the other CVE.
+        let mixed = [advisory.clone(), record(&["CVE-2021-0001", "ELSA-2021-1"])];
+        let mixed = joined("elsa-2021-1", &mixed);
+        assert_eq!(mixed.id(), "CVE-2021-0001");
+        let rest = cves(&["CVE-2021-0002"]);
+        assert_eq!(mixed.not_covered(), ("ELSA-2021-1".to_owned(), rest));
+        // The advisory can be another ID of the asked one.
+        let chain = [record(&["ELSA-2021-1", "GHSA-bbbb-bbbb-bbbb"]), advisory];
+        assert_eq!(joined("GHSA-bbbb-bbbb-bbbb", &chain).not_covered().1, two);
     }
 
     #[test]

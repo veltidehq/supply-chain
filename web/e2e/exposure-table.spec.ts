@@ -90,6 +90,23 @@ test('the Table has the findings and the packages under the software, with one s
 	await expect(current()).toHaveText('openssl 3.0.7');
 });
 
+test('a package of a fingerprint has no row in the Table: none is selected, and J starts at the first', async () => {
+	await page.goto(`/exposure?q=${DIGEST}`);
+	await node(/^log4j-core /).focus();
+	await expect(chosen()).toHaveAttribute('aria-label', /^log4j-core /);
+	await reading('Table');
+	await expect(inspector().getByRole('heading').first()).toContainText('log4j-core');
+	await expect(current()).toHaveCount(0);
+	await page.keyboard.press('k');
+	await expect(current()).toHaveCount(0);
+	await reading('Graph');
+	await expect(chosen()).toHaveAttribute('aria-label', /^log4j-core /);
+	await reading('Table');
+	await page.keyboard.press('j');
+	await expect(current()).toHaveCount(1);
+	await expect(page).toHaveURL(/issue=/);
+});
+
 test('See the map in Software opens Exposure with that software as the centre', async () => {
 	const { software: listed } = row(1, 'payments-api', { copies: 4 });
 	const detail = {
