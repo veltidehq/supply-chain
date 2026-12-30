@@ -40,7 +40,7 @@ fn table(rows: Vec<Vec<Cell>>) -> Block {
     })
 }
 
-fn severity(level: SeverityGroup, word: &str) -> Cell {
+fn severity(level: Severity, word: &str) -> Cell {
     vec![Line::Severity {
         level,
         word: word.to_owned(),
@@ -63,7 +63,7 @@ async fn a_long_table_has_its_header_and_the_footer_on_each_page() {
             Line::Text(format!("app-{n:03}")),
             Line::Mono(format!("sha256:{}", "9f2c41ab".repeat(8))),
         ];
-        vec![name, severity(SeverityGroup::High, "High")]
+        vec![name, severity(Severity::High, "High")]
     });
     let blocks = [table(rows.collect())];
     for (paper, size) in [
@@ -119,7 +119,7 @@ async fn a_name_never_runs_as_typst_markup() {
         ];
         blocks.push(Block::Paragraph(text.to_owned()));
         blocks.push(Block::Facts(vec![(Label::new(text, text), lines.clone())]));
-        blocks.push(table(vec![vec![lines, severity(SeverityGroup::Low, text)]]));
+        blocks.push(table(vec![vec![lines, severity(Severity::Low, text)]]));
     }
     let pages = printed(&blocks, ExportPaper::A4).await;
     let all: String = pages.iter().map(|page| page.text.as_str()).collect();
@@ -135,13 +135,12 @@ async fn a_name_never_runs_as_typst_markup() {
 async fn a_severity_has_its_word_its_bars_and_its_colour() {
     const QUIET: &str = "#555555";
     let levels = [
-        (SeverityGroup::Critical, "Critical", 4, "#9A4A2E"),
-        (SeverityGroup::High, "High", 3, "#855A14"),
-        (SeverityGroup::Medium, "Medium", 2, "#4A5E6B"),
-        (SeverityGroup::Low, "Low", 1, "#1F3B33"),
-        (SeverityGroup::Negligible, "Negligible", 0, QUIET),
-        (SeverityGroup::Unrated, "Unrated", 0, QUIET),
-        (SeverityGroup::Licence, "Licences", 0, QUIET),
+        (Severity::Critical, "Critical", 4, "#9A4A2E"),
+        (Severity::High, "High", 3, "#855A14"),
+        (Severity::Medium, "Medium", 2, "#4A5E6B"),
+        (Severity::Low, "Low", 1, "#1F3B33"),
+        (Severity::Negligible, "Negligible", 0, QUIET),
+        (Severity::Unrated, "Unrated", 0, QUIET),
     ];
     let rows =
         levels.map(|(level, word, ..)| vec![vec![Line::Mono("ID".into())], severity(level, word)]);
@@ -160,9 +159,9 @@ async fn a_severity_has_its_word_its_bars_and_its_colour() {
             .rev()
             .take_while(|one| one.font.is_empty())
             .collect();
-        // The bars of a level that is not known have only an edge, and a licence has no level.
+        // The bars of a level that is not known have only an edge.
         let filled = match level {
-            SeverityGroup::Unrated | SeverityGroup::Licence => 0,
+            Severity::Unrated => 0,
             _ => 4,
         };
         assert_eq!(bars.len(), filled, "{word}");

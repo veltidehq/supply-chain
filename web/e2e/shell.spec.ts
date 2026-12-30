@@ -41,7 +41,16 @@ const isDark = (page: Page) =>
 	page.evaluate(() => document.documentElement.classList.contains('dark'));
 
 /** No issue needs attention, so each nav item has its plain name; home.spec.ts covers the Findings badge. */
-const GROUPS = { licence: 0, critical: 0, high: 0, medium: 0, low: 0, negligible: 0, unrated: 0 };
+const GROUPS = {
+	exploited: 0,
+	licence: 0,
+	critical: 0,
+	high: 0,
+	medium: 0,
+	low: 0,
+	negligible: 0,
+	unrated: 0
+};
 const STATUSES = { untriaged: 0, not_affected: 0, mitigated: 0, accepted: 0, fix_planned: 0 };
 const NO_ISSUES = {
 	items: [],
@@ -49,7 +58,6 @@ const NO_ISSUES = {
 		total: 0,
 		counts: {
 			groups: GROUPS,
-			exploited: 0,
 			statuses: STATUSES,
 			open: 0,
 			reviewed: 0,

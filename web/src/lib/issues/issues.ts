@@ -55,6 +55,7 @@ export const findingKey = (issue: FindingGroup) =>
 		'detail',
 		issue.id,
 		issue.group,
+		issue.severity,
 		issue.kev,
 		issue.places,
 		issue.details?.epss?.value
@@ -78,8 +79,8 @@ export const statusAt = (issue: FindingGroup): FindingGroup['triage_status'] =>
 export const selected = (rows: FindingGroup[], id: string | null): FindingGroup | undefined =>
 	rows.find((row) => row.id === id) ?? rows[0];
 
-const HIDDEN_AT_ZERO: readonly SeverityGroup[] = ['licence', 'negligible', 'unrated'];
-/** Whether Home and Findings show a group with this count: Licences, Negligible and Not rated yet only above 0 (UX-DR11). */
+const HIDDEN_AT_ZERO: readonly SeverityGroup[] = ['exploited', 'licence', 'negligible', 'unrated'];
+/** Whether Home and Findings show a group with this count: Actively exploited, Licences, Negligible and Not rated yet only above 0 (UX-DR11). */
 export const shownAt = (group: SeverityGroup, count: number): boolean =>
 	count > 0 || !HIDDEN_AT_ZERO.includes(group);
 
@@ -90,7 +91,7 @@ export function summaryRows(counts: FindingCounts): { group: SeverityGroup; coun
 		.filter(({ group, count }) => shownAt(group, count));
 }
 
-/** The severity line of All clear: each group with issues, "Critical 23 · Low 589". */
+/** The group line of All clear: each group with issues, "Critical 23 · Low 589". */
 export const severityLine = (counts: FindingCounts): string =>
 	(Object.keys(GROUP_WORDS) as SeverityGroup[])
 		.filter((group) => counts.groups[group] > 0)

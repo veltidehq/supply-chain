@@ -11,12 +11,22 @@ export const CREATED = '2026-12-28T12:00:00Z';
 export const CVE = 'CVE-2021-44228';
 export const software = (n: number) => `01930000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 
+/** What the order of the server gives a finding: critical, and its group from the KEV and the severity. */
+const placed = ({
+	severity = 'critical',
+	kev = false
+}: Partial<Pick<FindingAt, 'severity' | 'kev'>>) => ({
+	group: kev ? ('exploited' as const) : severity,
+	severity,
+	kev
+});
+
 export const at = (id: string, more: Partial<FindingAt> = {}): FindingAt => ({
 	id,
 	vulnerability_id: CVE,
-	group: 'critical',
-	kev: false,
+	position: 1,
 	status: 'untriaged',
+	...placed(more),
 	...more
 });
 
@@ -69,8 +79,7 @@ export const finding = (id: string, more: Partial<FindingGroup> = {}): FindingGr
 	id,
 	vulnerability_id: CVE,
 	package: { name: 'log4j-core', version: '2.17.0', type: 'java-archive' },
-	group: 'critical',
-	kev: true,
+	...placed({ kev: true, ...more }),
 	places: 3,
 	first_place: { name: 'payments-api', version: '3.4.1' },
 	triage_status: 'untriaged',
@@ -125,6 +134,7 @@ export function neighboursIn(answer: Answer, tier: 'packages' | 'copies', from =
 }
 
 const NO_GROUPS = {
+	exploited: 0,
 	licence: 0,
 	critical: 0,
 	high: 0,
@@ -179,7 +189,6 @@ export function answerTo(
 			vulnerabilities: new Set(findings.map((one) => one.vulnerability_id)).size,
 			findings: findings.length,
 			groups,
-			exploited: findings.filter(({ kev }) => kev).length,
 			...counts
 		},
 		...(kind === 'vulnerability'

@@ -15,7 +15,7 @@ pub(super) fn findings(label: &str, term: &str, found: &[&models::FindingGroup])
         vec![
             mono(&one.vulnerability_id),
             text(format!("{} {}", one.package.name, one.package.version)),
-            severity(one.group, one.kev),
+            severity(one.severity, one.kev),
             text(words::fix(&one.fix)),
             review,
         ]
@@ -31,7 +31,12 @@ pub(super) fn findings(label: &str, term: &str, found: &[&models::FindingGroup])
         ],
         rows: rows.collect(),
     };
-    section(label, term, Block::Table(table))
+    let licences = found.iter().any(|one| one.severity.is_none());
+    let order = Block::Paragraph(format!("{}.", words::order(licences)));
+    Section {
+        heading: Label::new(label, term),
+        blocks: vec![order, Block::Table(table)],
+    }
 }
 
 pub(super) fn software(items: &[models::BlastRadiusSoftware], reported: bool) -> Section {
@@ -39,7 +44,7 @@ pub(super) fn software(items: &[models::BlastRadiusSoftware], reported: bool) ->
         let found: Vec<_> = (one.packages.iter())
             .flat_map(|package| &package.findings)
             .collect();
-        let worst = found.iter().map(|finding| finding.group).min();
+        let worst = found.iter().filter_map(|finding| finding.severity).min();
         let kev = found.iter().any(|finding| finding.kev);
         let packages = one
             .packages
@@ -58,10 +63,11 @@ pub(super) fn software(items: &[models::BlastRadiusSoftware], reported: bool) ->
             text(deployed),
             text(copies),
             packages.collect(),
-            worst.map_or_else(
-                || text(words::no_finding(one.software.state)),
-                |worst| severity(worst, kev),
-            ),
+            if found.is_empty() {
+                text(words::no_finding(one.software.state))
+            } else {
+                severity(worst, kev)
+            },
             match words::review(&found) {
                 None => Cell::new(),
                 Some(Ok(status)) => reviewed(status),

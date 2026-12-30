@@ -4,14 +4,21 @@
 mod answer;
 
 use supply_chain_httpapi::models::{
-    self, ArtifactState, BlastRadiusFindingStatus, ExportFilters, FindingKind, SeverityGroup,
-    TriageStatus,
+    self, ArtifactState, BlastRadiusFindingStatus, ExportFilters, FindingKind, TriageStatus,
 };
 
+pub use crate::ranking::{group_words as group, severity_words as severity};
 pub use answer::{answer, is_digest, question, subject};
 
 pub const NO_AGENT: &str = "We don’t know where it runs: no cluster agent has reported yet.";
 pub const EXPLOITED: &str = "Actively exploited";
+pub const LICENCES: &str = "Licences";
+
+/// The order of the findings, as the line above the list of Findings says it.
+pub fn order(licences: bool) -> String {
+    let licences = if licences { "licences, then " } else { "" };
+    format!("Actively exploited first, then {licences}by severity")
+}
 
 /// "3,176"
 pub fn number(count: i64) -> String {
@@ -58,18 +65,6 @@ fn list(names: &[String]) -> String {
 /// "28 Dec 2026, 19:04 UTC"
 pub fn time(at: jiff::Timestamp) -> String {
     at.strftime("%-d %b %Y, %H:%M UTC").to_string()
-}
-
-pub fn group(group: SeverityGroup) -> &'static str {
-    match group {
-        SeverityGroup::Licence => "Licences",
-        SeverityGroup::Critical => "Critical",
-        SeverityGroup::High => "High",
-        SeverityGroup::Medium => "Medium",
-        SeverityGroup::Low => "Low",
-        SeverityGroup::Negligible => "Negligible",
-        SeverityGroup::Unrated => "Not rated yet",
-    }
 }
 
 pub fn status(status: TriageStatus) -> &'static str {
@@ -155,7 +150,7 @@ pub fn filters(filters: &ExportFilters) -> String {
     parts.extend(filters.kind.map(|kind| {
         match kind {
             FindingKind::Vulnerability => "Vulnerabilities",
-            FindingKind::Licence => "Licences",
+            FindingKind::Licence => LICENCES,
         }
         .to_owned()
     }));
@@ -175,6 +170,8 @@ pub fn coverage(coverage: &models::Coverage) -> String {
 
 #[cfg(test)]
 mod tests {
+    use supply_chain_httpapi::models::SeverityGroup;
+
     use super::*;
 
     #[test]
@@ -210,5 +207,10 @@ mod tests {
         some.group = Some(SeverityGroup::High);
         some.q = Some("log4j".to_owned());
         assert_eq!(filters(&some), "Not reviewed yet · High · “log4j”");
+        some.group = Some(SeverityGroup::Exploited);
+        assert_eq!(
+            filters(&some),
+            "Not reviewed yet · Actively exploited · “log4j”"
+        );
     }
 }

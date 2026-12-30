@@ -523,7 +523,7 @@ pub fn check_xss_map<T>(v: &std::collections::HashMap<String, T>) -> std::result
                 #[serde(rename = "status")]
                     #[serde(skip_serializing_if="Option::is_none")]
                     pub status: Option<models::TriageStatus>,
-            /// Only the finding groups of this severity group.
+            /// Only the finding groups of this group. An actively exploited one is in `exploited` only, so `critical` does not hold it.
                 #[serde(rename = "group")]
                     #[serde(skip_serializing_if="Option::is_none")]
                     pub group: Option<models::SeverityGroup>,
@@ -3757,14 +3757,10 @@ pub struct BlastRadiusCounts {
     #[serde(rename = "findings")]
     pub findings: i64,
 
-    /// Those finding groups by severity group.
+    /// Those finding groups by group.
     #[serde(rename = "groups")]
           #[validate(nested)]
     pub groups: models::SeverityGroupCounts,
-
-    /// Those finding groups that are actively exploited, of any severity.
-    #[serde(rename = "exploited")]
-    pub exploited: i64,
 
 }
 
@@ -3772,7 +3768,7 @@ pub struct BlastRadiusCounts {
 
 impl BlastRadiusCounts {
     #[allow(clippy::new_without_default, clippy::too_many_arguments)]
-    pub fn new(software: i64, packages: i64, vulnerabilities: i64, findings: i64, groups: models::SeverityGroupCounts, exploited: i64, ) -> BlastRadiusCounts {
+    pub fn new(software: i64, packages: i64, vulnerabilities: i64, findings: i64, groups: models::SeverityGroupCounts, ) -> BlastRadiusCounts {
         BlastRadiusCounts {
  software,
  deployed: None,
@@ -3783,7 +3779,6 @@ impl BlastRadiusCounts {
  vulnerabilities,
  findings,
  groups,
- exploited,
         }
     }
 }
@@ -3844,10 +3839,6 @@ impl std::fmt::Display for BlastRadiusCounts {
 
             // Skipping groups in query parameter serialization
 
-
-            Some("exploited".to_string()),
-            Some(self.exploited.to_string()),
-
         ];
 
         write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
@@ -3874,7 +3865,6 @@ impl std::str::FromStr for BlastRadiusCounts {
             pub vulnerabilities: Vec<i64>,
             pub findings: Vec<i64>,
             pub groups: Vec<models::SeverityGroupCounts>,
-            pub exploited: Vec<i64>,
         }
 
         let mut intermediate_rep = IntermediateRep::default();
@@ -3910,8 +3900,6 @@ impl std::str::FromStr for BlastRadiusCounts {
                     "findings" => intermediate_rep.findings.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
                     "groups" => intermediate_rep.groups.push(<models::SeverityGroupCounts as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
-                    #[allow(clippy::redundant_clone)]
-                    "exploited" => intermediate_rep.exploited.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     _ => return std::result::Result::Err("Unexpected key while parsing BlastRadiusCounts".to_string())
                 }
             }
@@ -3931,7 +3919,6 @@ impl std::str::FromStr for BlastRadiusCounts {
             vulnerabilities: intermediate_rep.vulnerabilities.into_iter().next().ok_or_else(|| "vulnerabilities missing in BlastRadiusCounts".to_string())?,
             findings: intermediate_rep.findings.into_iter().next().ok_or_else(|| "findings missing in BlastRadiusCounts".to_string())?,
             groups: intermediate_rep.groups.into_iter().next().ok_or_else(|| "groups missing in BlastRadiusCounts".to_string())?,
-            exploited: intermediate_rep.exploited.into_iter().next().ok_or_else(|| "exploited missing in BlastRadiusCounts".to_string())?,
         })
     }
 }
@@ -4234,14 +4221,24 @@ pub struct BlastRadiusFindingStatus {
           #[validate(custom(function = "check_xss_string"))]
     pub vulnerability_id: String,
 
-    /// The severity group of the finding group.
+    /// The group of the finding group.
     #[serde(rename = "group")]
           #[validate(nested)]
     pub group: models::SeverityGroup,
 
+    /// The severity beside the group; absent for a licence.
+    #[serde(rename = "severity")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub severity: Option<models::Severity>,
+
     /// The finding group is actively exploited.
     #[serde(rename = "kev")]
     pub kev: bool,
+
+    /// Its place in the order of the answer, over all its packages; 1 is the first.
+    #[serde(rename = "position")]
+    pub position: i64,
 
     /// The review status that applies at this software.
     #[serde(rename = "status")]
@@ -4254,12 +4251,14 @@ pub struct BlastRadiusFindingStatus {
 
 impl BlastRadiusFindingStatus {
     #[allow(clippy::new_without_default, clippy::too_many_arguments)]
-    pub fn new(id: String, vulnerability_id: String, group: models::SeverityGroup, kev: bool, status: models::TriageStatus, ) -> BlastRadiusFindingStatus {
+    pub fn new(id: String, vulnerability_id: String, group: models::SeverityGroup, kev: bool, position: i64, status: models::TriageStatus, ) -> BlastRadiusFindingStatus {
         BlastRadiusFindingStatus {
  id,
  vulnerability_id,
  group,
+ severity: None,
  kev,
+ position,
  status,
         }
     }
@@ -4281,9 +4280,15 @@ impl std::fmt::Display for BlastRadiusFindingStatus {
 
             // Skipping group in query parameter serialization
 
+            // Skipping severity in query parameter serialization
+
 
             Some("kev".to_string()),
             Some(self.kev.to_string()),
+
+
+            Some("position".to_string()),
+            Some(self.position.to_string()),
 
             // Skipping status in query parameter serialization
 
@@ -4307,7 +4312,9 @@ impl std::str::FromStr for BlastRadiusFindingStatus {
             pub id: Vec<String>,
             pub vulnerability_id: Vec<String>,
             pub group: Vec<models::SeverityGroup>,
+            pub severity: Vec<models::Severity>,
             pub kev: Vec<bool>,
+            pub position: Vec<i64>,
             pub status: Vec<models::TriageStatus>,
         }
 
@@ -4333,7 +4340,11 @@ impl std::str::FromStr for BlastRadiusFindingStatus {
                     #[allow(clippy::redundant_clone)]
                     "group" => intermediate_rep.group.push(<models::SeverityGroup as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
+                    "severity" => intermediate_rep.severity.push(<models::Severity as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
                     "kev" => intermediate_rep.kev.push(<bool as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "position" => intermediate_rep.position.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
                     "status" => intermediate_rep.status.push(<models::TriageStatus as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     _ => return std::result::Result::Err("Unexpected key while parsing BlastRadiusFindingStatus".to_string())
@@ -4349,7 +4360,9 @@ impl std::str::FromStr for BlastRadiusFindingStatus {
             id: intermediate_rep.id.into_iter().next().ok_or_else(|| "id missing in BlastRadiusFindingStatus".to_string())?,
             vulnerability_id: intermediate_rep.vulnerability_id.into_iter().next().ok_or_else(|| "vulnerability_id missing in BlastRadiusFindingStatus".to_string())?,
             group: intermediate_rep.group.into_iter().next().ok_or_else(|| "group missing in BlastRadiusFindingStatus".to_string())?,
+            severity: intermediate_rep.severity.into_iter().next(),
             kev: intermediate_rep.kev.into_iter().next().ok_or_else(|| "kev missing in BlastRadiusFindingStatus".to_string())?,
+            position: intermediate_rep.position.into_iter().next().ok_or_else(|| "position missing in BlastRadiusFindingStatus".to_string())?,
             status: intermediate_rep.status.into_iter().next().ok_or_else(|| "status missing in BlastRadiusFindingStatus".to_string())?,
         })
     }
@@ -6015,7 +6028,7 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BlastRadiusS
 
 
 
-/// What the software of an answer is sorted by. `place` is the first place where it runs, `severity` the highest severity group and `review` how much is Not reviewed yet among its findings of the answer.
+/// What the software of an answer is sorted by. `place` is the first place where it runs, `severity` the highest severity, after software with an actively exploited finding, and `review` how much is Not reviewed yet among its findings of the answer.
 /// Enumeration of values.
 /// Since this enum's variants do not hold data, we can easily define them as `#[repr(C)]`
 /// which helps with FFI.
@@ -11993,10 +12006,6 @@ pub struct FindingCounts {
           #[validate(nested)]
     pub groups: models::SeverityGroupCounts,
 
-    /// The critical finding groups that are actively exploited.
-    #[serde(rename = "exploited")]
-    pub exploited: i64,
-
     #[serde(rename = "statuses")]
           #[validate(nested)]
     pub statuses: models::TriageStatusCounts,
@@ -12022,10 +12031,9 @@ pub struct FindingCounts {
 
 impl FindingCounts {
     #[allow(clippy::new_without_default, clippy::too_many_arguments)]
-    pub fn new(groups: models::SeverityGroupCounts, exploited: i64, statuses: models::TriageStatusCounts, open: i64, reviewed: i64, decided: i64, needs_attention: i64, ) -> FindingCounts {
+    pub fn new(groups: models::SeverityGroupCounts, statuses: models::TriageStatusCounts, open: i64, reviewed: i64, decided: i64, needs_attention: i64, ) -> FindingCounts {
         FindingCounts {
  groups,
- exploited,
  statuses,
  open,
  reviewed,
@@ -12042,10 +12050,6 @@ impl std::fmt::Display for FindingCounts {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let params: Vec<Option<String>> = vec![
             // Skipping groups in query parameter serialization
-
-
-            Some("exploited".to_string()),
-            Some(self.exploited.to_string()),
 
             // Skipping statuses in query parameter serialization
 
@@ -12083,7 +12087,6 @@ impl std::str::FromStr for FindingCounts {
         #[allow(dead_code)]
         struct IntermediateRep {
             pub groups: Vec<models::SeverityGroupCounts>,
-            pub exploited: Vec<i64>,
             pub statuses: Vec<models::TriageStatusCounts>,
             pub open: Vec<i64>,
             pub reviewed: Vec<i64>,
@@ -12109,8 +12112,6 @@ impl std::str::FromStr for FindingCounts {
                     #[allow(clippy::redundant_clone)]
                     "groups" => intermediate_rep.groups.push(<models::SeverityGroupCounts as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
-                    "exploited" => intermediate_rep.exploited.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
-                    #[allow(clippy::redundant_clone)]
                     "statuses" => intermediate_rep.statuses.push(<models::TriageStatusCounts as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
                     "open" => intermediate_rep.open.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
@@ -12131,7 +12132,6 @@ impl std::str::FromStr for FindingCounts {
         // Use the intermediate representation to return the struct
         std::result::Result::Ok(FindingCounts {
             groups: intermediate_rep.groups.into_iter().next().ok_or_else(|| "groups missing in FindingCounts".to_string())?,
-            exploited: intermediate_rep.exploited.into_iter().next().ok_or_else(|| "exploited missing in FindingCounts".to_string())?,
             statuses: intermediate_rep.statuses.into_iter().next().ok_or_else(|| "statuses missing in FindingCounts".to_string())?,
             open: intermediate_rep.open.into_iter().next().ok_or_else(|| "open missing in FindingCounts".to_string())?,
             reviewed: intermediate_rep.reviewed.into_iter().next().ok_or_else(|| "reviewed missing in FindingCounts".to_string())?,
@@ -12485,6 +12485,12 @@ pub struct FindingGroup {
           #[validate(nested)]
     pub group: models::SeverityGroup,
 
+    /// The severity beside the group; absent for a licence.
+    #[serde(rename = "severity")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub severity: Option<models::Severity>,
+
     /// Actively exploited: the current KEV snapshot lists any alias of the vulnerability at any place; false while there is no KEV snapshot.
     #[serde(rename = "kev")]
     pub kev: bool,
@@ -12560,6 +12566,7 @@ impl FindingGroup {
  vulnerability_id,
  package,
  group,
+ severity: None,
  kev,
  places,
  first_place,
@@ -12594,6 +12601,8 @@ impl std::fmt::Display for FindingGroup {
             // Skipping package in query parameter serialization
 
             // Skipping group in query parameter serialization
+
+            // Skipping severity in query parameter serialization
 
 
             Some("kev".to_string()),
@@ -12652,6 +12661,7 @@ impl std::str::FromStr for FindingGroup {
             pub vulnerability_id: Vec<String>,
             pub package: Vec<models::FindingPackage>,
             pub group: Vec<models::SeverityGroup>,
+            pub severity: Vec<models::Severity>,
             pub kev: Vec<bool>,
             pub places: Vec<i64>,
             pub first_place: Vec<models::FindingPlace>,
@@ -12691,6 +12701,8 @@ impl std::str::FromStr for FindingGroup {
                     #[allow(clippy::redundant_clone)]
                     "group" => intermediate_rep.group.push(<models::SeverityGroup as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
+                    "severity" => intermediate_rep.severity.push(<models::Severity as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
                     "kev" => intermediate_rep.kev.push(<bool as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
                     "places" => intermediate_rep.places.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
@@ -12729,6 +12741,7 @@ impl std::str::FromStr for FindingGroup {
             vulnerability_id: intermediate_rep.vulnerability_id.into_iter().next().ok_or_else(|| "vulnerability_id missing in FindingGroup".to_string())?,
             package: intermediate_rep.package.into_iter().next().ok_or_else(|| "package missing in FindingGroup".to_string())?,
             group: intermediate_rep.group.into_iter().next().ok_or_else(|| "group missing in FindingGroup".to_string())?,
+            severity: intermediate_rep.severity.into_iter().next(),
             kev: intermediate_rep.kev.into_iter().next().ok_or_else(|| "kev missing in FindingGroup".to_string())?,
             places: intermediate_rep.places.into_iter().next().ok_or_else(|| "places missing in FindingGroup".to_string())?,
             first_place: intermediate_rep.first_place.into_iter().next().ok_or_else(|| "first_place missing in FindingGroup".to_string())?,
@@ -13261,7 +13274,7 @@ pub struct FindingOrder {
     #[serde(rename = "group_size")]
     pub group_size: i64,
 
-    /// The severity, the KEV status and the EPSS value, in the order they apply.
+    /// The KEV status, the severity and the EPSS value, in the order they apply.
     #[serde(rename = "inputs")]
           #[validate(nested)]
     pub inputs: Vec<models::OrderInput>,
@@ -17042,10 +17055,10 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<OrderInput> 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "conversion", derive(frunk_enum_derive::LabelledGenericEnum))]
 pub enum OrderInputName {
-    #[serde(rename = "severity")]
-    Severity,
     #[serde(rename = "exploited")]
     Exploited,
+    #[serde(rename = "severity")]
+    Severity,
     #[serde(rename = "epss")]
     Epss,
 }
@@ -17060,8 +17073,8 @@ impl validator::Validate for OrderInputName
 impl std::fmt::Display for OrderInputName {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match *self {
-            OrderInputName::Severity => write!(f, "severity"),
             OrderInputName::Exploited => write!(f, "exploited"),
+            OrderInputName::Severity => write!(f, "severity"),
             OrderInputName::Epss => write!(f, "epss"),
         }
     }
@@ -17072,8 +17085,8 @@ impl std::str::FromStr for OrderInputName {
 
     fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
         match s {
-            "severity" => std::result::Result::Ok(OrderInputName::Severity),
             "exploited" => std::result::Result::Ok(OrderInputName::Exploited),
+            "severity" => std::result::Result::Ok(OrderInputName::Severity),
             "epss" => std::result::Result::Ok(OrderInputName::Epss),
             _ => std::result::Result::Err(format!(r#"Value not valid: {s}"#)),
         }
@@ -20173,7 +20186,67 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<SessionConfi
 
 
 
-/// The severity group of a finding group: `licence`, or the highest severity among its places; `negligible` is Grype's Negligible and `unrated` Grype's Unknown or no severity (UI \"Not rated yet\").
+/// The highest severity among the places of a finding group; KEV never changes it. `negligible` is Grype's Negligible and `unrated` Grype's Unknown or no severity (UI \"Not rated yet\").
+/// Enumeration of values.
+/// Since this enum's variants do not hold data, we can easily define them as `#[repr(C)]`
+/// which helps with FFI.
+#[allow(non_camel_case_types, clippy::large_enum_variant)]
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "conversion", derive(frunk_enum_derive::LabelledGenericEnum))]
+pub enum Severity {
+    #[serde(rename = "critical")]
+    Critical,
+    #[serde(rename = "high")]
+    High,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "low")]
+    Low,
+    #[serde(rename = "negligible")]
+    Negligible,
+    #[serde(rename = "unrated")]
+    Unrated,
+}
+
+impl validator::Validate for Severity
+{
+    fn validate(&self) -> std::result::Result<(), validator::ValidationErrors> {
+        std::result::Result::Ok(())
+    }
+}
+
+impl std::fmt::Display for Severity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match *self {
+            Severity::Critical => write!(f, "critical"),
+            Severity::High => write!(f, "high"),
+            Severity::Medium => write!(f, "medium"),
+            Severity::Low => write!(f, "low"),
+            Severity::Negligible => write!(f, "negligible"),
+            Severity::Unrated => write!(f, "unrated"),
+        }
+    }
+}
+
+impl std::str::FromStr for Severity {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        match s {
+            "critical" => std::result::Result::Ok(Severity::Critical),
+            "high" => std::result::Result::Ok(Severity::High),
+            "medium" => std::result::Result::Ok(Severity::Medium),
+            "low" => std::result::Result::Ok(Severity::Low),
+            "negligible" => std::result::Result::Ok(Severity::Negligible),
+            "unrated" => std::result::Result::Ok(Severity::Unrated),
+            _ => std::result::Result::Err(format!(r#"Value not valid: {s}"#)),
+        }
+    }
+}
+
+
+/// The one group of a finding group, in the order of the list: `exploited` when it is actively exploited, `licence` for a licence, else its severity (Severity).
 /// Enumeration of values.
 /// Since this enum's variants do not hold data, we can easily define them as `#[repr(C)]`
 /// which helps with FFI.
@@ -20182,6 +20255,8 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<SessionConfi
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "conversion", derive(frunk_enum_derive::LabelledGenericEnum))]
 pub enum SeverityGroup {
+    #[serde(rename = "exploited")]
+    Exploited,
     #[serde(rename = "licence")]
     Licence,
     #[serde(rename = "critical")]
@@ -20208,6 +20283,7 @@ impl validator::Validate for SeverityGroup
 impl std::fmt::Display for SeverityGroup {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match *self {
+            SeverityGroup::Exploited => write!(f, "exploited"),
             SeverityGroup::Licence => write!(f, "licence"),
             SeverityGroup::Critical => write!(f, "critical"),
             SeverityGroup::High => write!(f, "high"),
@@ -20224,6 +20300,7 @@ impl std::str::FromStr for SeverityGroup {
 
     fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
         match s {
+            "exploited" => std::result::Result::Ok(SeverityGroup::Exploited),
             "licence" => std::result::Result::Ok(SeverityGroup::Licence),
             "critical" => std::result::Result::Ok(SeverityGroup::Critical),
             "high" => std::result::Result::Ok(SeverityGroup::High),
@@ -20241,6 +20318,9 @@ impl std::str::FromStr for SeverityGroup {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
 #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
 pub struct SeverityGroupCounts {
+    #[serde(rename = "exploited")]
+    pub exploited: i64,
+
     #[serde(rename = "licence")]
     pub licence: i64,
 
@@ -20268,8 +20348,9 @@ pub struct SeverityGroupCounts {
 
 impl SeverityGroupCounts {
     #[allow(clippy::new_without_default, clippy::too_many_arguments)]
-    pub fn new(licence: i64, critical: i64, high: i64, medium: i64, low: i64, negligible: i64, unrated: i64, ) -> SeverityGroupCounts {
+    pub fn new(exploited: i64, licence: i64, critical: i64, high: i64, medium: i64, low: i64, negligible: i64, unrated: i64, ) -> SeverityGroupCounts {
         SeverityGroupCounts {
+ exploited,
  licence,
  critical,
  high,
@@ -20287,6 +20368,10 @@ impl SeverityGroupCounts {
 impl std::fmt::Display for SeverityGroupCounts {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let params: Vec<Option<String>> = vec![
+
+            Some("exploited".to_string()),
+            Some(self.exploited.to_string()),
+
 
             Some("licence".to_string()),
             Some(self.licence.to_string()),
@@ -20332,6 +20417,7 @@ impl std::str::FromStr for SeverityGroupCounts {
         #[derive(Default)]
         #[allow(dead_code)]
         struct IntermediateRep {
+            pub exploited: Vec<i64>,
             pub licence: Vec<i64>,
             pub critical: Vec<i64>,
             pub high: Vec<i64>,
@@ -20357,6 +20443,8 @@ impl std::str::FromStr for SeverityGroupCounts {
                 #[allow(clippy::match_single_binding)]
                 match key {
                     #[allow(clippy::redundant_clone)]
+                    "exploited" => intermediate_rep.exploited.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
                     "licence" => intermediate_rep.licence.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
                     "critical" => intermediate_rep.critical.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
@@ -20380,6 +20468,7 @@ impl std::str::FromStr for SeverityGroupCounts {
 
         // Use the intermediate representation to return the struct
         std::result::Result::Ok(SeverityGroupCounts {
+            exploited: intermediate_rep.exploited.into_iter().next().ok_or_else(|| "exploited missing in SeverityGroupCounts".to_string())?,
             licence: intermediate_rep.licence.into_iter().next().ok_or_else(|| "licence missing in SeverityGroupCounts".to_string())?,
             critical: intermediate_rep.critical.into_iter().next().ok_or_else(|| "critical missing in SeverityGroupCounts".to_string())?,
             high: intermediate_rep.high.into_iter().next().ok_or_else(|| "high missing in SeverityGroupCounts".to_string())?,

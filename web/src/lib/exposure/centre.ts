@@ -42,9 +42,7 @@ export function questionOf({ subject, severity }: MapNode): string | undefined {
 		case 'package':
 			return ids.package(subject.entry.package);
 		case 'vulnerability':
-			return severity === 'licence'
-				? undefined
-				: ids.vulnerability(subject.findings[0].vulnerability_id);
+			return severity && ids.vulnerability(subject.findings[0].vulnerability_id);
 		case 'place':
 		case 'copies':
 		case 'copy':

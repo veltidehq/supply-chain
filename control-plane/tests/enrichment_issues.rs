@@ -25,6 +25,7 @@ pub(crate) const VECTOR: &str = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H";
 const SECOND: &str = "CVE-2025-0001";
 /// An issue no KEV lists; it sorts before `GHSA`.
 const UNLISTED: &str = "CVE-2020-0001";
+const CRITICAL: &str = "CVE-2020-0002";
 
 /// A served control plane that checks the stub every second; with an auditor session.
 pub(crate) async fn served(
@@ -231,9 +232,10 @@ async fn a_kev_listed_issue_below_critical_needs_attention(superuser: PgPool) ->
     let (store, server, auditor) = served(&superuser, "enrichattention", &stub).await?;
     let mut sql = store.sql().await?;
     fleet(&mut sql, "medium").await?;
-    // The same severity and places, and first by ID: only the KEV puts the listed issue first.
+    // Critical, or first by ID: only the KEV puts the listed issue first.
     for n in [1, 2] {
         finding(&mut sql, n, &Finding::new(UNLISTED, "medium")).await?;
+        finding(&mut sql, n, &Finding::new(CRITICAL, "critical")).await?;
     }
     query("UPDATE scan.findings SET cvss = NULL")
         .execute(&mut sql)
@@ -242,9 +244,10 @@ async fn a_kev_listed_issue_below_critical_needs_attention(superuser: PgPool) ->
     assert!(listed, "{}", server.log());
     let first = get(&server, "/api/v1/findings?limit=1", &auditor)?;
     assert_eq!(first["items"][0]["vulnerability_id"], GHSA, "{first}");
+    let groups = &first["page"]["counts"]["groups"];
     assert_eq!(
-        first["page"]["counts"]["exploited"], 0,
-        "listed, but not critical"
+        (&groups["exploited"], &groups["critical"], &groups["medium"]),
+        (&json!(1), &json!(1), &json!(1))
     );
     let cursor = first["page"]["next_cursor"].as_str().ok_or("no cursor")?;
     let path = format!("/api/v1/findings?limit=1&cursor={cursor}");
@@ -252,14 +255,15 @@ async fn a_kev_listed_issue_below_critical_needs_attention(superuser: PgPool) ->
     let next = &second["items"][0];
     assert_eq!(
         (&next["vulnerability_id"], &next["kev"]),
-        (&json!(UNLISTED), &json!(false)),
+        (&json!(CRITICAL), &json!(false)),
         "{second}"
     );
     let list = get(&server, "/api/v1/findings?needs_attention=true", &auditor)?;
-    assert_eq!(list["page"]["total"], 1, "{list}");
-    assert_eq!(list["items"][0]["group"], "medium");
+    assert_eq!(list["page"]["total"], 2, "{list}");
+    assert_eq!(list["items"][0]["group"], "exploited");
+    assert_eq!(list["items"][0]["severity"], "medium");
     assert_eq!(list["items"][0]["needs_attention"], true);
-    assert_eq!(list["page"]["counts"]["needs_attention"], 1);
+    assert_eq!(list["page"]["counts"]["needs_attention"], 2);
     // Scanned before Story 4.3: no CVSS recorded, so the details have none.
     assert!(list["items"][0]["details"].get("cvss").is_none(), "{list}");
     assert_eq!(snapshot_count(&mut sql).await?, 2);
@@ -269,6 +273,12 @@ async fn a_kev_listed_issue_below_critical_needs_attention(superuser: PgPool) ->
         .execute(&mut sql)
         .await?;
     let list = get(&server, "/api/v1/findings", &auditor)?;
-    assert_eq!(list["page"]["counts"]["exploited"], 1, "{list}");
+    assert_eq!(list["items"][0]["severity"], "critical", "{list}");
+    let groups = &list["page"]["counts"]["groups"];
+    assert_eq!(
+        (&groups["exploited"], &groups["critical"]),
+        (&json!(1), &json!(1)),
+        "a critical one is in one group only"
+    );
     Ok(())
 }

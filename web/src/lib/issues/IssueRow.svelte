@@ -68,10 +68,10 @@
 				current ? 'text-sage' : 'text-text-2'
 			]}
 		>
-			{#if row.group === 'licence'}
-				<span>{GROUP_WORDS.licence}</span>
+			{#if row.severity}
+				<SeverityMarker level={row.severity} selected={current} />
 			{:else}
-				<SeverityMarker level={row.group} selected={current} />
+				<span>{GROUP_WORDS.licence}</span>
 			{/if}
 			{#if row.kev}
 				{@render dot()}

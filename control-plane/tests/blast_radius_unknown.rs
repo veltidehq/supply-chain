@@ -40,7 +40,7 @@ async fn a_known_vulnerability_is_a_scoped_zero_and_an_unknown_one_is_an_error(
     assert_eq!(software(&zero), Vec::<String>::new());
     assert_eq!(
         zero["counts"],
-        json!({ "software": 0, "packages": 0, "vulnerabilities": 0, "findings": 0, "groups": groups(&[]), "exploited": 0 })
+        json!({ "software": 0, "packages": 0, "vulnerabilities": 0, "findings": 0, "groups": groups(&[]) })
     );
     assert_eq!(zero["progress"], json!({ "done": 2, "total": 2 }));
     assert_eq!(zero["provenance"]["coverage"]["scanned"], 2);

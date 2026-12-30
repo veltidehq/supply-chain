@@ -19,7 +19,7 @@ import { softwareMap } from './software-map';
 const NETTY = { name: 'netty-codec', version: '4.1.94', type: 'java-archive' };
 const FINDINGS = [
 	finding('c1'),
-	finding('l1', { group: 'low', kev: false, vulnerability_id: 'CVE-2020-1', package: NETTY })
+	finding('l1', { severity: 'low', kev: false, vulnerability_id: 'CVE-2020-1', package: NETTY })
 ];
 const PACKAGES = [
 	{ package: FINDINGS[0].package, software: 1, findings: 1 },

@@ -20,8 +20,16 @@ import {
 
 function counts(more: Partial<FindingCounts> = {}): FindingCounts {
 	return {
-		groups: { licence: 0, critical: 2, high: 39, medium: 0, low: 169, negligible: 0, unrated: 0 },
-		exploited: 0,
+		groups: {
+			exploited: 0,
+			licence: 0,
+			critical: 2,
+			high: 39,
+			medium: 0,
+			low: 169,
+			negligible: 0,
+			unrated: 0
+		},
 		statuses: { untriaged: 210, not_affected: 0, mitigated: 0, accepted: 0, fix_planned: 0 },
 		open: 210,
 		reviewed: 0,
@@ -59,7 +67,7 @@ test('the delta chip compares the first and last points; one point has none', ()
 	expect(issues.trendLabel(1, 2, 1)).toBe('Open findings went from 1 to 2 over 1 day');
 });
 
-test('summary rows hide Licences, Negligible and Not rated yet at 0, never the others', () => {
+test('summary rows hide Actively exploited, Licences, Negligible and Not rated yet at 0, never the others', () => {
 	expect(summaryRows(counts()).map((row) => row.group)).toEqual([
 		'critical',
 		'high',
@@ -67,9 +75,19 @@ test('summary rows hide Licences, Negligible and Not rated yet at 0, never the o
 		'low'
 	]);
 	const all = counts({
-		groups: { licence: 1, critical: 0, high: 0, medium: 0, low: 0, negligible: 2, unrated: 3 }
+		groups: {
+			exploited: 4,
+			licence: 1,
+			critical: 0,
+			high: 0,
+			medium: 0,
+			low: 0,
+			negligible: 2,
+			unrated: 3
+		}
 	});
 	expect(summaryRows(all).map((row) => `${row.group} ${row.count}`)).toEqual([
+		'exploited 4',
 		'licence 1',
 		'critical 0',
 		'high 0',
@@ -78,7 +96,9 @@ test('summary rows hide Licences, Negligible and Not rated yet at 0, never the o
 		'negligible 2',
 		'unrated 3'
 	]);
-	expect(severityLine(all)).toBe('Licences 1 · Negligible 2 · Not rated yet 3');
+	expect(severityLine(all)).toBe(
+		'Actively exploited 4 · Licences 1 · Negligible 2 · Not rated yet 3'
+	);
 });
 
 test('the summary line: what needs attention, nothing, or the Story 2.9 line before any check', () => {
@@ -197,13 +217,14 @@ test('loadFinding asks for one finding by its ID; a 404 throws ApiError (Story 5
 });
 
 test('a finding asks for its order again when what the row sorts on changes, and not otherwise', () => {
-	const row = { id: 'a', group: 'high', kev: false, places: 2 } as FindingGroup;
+	const row = { id: 'a', group: 'high', severity: 'high', kev: false, places: 2 } as FindingGroup;
 	const key = JSON.stringify(findingKey(row));
 	expect(JSON.stringify(findingKey({ ...row, needs_attention: true }))).toBe(key);
 	const epss = { value: 0.5, vulnerability_id: 'CVE-1', version: 'v', retrieved_at: '' };
 	for (const change of [
 		{ id: 'b' },
 		{ group: 'critical' as const },
+		{ severity: 'critical' as const },
 		{ kev: true },
 		{ places: 3 },
 		{ details: { aliases: [], epss } }

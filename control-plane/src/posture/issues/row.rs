@@ -45,8 +45,10 @@ pub struct Row {
     pub package_name: String,
     pub package_version: String,
     pub rank: i32,
+    /// The severity as `SEVERITY_RANK` numbers it; None for a licence.
+    pub severity_rank: Option<i32>,
     pub kev: bool,
-    pub lead_rank: i32,
+    pub within_rank: i32,
     /// `epss_rank` as text: the exact decimal the order compares.
     pub epss_key: String,
     pub places: i64,

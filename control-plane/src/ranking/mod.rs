@@ -4,7 +4,8 @@ pub mod order;
 
 use jiff::Timestamp;
 use supply_chain_httpapi::models::{
-    FindingOrder, FindingSource, OrderInput, OrderInputName, OrderInputSource, SeverityGroup,
+    FindingOrder, FindingSource, OrderInput, OrderInputName, OrderInputSource, Severity,
+    SeverityGroup,
 };
 
 /// One input of the order as it was read. Without a `value` the source has none for the issue;
@@ -22,6 +23,8 @@ pub struct Input {
 #[derive(Clone, Debug)]
 pub struct Placed {
     pub group: SeverityGroup,
+    /// The severity beside the group; None for a licence.
+    pub rated: Option<Severity>,
     pub position: i64,
     pub group_size: i64,
     pub severity: Input,
@@ -41,7 +44,7 @@ pub fn explain(placed: Placed) -> FindingOrder {
         group_words(placed.group),
         rule(placed.group)
     );
-    let severity_words = severity_words(&placed);
+    let rated_words = rated_words(&placed);
     let severity_source = match placed.severity_from {
         FindingSource::GrypeDb => OrderInputSource::GrypeDb,
         FindingSource::Osv => OrderInputSource::Osv,
@@ -50,16 +53,16 @@ pub fn explain(placed: Placed) -> FindingOrder {
     let epss_words = epss_words(&placed.epss);
     let inputs = vec![
         input(
-            OrderInputName::Severity,
-            severity_source,
-            placed.severity,
-            severity_words,
-        ),
-        input(
             OrderInputName::Exploited,
             OrderInputSource::Kev,
             placed.exploited,
             exploited_words,
+        ),
+        input(
+            OrderInputName::Severity,
+            severity_source,
+            placed.severity,
+            rated_words,
         ),
         input(
             OrderInputName::Epss,
@@ -87,8 +90,9 @@ fn input(name: OrderInputName, source: OrderInputSource, read: Input, words: Str
 }
 
 /// The group words of the UI (EXPERIENCE Severity groups).
-fn group_words(group: SeverityGroup) -> &'static str {
+pub fn group_words(group: SeverityGroup) -> &'static str {
     match group {
+        SeverityGroup::Exploited => "Actively exploited",
         SeverityGroup::Licence => "Licences",
         SeverityGroup::Critical => "Critical",
         SeverityGroup::High => "High",
@@ -99,23 +103,41 @@ fn group_words(group: SeverityGroup) -> &'static str {
     }
 }
 
+pub fn severity_words(severity: Severity) -> &'static str {
+    match severity {
+        Severity::Critical => group_words(SeverityGroup::Critical),
+        Severity::High => group_words(SeverityGroup::High),
+        Severity::Medium => group_words(SeverityGroup::Medium),
+        Severity::Low => group_words(SeverityGroup::Low),
+        Severity::Negligible => group_words(SeverityGroup::Negligible),
+        Severity::Unrated => group_words(SeverityGroup::Unrated),
+    }
+}
+
 fn rule(group: SeverityGroup) -> &'static str {
     match group {
+        SeverityGroup::Exploited => {
+            "Actively exploited findings come before all others, whatever their severity. The highest severity \
+             comes first, then the highest EPSS value; findings without an EPSS value come last in their \
+             severity. Among equals, the finding in the most places comes first, then the first ID."
+        }
         SeverityGroup::Licence => {
             "Licence violations come first, then warnings. Among equals, the finding in the most places \
              comes first, then the first ID."
         }
         _ => {
-            "Actively exploited findings come first, then the highest EPSS value; findings without an EPSS \
-             value come last. Among equals, the finding in the most places comes first, then the first ID."
+            "Actively exploited findings have their own group above. The highest EPSS value comes first; \
+             findings without an EPSS value come last. Among equals, the finding in the most places comes \
+             first, then the first ID."
         }
     }
 }
 
-fn severity_words(placed: &Placed) -> String {
-    match (&placed.severity.value, &placed.severity.record) {
-        (Some(_), Some(record)) => format!("{}, from {record}", group_words(placed.group)),
-        (Some(_), None) => group_words(placed.group).to_owned(),
+fn rated_words(placed: &Placed) -> String {
+    let rated = (placed.rated).filter(|severity| *severity != Severity::Unrated);
+    match (rated, &placed.severity.record) {
+        (Some(severity), Some(record)) => format!("{}, from {record}", severity_words(severity)),
+        (Some(severity), None) => severity_words(severity).to_owned(),
         (None, _) => match placed.severity_from {
             FindingSource::GrypeDb => "No severity in the vulnerability data".to_owned(),
             FindingSource::Osv => "No severity in the open source advisory".to_owned(),
@@ -153,9 +175,13 @@ mod tests {
         }
     }
 
-    fn placed(group: SeverityGroup, severity: Input, exploited: Input, epss: Input) -> Placed {
+    fn placed(
+        (group, rated): (SeverityGroup, Option<Severity>),
+        [severity, exploited, epss]: [Input; 3],
+    ) -> Placed {
         Placed {
             group,
+            rated,
             position: 3,
             group_size: 26,
             severity,
@@ -172,25 +198,38 @@ mod tests {
 
     #[test]
     fn each_input_and_the_place_read_as_words() {
+        let severity = read(Some("medium"), Some("GHSA-hrxh-6v49-42gf"), Some("v6.1.10"));
+        let epss = read(Some("0.5"), Some("CVE-2026-0042"), Some("2026-12-11"));
+        let kev = |added| read(added, added.map(|_| "CVE-2026-0042"), Some("2026.12.11"));
         let order = explain(placed(
-            SeverityGroup::High,
-            read(Some("high"), Some("GHSA-hrxh-6v49-42gf"), Some("v6.1.10")),
-            read(
-                Some("2026-12-01"),
-                Some("CVE-2026-0042"),
-                Some("2026.12.11"),
-            ),
-            read(Some("0.5"), Some("CVE-2026-0042"), Some("2026-12-11")),
+            (SeverityGroup::Exploited, Some(Severity::Medium)),
+            [severity.clone(), kev(Some("2026-12-01")), epss.clone()],
         ));
         assert_eq!(
             words(&order),
             [
-                "High, from GHSA-hrxh-6v49-42gf",
                 "Actively exploited: in the KEV catalogue since 2026-12-01",
+                "Medium, from GHSA-hrxh-6v49-42gf",
                 "EPSS 0.5 for CVE-2026-0042",
-                "3 of 26 in High. Actively exploited findings come first, then the highest EPSS \
-                 value; findings without an EPSS value come last. Among equals, the finding in the most \
+                "3 of 26 in Actively exploited. Actively exploited findings come before all others, whatever \
+                 their severity. The highest severity comes first, then the highest EPSS value; findings \
+                 without an EPSS value come last in their severity. Among equals, the finding in the most \
                  places comes first, then the first ID.",
+            ]
+        );
+        let order = explain(placed(
+            (SeverityGroup::Medium, Some(Severity::Medium)),
+            [severity, kev(None), epss],
+        ));
+        assert_eq!(
+            words(&order),
+            [
+                "Not in the KEV catalogue",
+                "Medium, from GHSA-hrxh-6v49-42gf",
+                "EPSS 0.5 for CVE-2026-0042",
+                "3 of 26 in Medium. Actively exploited findings have their own group above. The highest \
+                 EPSS value comes first; findings without an EPSS value come last. Among equals, the \
+                 finding in the most places comes first, then the first ID.",
             ]
         );
     }
@@ -200,16 +239,18 @@ mod tests {
         let nothing = || read(None, None, None);
         let without = |version| read(None, None, Some(version));
         let mut unrated = placed(
-            SeverityGroup::Unrated,
-            without("v6.1.10"),
-            without("2026.12.11"),
-            without("2026-12-11"),
+            (SeverityGroup::Unrated, Some(Severity::Unrated)),
+            [
+                without("v6.1.10"),
+                without("2026.12.11"),
+                without("2026-12-11"),
+            ],
         );
         assert_eq!(
             words(&explain(unrated.clone()))[..3],
             [
-                "No severity in the vulnerability data",
                 "Not in the KEV catalogue",
+                "No severity in the vulnerability data",
                 "No EPSS value for this finding",
             ]
         );
@@ -220,8 +261,8 @@ mod tests {
         assert_eq!(
             words(&order)[..3],
             [
-                "No severity in the open source advisory",
                 "No KEV data is loaded",
+                "No severity in the open source advisory",
                 "No EPSS data is loaded",
             ]
         );
@@ -235,10 +276,8 @@ mod tests {
     fn licences_follow_their_own_rule() {
         let nothing = || read(None, None, None);
         let order = explain(placed(
-            SeverityGroup::Licence,
-            nothing(),
-            nothing(),
-            nothing(),
+            (SeverityGroup::Licence, None),
+            [nothing(), nothing(), nothing()],
         ));
         assert_eq!(
             order.words,

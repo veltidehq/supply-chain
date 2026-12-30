@@ -1,10 +1,8 @@
 // Story 5.2 (UX-DR9, UX-DR11, UX-DR26, UX-DR38, UX-DR45): the Findings surface as rendered: the summary, the filters and their counts, the groups and rows, the pager, the gap rows, the empty states and the Review tab.
 import { QueryClient } from '@tanstack/svelte-query';
-import { render } from 'svelte/server';
 import { describe, expect, test } from 'vitest';
 import { controls, text } from '$lib/design/rendered';
 import { ApiError } from '$lib/envelope';
-import { issuesKey, parseFilters } from '$lib/issues/filters';
 import {
 	findingKey,
 	needsAttentionKey,
@@ -14,92 +12,10 @@ import {
 } from '$lib/issues/issues';
 import { placesKey } from '$lib/issues/places';
 import { CLAIM } from '$lib/issues/vendor-claim-fixture';
-import { postureKey, type Posture } from '$lib/posture/posture';
 import { limeFills } from '$lib/theme/lime';
-import {
-	admin,
-	answer,
-	asPage,
-	auditor,
-	counts,
-	NO_ISSUES,
-	page,
-	section,
-	summary
-} from '../home-fixtures';
-import Harness from '../query-harness.svelte';
-import Issues from './+page.svelte';
+import { admin, answer, auditor, counts, page, section, summary } from '../home-fixtures';
 
-const checked = answer(
-	{ in_scope: 8, sbomd: 6, scanned: 6, waiting: 2 },
-	{
-		gaps: [
-			{
-				kind: 'waiting',
-				count: 2,
-				source: { connection_id: 'c1', url: 'https://ghcr.io', count: 2 }
-			}
-		]
-	}
-);
-
-function issue(id: string, more: Partial<FindingGroup> = {}): FindingGroup {
-	return {
-		id,
-		vulnerability_id: `CVE-2026-${id}`,
-		package: { name: `pkg-${id}`, version: '1.0.0', type: 'npm' },
-		group: 'high',
-		kev: false,
-		places: 1,
-		first_place: { name: 'payments-api', version: '3.4.1' },
-		triage_status: 'untriaged',
-		mixed: 0,
-		own_decisions: 0,
-		needs_attention: false,
-		fix: { state: 'fixed', versions: ['1.0.1'] },
-		sources: ['grype_db'],
-		...more
-	};
-}
-
-const FLEET = counts({
-	groups: { licence: 0, critical: 1, high: 40, medium: 0, low: 169, negligible: 0, unrated: 0 },
-	statuses: { untriaged: 210, not_affected: 0, mitigated: 0, accepted: 0, fix_planned: 0 },
-	open: 210,
-	needs_attention: 3
-});
-const ROWS = [
-	issue('a', { group: 'critical', kev: true, places: 14, sources: ['osv'] }),
-	issue('h0', { sources: ['grype_db', 'osv'] }),
-	...Array.from({ length: 23 }, (_, at) => issue(`h${at + 1}`))
-];
-const LIST: FindingList = { items: ROWS, page: { ...page(210, FLEET), next_cursor: 'c2' } };
-const NONE: FindingList = { items: [], page: { ...NO_ISSUES.page, counts: FLEET } };
-
-/** Findings at `?query`, with `list` as the answer of its filters; `more` adds to the cache. */
-function view(
-	query = '',
-	list: FindingList | undefined = LIST,
-	posture: Posture = checked,
-	more: (client: QueryClient) => void = () => {},
-	user = admin
-): string {
-	const params = new URLSearchParams(query);
-	const filters = parseFilters(params);
-	const client = new QueryClient();
-	client.setQueryData(postureKey, posture);
-	client.setQueryData(needsAttentionKey, { ...LIST, items: [] });
-	if (list) client.setQueryData(issuesKey(filters), list);
-	more(client);
-	const data = { user, filters, issue: params.get('issue') };
-	return render(Harness, { props: { client, page: asPage(Issues), data } }).body;
-}
-const rows = (html: string) =>
-	[...html.matchAll(/<a [^>]*data-issue-row[^>]*>[\s\S]*?<\/a>/g)].map((match) => match[0]);
-const part = (html: string, marker: string, end: string) => {
-	const found = section(html, marker);
-	return found.slice(0, found.indexOf(end));
-};
+import { checked, FLEET, issue, LIST, NONE, part, rows, ROWS, view } from './issues-view';
 const group = (html: string, name: string) =>
 	part(html, `data-issue-group="${name}"`, '</section>');
 
@@ -108,7 +24,7 @@ describe('the list', () => {
 		const body = view();
 		expect(summary(body)).toEqual(['3 need attention today. 210 not reviewed yet.']);
 		expect(text(part(body, 'data-scope', '</p>'))).toBe('210 findings · Not reviewed yet');
-		expect(text(body)).toContain('Actively exploited sorts first in each group');
+		expect(text(body)).toContain('Actively exploited first, then by severity');
 		expect(text(part(body, 'data-pager', '</p>'))).toBe('1–25 of 210 · page 1 of 9');
 		expect(text(section(body, 'data-gap-row'))).toContain(
 			'Their findings are unknown, not absent.'
@@ -119,20 +35,23 @@ describe('the list', () => {
 		expect(limeFills(body)).toBe(1);
 	});
 
-	test('the groups are in order with their counts; at 0, Medium stays and Licences, Negligible and Not rated yet are hidden, as on Home', () => {
+	test('the groups are in order with their counts; at 0, Critical and Medium stay and Actively exploited, Licences, Negligible and Not rated yet are hidden, as on Home', () => {
 		const body = view();
 		const names = [...body.matchAll(/data-issue-group="(\w+)"/g)].map((match) => match[1]);
-		expect(names).toEqual(['critical', 'high', 'medium', 'low']);
+		expect(names).toEqual(['exploited', 'critical', 'high', 'medium', 'low']);
+		const none = page(210, { ...FLEET, groups: { ...FLEET.groups, exploited: 0 } });
+		expect(view('', { items: ROWS.slice(1), page: none })).not.toMatch(/group="exploited"/);
 		expect(text(group(body, 'medium'))).toBe('Medium 0');
 		expect(text(part(group(body, 'high'), 'data-issue-group', '</h2>'))).toBe('High 40');
-		expect(rows(group(body, 'critical'))).toHaveLength(1);
+		expect(rows(group(body, 'exploited'))).toHaveLength(1);
+		expect(rows(group(body, 'critical'))).toHaveLength(0);
 		expect(rows(group(body, 'high'))).toHaveLength(24);
 	});
 
 	test('a row: name and version, severity, Actively exploited, where, the key ID, the source when only OSV found it, and the chip', () => {
 		const [exploited, plain] = rows(view());
 		expect(text(exploited)).toBe(
-			'pkg-a 1.0.0 Critical · Actively exploited · 14 places CVE-2026-a Found by Open source advisory · OSV Not reviewed yet'
+			'pkg-a 1.0.0 Medium · Actively exploited · 14 places CVE-2026-a Found by Open source advisory · OSV Not reviewed yet'
 		);
 		expect(text(plain)).toBe('pkg-h0 1.0.0 High · payments-api 3.4.1 CVE-2026-h0 Not reviewed yet');
 		expect(exploited).toContain('aria-current="true"');
@@ -153,6 +72,16 @@ describe('the list', () => {
 		expect(alone).not.toContain('data-more');
 		expect(controls(alone)).toContain('a:Show all groups');
 		expect(text(part(alone, 'data-scope', '</p>'))).toBe('210 findings · Not reviewed yet · High');
+	});
+
+	test('Actively exploited alone, and the order in words with licences in the list', () => {
+		const alone = view('review=all&group=exploited', { ...LIST, items: ROWS.slice(0, 1) });
+		expect(alone.match(/data-issue-group="\w+"/g)).toEqual(['data-issue-group="exploited"']);
+		expect(controls(alone)).toContain('a:Show all groups');
+		const licences = page(212, { ...FLEET, groups: { ...FLEET.groups, licence: 2 } });
+		expect(text(part(view('', { ...LIST, page: licences }), 'data-order-words', '</p>'))).toBe(
+			'Actively exploited first, then licences, then by severity'
+		);
 	});
 
 	test('each row keeps the filters in its link', () => {
@@ -275,6 +204,18 @@ describe('an empty list', () => {
 		expect(text(empty)).toBe(words);
 		expect(empty).toContain(`href="${href}"`);
 		expect(empty).toContain('bg-chip');
+	});
+
+	test('an empty severity group names the actively exploited findings, which it does not hold (Story 6.9)', () => {
+		const groups = { ...counts().groups, exploited: 3 };
+		const some = page(0, counts({ groups }));
+		const empty = part(view('group=critical', { items: [], page: some }), 'data-empty', '</div>');
+		expect(text(empty)).toContain(
+			'No findings in Critical are waiting for review. 3 actively exploited findings are in a group of their own.'
+		);
+		expect(text(part(view('group=critical', NONE), 'data-empty', '</div>'))).not.toContain(
+			'actively exploited'
+		);
 	});
 
 	test('before anything is checked: the Home line and the gap rows, no filter, no list and no zero', () => {

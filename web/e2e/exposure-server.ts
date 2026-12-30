@@ -60,7 +60,7 @@ const WIDE = row(80, 'wide', { copies: 30 });
 const FINDINGS = [
 	finding('i1'),
 	finding('i2', { kev: false, vulnerability_id: 'CVE-2021-45046' }),
-	finding('i3', { kev: false, group: 'low', vulnerability_id: 'CVE-2020-9488' })
+	finding('i3', { kev: false, severity: 'low', vulnerability_id: 'CVE-2020-9488' })
 ];
 
 type State = {
@@ -160,7 +160,7 @@ function base(q: string): Answer {
 	const centre = centreOf(q);
 	if (centre) return centre;
 	if (q === DIGEST) {
-		const here = [at('i1', { status: 'accepted' }), at('i2'), at('i3', { group: 'low' })];
+		const here = [at('i1', { status: 'accepted' }), at('i2'), at('i3', { severity: 'low' })];
 		const one = row(1, 'payments-api', { copies: 4, findings: here });
 		one.software.package_count = 214;
 		return answerTo(q, { kind: 'digest', rows: [one], findings: FINDINGS });

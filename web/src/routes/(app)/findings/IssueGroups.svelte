@@ -1,13 +1,12 @@
-<!-- The severity groups of one page (EXPERIENCE Findings → Long groups): each heading with its count, its rows here, then "N more High" or, with no row here, "Show all 169 Low". -->
+<!-- The groups of one page (EXPERIENCE Findings → Long groups): each heading with its count, its rows here, then "N more High" or, with no row here, "Show all 169 Low". -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import Scale from '@lucide/svelte/icons/scale';
-	import SeverityMarker from '$lib/design/SeverityMarker.svelte';
+	import GroupMarker from '$lib/design/GroupMarker.svelte';
 	import { issuesQuery, type Filters, type GroupRows } from '$lib/issues/filters';
 	import IssueRow from '$lib/issues/IssueRow.svelte';
 	import { number } from '$lib/messages/home';
-	import { GROUP_WORDS, issueList, type SeverityGroup } from '$lib/messages/issues';
+	import { issueList, type SeverityGroup } from '$lib/messages/issues';
 
 	let {
 		groups,
@@ -26,11 +25,7 @@
 			id="issues-{group}"
 			class="flex items-center gap-2 px-list-gutter pb-2 text-17 font-semibold"
 		>
-			{#if group === 'licence'}
-				<Scale class="size-4 text-text-2" aria-hidden="true" />{GROUP_WORDS.licence}
-			{:else}
-				<SeverityMarker level={group} heading />
-			{/if}
+			<GroupMarker {group} heading />
 			<span class="font-normal text-text-3">{number(count)}</span>
 		</h2>
 		{#each rows as row (row.id)}

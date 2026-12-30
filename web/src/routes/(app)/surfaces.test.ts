@@ -257,7 +257,16 @@ const ONE_ISSUE: FindingList = {
 	page: page(
 		1,
 		counts({
-			groups: { licence: 0, critical: 1, high: 0, medium: 0, low: 0, negligible: 0, unrated: 0 },
+			groups: {
+				exploited: 0,
+				licence: 0,
+				critical: 1,
+				high: 0,
+				medium: 0,
+				low: 0,
+				negligible: 0,
+				unrated: 0
+			},
 			statuses: { untriaged: 1, not_affected: 0, mitigated: 0, accepted: 0, fix_planned: 0 },
 			open: 1,
 			needs_attention: 1

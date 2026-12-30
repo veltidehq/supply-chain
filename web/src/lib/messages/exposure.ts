@@ -1,6 +1,6 @@
 // The message catalogue, Exposure part (EXPERIENCE Exposure, UX-DR23, UX-DR40): the question, the answer in words, the states without an answer, the table, the inspector and the summary on Home and Findings. A `**` marks a number that stands out.
 import { number, pieces } from './home';
-import { GROUP_WORDS, issues, type SeverityGroup } from './issues';
+import { GROUP_WORDS, issues, type Severity, type SeverityGroup } from './issues';
 
 const plural = (count: number, one: string, many: string) =>
 	`${number(count)} ${count === 1 ? one : many}`;
@@ -97,6 +97,9 @@ export const exposure = {
 	/** The meta line. */
 	exploitedOf: (count: number, of: number): string =>
 		`${issues.exploited} ${number(count)} of ${number(of)}`,
+	/** Before the highest severity of several exploited findings, "up to Critical"; Not rated yet is no limit. */
+	upTo: (severity: Severity, count: number): string =>
+		count > 1 && severity !== 'unrated' ? 'up to ' : '',
 	severityCount: (group: SeverityGroup, count: number): string =>
 		`${GROUP_WORDS[group]} ${number(count)}`,
 	cvss: (score: number): string => `CVSS ${score.toFixed(1)}`,

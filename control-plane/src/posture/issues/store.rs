@@ -68,7 +68,7 @@ pub fn listed(artifact: &str, search: &str, only: &str) -> String {
      coalesce(own.status, wide.status, 'untriaged') AS status FROM places p {applied}) p GROUP BY vulnerability_id, package_type, package_name, package_version), \
      ranked AS ({ranked}), \
      listed AS (SELECT *, untriaged AND (kind = 'license_violation' \
-     OR (kind = 'vulnerability' AND (kev OR rank = 1))) AS needs_attention FROM ranked) "
+     OR (kind = 'vulnerability' AND (kev OR severity_rank = 1))) AS needs_attention FROM ranked) "
     )
 }
 
@@ -76,7 +76,7 @@ pub fn listed(artifact: &str, search: &str, only: &str) -> String {
 #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct After {
     pub rank: i32,
-    pub lead_rank: i32,
+    pub within_rank: i32,
     /// A decimal from -1 to 1 as text, so the cursor holds it exactly.
     pub epss_rank: String,
     pub places: i64,
@@ -90,7 +90,7 @@ impl Row {
     pub fn after(&self) -> After {
         After {
             rank: self.rank,
-            lead_rank: self.lead_rank,
+            within_rank: self.within_rank,
             epss_rank: self.epss_key.clone(),
             places: self.places,
             vulnerability_id: self.vulnerability_id.clone(),
@@ -189,7 +189,7 @@ pub async fn rows(
     let list = format!("{}, {}", listed("$2", "$6", ""), page());
     Ok(bind(sqlx::query_as(AssertSqlSafe(list)), filters)
         .bind(after.map(|after| after.rank))
-        .bind(after.map(|after| after.lead_rank))
+        .bind(after.map(|after| after.within_rank))
         .bind(after.map(|after| after.epss_rank.as_str()))
         .bind(after.map(|after| after.places))
         .bind(after.map(|after| after.vulnerability_id.as_str()))

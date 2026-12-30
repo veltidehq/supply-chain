@@ -8,6 +8,7 @@ use sqlx::{PgConnection, PgPool, query};
 use crate::blackbox::{
     TestResult,
     decisions::{issue_id, software},
+    enrichment_rows::kev,
     findings::{Finding, checked, finding, get, grype_db, served},
     posture::connection,
 };
@@ -60,7 +61,7 @@ fn keys(list: &Value) -> Vec<&str> {
 }
 
 fn groups(critical: i64, high: i64, medium: i64, low: i64) -> Value {
-    json!({ "licence": 0, "critical": critical, "high": high, "medium": medium, "low": low,
+    json!({ "exploited": 0, "licence": 0, "critical": critical, "high": high, "medium": medium, "low": low,
             "negligible": 0, "unrated": 0 })
 }
 
@@ -163,6 +164,55 @@ async fn the_filters_narrow_the_list_and_its_counts(superuser: PgPool) -> TestRe
         assert_eq!(response.error()?.0, "invalid_request", "{bad}");
     }
     assert_eq!(list(&long[..202])?["page"]["total"], 0, "200 characters");
+    Ok(())
+}
+
+/// Story 6.9: the exploited ones are out of their severity group, also for its filter and its counts.
+#[sqlx::test(migrations = false)]
+async fn an_exploited_issue_is_in_its_own_group_only(superuser: PgPool) -> TestResult {
+    let (store, server, auditor) = served(&superuser, "issueexploited").await?;
+    let mut sql = store.sql().await?;
+    fleet(&mut sql).await?;
+    let listed = [(LOW, "2026-12-01"), (HIGHS[1], "2026-12-01")];
+    kev(&mut sql, "2026.12.10", &listed).await?;
+    let list = |filters: &str| get(&server, &format!("/api/v1/findings?{filters}"), &auditor);
+
+    let all = list("")?;
+    assert_eq!(
+        keys(&all),
+        [HIGHS[1], LOW, LOG4J, HIGHS[0], HIGHS[2], LITERAL]
+    );
+    let mut counted = groups(1, 2, 1, 0);
+    counted["exploited"] = json!(2);
+    let counts = &all["page"]["counts"];
+    assert_eq!(counts["groups"], counted);
+    let sum: Option<i64> =
+        (counts["groups"].as_object()).and_then(|groups| groups.values().map(Value::as_i64).sum());
+    assert_eq!(sum, counts["open"].as_i64(), "each issue is in one group");
+    assert_eq!(counts["needs_attention"], 3);
+
+    let alone = list("group=exploited")?;
+    assert_eq!(keys(&alone), [HIGHS[1], LOW]);
+    assert_eq!(alone["page"]["total"], 2);
+    assert_eq!(alone["page"]["matching"]["groups"], counted);
+    assert_eq!(keys(&list("group=high")?), [HIGHS[0], HIGHS[2]]);
+    assert_eq!(keys(&list("group=low")?), Vec::<&str>::new());
+
+    // The same groups and order for one piece of software (Story 6.9 AC 4).
+    let one = list(&format!("artifact_id={}", software(1)))?;
+    assert_eq!(keys(&one), keys(&all));
+    for (item, severity) in [(&one["items"][0], "high"), (&one["items"][1], "low")] {
+        assert_eq!(
+            (&item["group"], &item["severity"]),
+            (&json!("exploited"), &json!(severity))
+        );
+    }
+
+    // Reviewed everywhere: it needs no attention, and it keeps its group.
+    let analyst = store.session_for("analyst").await?;
+    server.decided(&analyst, &issue_id(&server, &auditor, LOW)?, "accepted")?;
+    assert_eq!(keys(&list("needs_attention=true")?), [HIGHS[1], LOG4J]);
+    assert_eq!(keys(&list("group=exploited")?), [HIGHS[1], LOW]);
     Ok(())
 }
 

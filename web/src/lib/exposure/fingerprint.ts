@@ -1,4 +1,4 @@
-// The findings of a fingerprint's answer as rows (UX-DR23): each with the review status at the software that the answer is centred on, in their severity groups.
+// The findings of a fingerprint's answer as rows (UX-DR23): each with the review status at the software that the answer is centred on, in their groups.
 import { statusAt, type FindingGroup, type VendorClaim } from '$lib/issues/issues';
 import { GROUP_WORDS, type SeverityGroup } from '$lib/messages/issues';
 import type { ReviewStatus } from '$lib/messages/catalogue';
@@ -27,7 +27,7 @@ export const findingRow = (
 export const firstToReview = (rows: FindingRow[]): FindingRow | undefined =>
 	rows.find(({ issue }) => statusAt(issue) === 'untriaged') ?? rows[0];
 
-/** The rows of a page in the severity groups that it has; the server's order stays inside each. */
+/** The rows of a page in the groups that it has; the server's order stays inside each. */
 export const byGroup = (rows: FindingRow[]): { group: SeverityGroup; rows: FindingRow[] }[] =>
 	(Object.keys(GROUP_WORDS) as SeverityGroup[])
 		.map((group) => ({ group, rows: rows.filter(({ issue }) => issue.group === group) }))

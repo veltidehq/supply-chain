@@ -1351,10 +1351,15 @@ export interface components {
             open: number;
         };
         /**
-         * @description The severity group of a finding group: `licence`, or the highest severity among its places; `negligible` is Grype's Negligible and `unrated` Grype's Unknown or no severity (UI "Not rated yet").
+         * @description The one group of a finding group, in the order of the list: `exploited` when it is actively exploited, `licence` for a licence, else its severity (Severity).
          * @enum {string}
          */
-        SeverityGroup: "licence" | "critical" | "high" | "medium" | "low" | "negligible" | "unrated";
+        SeverityGroup: "exploited" | "licence" | "critical" | "high" | "medium" | "low" | "negligible" | "unrated";
+        /**
+         * @description The highest severity among the places of a finding group; KEV never changes it. `negligible` is Grype's Negligible and `unrated` Grype's Unknown or no severity (UI "Not rated yet").
+         * @enum {string}
+         */
+        Severity: "critical" | "high" | "medium" | "low" | "negligible" | "unrated";
         /**
          * @description A review status; `untriaged` until a person records a decision.
          * @enum {string}
@@ -1712,6 +1717,8 @@ export interface components {
             vulnerability_id: string;
             package: components["schemas"]["FindingPackage"];
             group: components["schemas"]["SeverityGroup"];
+            /** @description The severity beside the group; absent for a licence. */
+            severity?: components["schemas"]["Severity"];
             /** @description Actively exploited: the current KEV snapshot lists any alias of the vulnerability at any place; false while there is no KEV snapshot. */
             kev: boolean;
             /**
@@ -1771,7 +1778,7 @@ export interface components {
              * @description The finding groups in the group.
              */
             group_size: number;
-            /** @description The severity, the KEV status and the EPSS value, in the order they apply. */
+            /** @description The KEV status, the severity and the EPSS value, in the order they apply. */
             inputs: components["schemas"]["OrderInput"][];
             /** @description The position and the rule of the group, in words. */
             words: string;
@@ -1798,7 +1805,7 @@ export interface components {
          * @description What the order reads.
          * @enum {string}
          */
-        OrderInputName: "severity" | "exploited" | "epss";
+        OrderInputName: "exploited" | "severity" | "epss";
         /**
          * @description Where an input comes from; a severity is from the Grype DB, or from the OSV record of a finding group that OSV found.
          * @enum {string}
@@ -1811,6 +1818,8 @@ export interface components {
         FindingSource: "grype_db" | "osv";
         /** @description The finding groups in each group. */
         SeverityGroupCounts: {
+            /** Format: int64 */
+            exploited: number;
             /** Format: int64 */
             licence: number;
             /** Format: int64 */
@@ -1842,11 +1851,6 @@ export interface components {
         /** @description Fleet-wide finding group counts; no filter changes them. */
         FindingCounts: {
             groups: components["schemas"]["SeverityGroupCounts"];
-            /**
-             * Format: int64
-             * @description The critical finding groups that are actively exploited.
-             */
-            exploited: number;
             statuses: components["schemas"]["TriageStatusCounts"];
             /**
              * Format: int64
@@ -2098,16 +2102,11 @@ export interface components {
              * @description Finding groups.
              */
             findings: number;
-            /** @description Those finding groups by severity group. */
+            /** @description Those finding groups by group. */
             groups: components["schemas"]["SeverityGroupCounts"];
-            /**
-             * Format: int64
-             * @description Those finding groups that are actively exploited, of any severity.
-             */
-            exploited: number;
         };
         /**
-         * @description What the software of an answer is sorted by. `place` is the first place where it runs, `severity` the highest severity group and `review` how much is Not reviewed yet among its findings of the answer.
+         * @description What the software of an answer is sorted by. `place` is the first place where it runs, `severity` the highest severity, after software with an actively exploited finding, and `review` how much is Not reviewed yet among its findings of the answer.
          * @enum {string}
          */
         BlastRadiusSoftwareSort: "name" | "version" | "deployed" | "place" | "copies" | "severity" | "review";
@@ -2168,10 +2167,17 @@ export interface components {
             /** @description The `id` of the finding group. */
             id: string;
             vulnerability_id: string;
-            /** @description The severity group of the finding group. */
+            /** @description The group of the finding group. */
             group: components["schemas"]["SeverityGroup"];
+            /** @description The severity beside the group; absent for a licence. */
+            severity?: components["schemas"]["Severity"];
             /** @description The finding group is actively exploited. */
             kev: boolean;
+            /**
+             * Format: int64
+             * @description Its place in the order of the answer, over all its packages; 1 is the first.
+             */
+            position: number;
             /** @description The review status that applies at this software. */
             status: components["schemas"]["TriageStatus"];
         };
@@ -3418,7 +3424,7 @@ export interface operations {
                 kind?: components["schemas"]["FindingKind"];
                 /** @description Only the finding groups with this review status at any place; with `artifact_id`, at that artifact. */
                 status?: components["schemas"]["TriageStatus"];
-                /** @description Only the finding groups of this severity group. */
+                /** @description Only the finding groups of this group. An actively exploited one is in `exploited` only, so `critical` does not hold it. */
                 group?: components["schemas"]["SeverityGroup"];
                 /** @description A literal part, in upper or lower case, of the package name with its version (`name version` or `name@version`) or of any alias at any place; blank is no filter. */
                 q?: string;
@@ -3429,7 +3435,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description One page of finding groups: by group (Licences, Critical to Negligible, Not rated yet), actively exploited first (in Licences, violations first), the highest EPSS value, finding groups without one after every finding group with one, the most places, then key ID, package name, version and type byte by byte. */
+            /** @description One page of finding groups: by group (Actively exploited, Licences, Critical to Negligible, Not rated yet), in Actively exploited by severity (in Licences, violations first), the highest EPSS value, finding groups without one after every finding group with one, the most places, then key ID, package name, version and type byte by byte. */
             200: {
                 headers: {
                     [name: string]: unknown;

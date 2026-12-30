@@ -1,6 +1,7 @@
 // The message catalogue, map part of Exposure (EXPERIENCE "First version of the map", UX-DR23): the tiers, the words of a node, the legend, the zoom and the inspector of a node.
 import { number } from './home';
-import { GROUP_WORDS, type SeverityGroup } from './issues';
+import { exposure } from './exposure';
+import { GROUP_WORDS, SEVERITY_WORDS, type Severity, type SeverityGroup } from './issues';
 import { software } from './software';
 
 const plural = (count: number, one: string, many: string): string =>
@@ -25,9 +26,10 @@ export const exposureMap = {
 		`in ${plural(count, 'piece of software', 'pieces of software')}`,
 	copies: (count: number): string => plural(count, 'copy', 'copies'),
 	more: (count: number): string => `${number(count)} more`,
-	/** "1 Critical" */
-	severity: (group: SeverityGroup, count: number): string =>
-		`${number(count)} ${GROUP_WORDS[group]}`,
+	/** "1 Critical", "3 Actively exploited (up to Critical)" */
+	severity: (group: SeverityGroup, count: number, highest?: Severity): string =>
+		`${number(count)} ${GROUP_WORDS[group]}` +
+		(highest ? ` (${exposure.upTo(highest, count)}${SEVERITY_WORDS[highest]})` : ''),
 	packages: (count: number): string => plural(count, 'package', 'packages'),
 	deployed: software.deployedGroup,
 	notDeployed: software.notDeployedGroup,

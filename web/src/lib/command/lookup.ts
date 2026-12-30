@@ -8,6 +8,7 @@ import { digestIn, formOf, questionQuery } from '$lib/exposure/question';
 import { cleanSearch, issuesQuery } from '$lib/issues/filters';
 import { settled, type FindingGroup, type FindingList } from '$lib/issues/issues';
 import { exposure } from '$lib/messages/exposure';
+import { GROUP_WORDS } from '$lib/messages/issues';
 import { deploymentWords } from '$lib/software/deployment';
 import { loadArtifacts, title, type Artifact, type ArtifactList } from '$lib/software/software';
 import type { Found } from './registry';
@@ -70,7 +71,12 @@ const ofFinding = (issue: FindingGroup, go: Go): Found => ({
 	label: `${issue.package.name} ${issue.package.version}`,
 	group: 'issues',
 	score: FOUND,
-	aside: { severity: issue.group, id: issue.vulnerability_id, exploited: issue.kev },
+	aside: {
+		severity: issue.severity,
+		id: issue.vulnerability_id,
+		exploited: issue.kev,
+		words: issue.severity ? undefined : GROUP_WORDS.licence
+	},
 	// Every status, so that a reviewed finding opens too.
 	run: () => go('/findings', issuesQuery({ review: 'all' }, issue.id))
 });

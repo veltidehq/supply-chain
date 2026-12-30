@@ -5,15 +5,14 @@
 
 <script lang="ts">
 	import Activity from '@lucide/svelte/icons/activity';
-	import Scale from '@lucide/svelte/icons/scale';
 	import { resolve } from '$app/paths';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { tick, type Snippet } from 'svelte';
-	import SeverityMarker from '$lib/design/SeverityMarker.svelte';
+	import GroupMarker from '$lib/design/GroupMarker.svelte';
 	import StatusChip from '$lib/design/StatusChip.svelte';
 	import TechnicalDetails from '$lib/design/TechnicalDetails.svelte';
 	import { ageWords, number, pieces } from '$lib/messages/home';
-	import { GROUP_WORDS, issueList, issues, SOURCE_TERMS, SOURCE_WORDS } from '$lib/messages/issues';
+	import { issueList, issues, SOURCE_TERMS, SOURCE_WORDS } from '$lib/messages/issues';
 	import { reviewFacts, reviewScope } from '$lib/messages/review';
 	import { history as historyWords } from '$lib/messages/trail';
 	import type { EnrichmentLoaded } from '$lib/posture/posture';
@@ -176,13 +175,7 @@
 			</div>
 		{/if}
 		<div class="flex flex-wrap items-center gap-3 text-14">
-			{#if issue.group === 'licence'}
-				<span class="inline-flex items-center gap-1.5 text-text-2">
-					<Scale class="size-4" aria-hidden="true" />{GROUP_WORDS.licence}
-				</span>
-			{:else}
-				<SeverityMarker level={issue.group} />
-			{/if}
+			<GroupMarker group={issue.severity ?? 'licence'} />
 			{#if issue.kev}
 				<span
 					class="inline-flex items-center gap-1.5 rounded-pill bg-clay-wash px-2.5 py-0.5 font-medium text-clay"

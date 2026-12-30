@@ -34,8 +34,13 @@ fn package() -> Value {
     json!({ "name": "log4j-core", "version": "2.17.0", "type": "java-archive" })
 }
 
-fn issue(id: &str, group: &str, kev: bool) -> Value {
-    json!({ "issue": { "id": id, "vulnerability_id": id, "package": package(), "group": group, "kev": kev,
+fn group(severity: &str, kev: bool) -> &str {
+    if kev { "exploited" } else { severity }
+}
+
+fn issue(id: &str, severity: &str, kev: bool) -> Value {
+    json!({ "issue": { "id": id, "vulnerability_id": id, "package": package(),
+        "group": group(severity, kev), "severity": severity, "kev": kev,
         "places": 2, "first_place": { "name": "app" }, "triage_status": "untriaged", "mixed": 0,
         "own_decisions": 0, "needs_attention": true, "fix": { "state": "fixed", "versions": ["2.17.1"] },
         "sources": ["grype_db"] }, "vendor_claims": [] })
@@ -67,8 +72,8 @@ fn answer(kind: &str, text: &str, software: &[Value], findings: &[Value]) -> Val
         "checked_at": "2026-11-06T08:30:00Z",
         "counts": { "software": software.len(), "deployed": deployed,
             "not_deployed": software.len() - deployed, "places": 1, "copies": 4, "packages": 1,
-            "vulnerabilities": 1, "findings": findings.len(), "exploited": 0,
-            "groups": { "licence": 0, "critical": 0, "high": 0, "medium": 0, "low": 0,
+            "vulnerabilities": 1, "findings": findings.len(),
+            "groups": { "exploited": 0, "licence": 0, "critical": 0, "high": 0, "medium": 0, "low": 0,
                 "negligible": 0, "unrated": 0 } },
         "packages": [], "findings": { "items": findings, "page": { "total": findings.len() } },
         "software": { "items": software, "page": { "total": software.len() } },
@@ -117,15 +122,16 @@ fn headings(report: &Report) -> Vec<&str> {
     sections.map(|one| one.heading.label.as_str()).collect()
 }
 
-fn at(id: &str, group: &str, kev: bool, status: &str) -> Value {
-    json!({ "id": id, "vulnerability_id": id, "group": group, "kev": kev, "status": status })
+fn at(id: &str, severity: &str, kev: bool, status: &str) -> Value {
+    json!({ "id": id, "vulnerability_id": id, "group": group(severity, kev), "severity": severity,
+        "kev": kev, "position": 1, "status": status })
 }
 
 #[tokio::test]
 async fn an_answer_reads_from_the_question_to_what_it_covers_before_any_table() {
     let findings = json!([
-        at("CVE-1", "critical", true, "accepted"),
-        at("CVE-2", "low", false, "untriaged")
+        at("CVE-1", "medium", true, "accepted"),
+        at("CVE-2", "critical", false, "untriaged")
     ]);
     let mut asked = answer(
         "package",
@@ -135,8 +141,8 @@ async fn an_answer_reads_from_the_question_to_what_it_covers_before_any_table() 
             software("batch", &[], &findings),
         ],
         &[
-            issue("CVE-1", "critical", true),
-            issue("CVE-2", "low", false),
+            issue("CVE-1", "medium", true),
+            issue("CVE-2", "critical", false),
         ],
     );
     asked["vulnerability"] = json!({ "id": "CVE-1", "aliases": ["CVE-1", "GHSA-1"], "kev": true,
@@ -155,7 +161,10 @@ async fn an_answer_reads_from_the_question_to_what_it_covers_before_any_table() 
         "The vulnerability",
         "GHSA-1",
         "Yes, listed since 2021-12-10",
+        "Actively exploited first, then by severity.",
+        "Medium Actively exploited KEV",
         "Fixed in 2.17.1",
+        "Critical Fixed in 2.17.1",
         "Software artifacts",
         "payments-api 3.4.1",
         "Critical Actively exploited KEV",
@@ -203,7 +212,7 @@ fn a_fingerprint_has_its_findings_with_the_status_at_the_software() {
             "This report"
         ]
     );
-    let Block::Table(table) = &report.sections[2].blocks[0] else {
+    let Block::Table(table) = &report.sections[2].blocks[1] else {
         panic!("{report:?}");
     };
     assert_eq!(table.rows[0][4], reviewed(TriageStatus::Accepted));
@@ -438,4 +447,33 @@ fn a_place_says_what_runs_there_and_never_that_unknown_findings_are_none() {
         says(&[], &[], None),
         "We know no software that runs there now."
     );
+}
+
+#[test]
+fn the_report_says_in_words_what_the_software_is_sorted_by() {
+    let view = view(answer("vulnerability", "CVE-1", &[], &[]));
+    let mut record = record(&view);
+    let mut order = |by, descending| {
+        record.asked.software_sort = Some(by);
+        record.asked.software_descending = Some(descending);
+        let report = report(view.answer.as_ref().unwrap(), &view, &record);
+        let Block::Facts(facts) = &report.sections.last().unwrap().blocks[0] else {
+            panic!("{report:?}");
+        };
+        let (_, words) = facts
+            .iter()
+            .find(|(label, _)| label.label == "Order")
+            .unwrap();
+        words.clone()
+    };
+    // Software with an exploited finding comes before software with a higher severity.
+    assert_eq!(
+        order(By::Severity, true),
+        text("Actively exploited first, then the highest severity")
+    );
+    assert_eq!(
+        order(By::Severity, false),
+        text("The lowest severity first, actively exploited last")
+    );
+    assert_eq!(order(By::Copies, true), text("By copies, descending"));
 }

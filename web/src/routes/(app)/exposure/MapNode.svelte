@@ -32,7 +32,7 @@
 	const kind = $derived(node.subject.kind);
 	const middle = $derived({ x: placed.cx - placed.x, y: placed.cy - placed.y });
 	// A licence is no vulnerability, so it takes no clay.
-	const clay = $derived(kind === 'vulnerability' && node.severity !== 'licence');
+	const clay = $derived(kind === 'vulnerability' && node.severity !== undefined);
 	/** Beside "Came from here", in the one line that a node has room for: a place needs its workload. */
 	const beside = $derived(kind === 'place' ? node.facts.map(({ text }) => text) : []);
 	const rollUp = $derived(kind === 'more' || kind === 'rest');
@@ -143,12 +143,12 @@
 {/snippet}
 
 {#snippet facts()}
-	{#if node.severity}
+	{#if node.subject.kind === 'vulnerability'}
 		<span class={[line, 'text-13 text-text-3']}>
-			{#if node.severity === 'licence'}
-				{GROUP_WORDS.licence}
-			{:else}
+			{#if node.severity}
 				<SeverityMarker level={node.severity} />
+			{:else}
+				{GROUP_WORDS.licence}
 			{/if}
 		</span>
 		{#if node.exploited}<span class={line}><ExploitedText /></span>{/if}

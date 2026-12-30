@@ -1,9 +1,9 @@
 //! What the order explanation reads from one issue: each input with its record, snapshot and time.
 
-use supply_chain_httpapi::models::{FindingOrder, FindingSource, SeverityGroup};
+use supply_chain_httpapi::models::{FindingOrder, FindingSource, Severity};
 
 use super::{
-    group,
+    group, severity,
     store::{One, Snapshot},
 };
 use crate::{
@@ -14,7 +14,7 @@ use crate::{
 pub fn order(one: &One) -> Result<FindingOrder, Error> {
     let row = &one.row;
     let records = &row.records;
-    let group = group(row.rank)?;
+    let rated = severity(row.severity_rank)?;
     let severity_from = row
         .severity_by
         .parse::<FindingSource>()
@@ -27,15 +27,17 @@ pub fn order(one: &One) -> Result<FindingOrder, Error> {
         // Without a severity there is no record of it: the snapshot of the advisory that was read.
         FindingSource::Osv => (&records.osv_version, records.osv_retrieved_us),
     };
-    let rated = !matches!(group, SeverityGroup::Licence | SeverityGroup::Unrated);
     let severity = Input {
-        value: rated.then(|| group.to_string()),
+        value: rated
+            .filter(|severity| *severity != Severity::Unrated)
+            .map(|severity| severity.to_string()),
         record: row.severity_source.clone(),
         version: version.clone(),
         retrieved_at: optional_time(retrieved)?,
     };
     Ok(ranking::explain(Placed {
-        group,
+        group: group(row.rank)?,
+        rated,
         position: one.position,
         group_size: one.group_size,
         severity,

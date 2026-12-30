@@ -10,7 +10,7 @@ import { search } from './search';
 const SHA1 = `sha1:${'ab'.repeat(20)}`;
 const GHSA = 'GHSA-jfh8-c2jp-5v3q';
 const FINDINGS = {
-	items: [finding('f1'), finding('f2', { kev: false, group: 'low' })],
+	items: [finding('f1'), finding('f2', { kev: false, severity: 'low' })],
 	page: { total: 37 }
 } as FindingList;
 const SOFTWARE = {

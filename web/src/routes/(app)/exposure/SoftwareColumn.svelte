@@ -6,7 +6,7 @@
 	import {
 		exploitedAt,
 		isDeployed,
-		noFindingWords,
+		noSeverityWords,
 		reported,
 		whereLine,
 		worst,
@@ -14,7 +14,6 @@
 	} from '$lib/exposure/answer';
 	import { exposure } from '$lib/messages/exposure';
 	import { number } from '$lib/messages/home';
-	import { GROUP_WORDS } from '$lib/messages/issues';
 	import { software } from '$lib/messages/software';
 
 	let {
@@ -107,12 +106,10 @@
 				{#if exploitedAt(row)}<ExploitedText selected={current} />{/if}
 			</div>
 			<span class={['max-w-32 shrink-0 text-right text-14', current ? 'text-sage' : 'text-text-3']}>
-				{#if severity === 'licence'}
-					{GROUP_WORDS.licence}
-				{:else if severity}
+				{#if severity}
 					<SeverityMarker level={severity} selected={current} />
 				{:else}
-					{noFindingWords(row)}
+					{noSeverityWords(row)}
 				{/if}
 			</span>
 		</a>

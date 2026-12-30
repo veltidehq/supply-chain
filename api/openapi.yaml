@@ -762,7 +762,9 @@ paths:
         - name: group
           in: query
           required: false
-          description: Only the finding groups of this severity group.
+          description: >-
+            Only the finding groups of this group. An actively exploited one is in `exploited` only, so `critical` does
+            not hold it.
           schema:
             $ref: '#/components/schemas/SeverityGroup'
         - name: q
@@ -777,10 +779,10 @@ paths:
       responses:
         '200':
           description: >-
-            One page of finding groups: by group (Licences, Critical to Negligible, Not rated yet), actively
-            exploited first (in Licences, violations first), the highest EPSS value, finding groups without
-            one after every finding group with one, the most places, then key ID, package name, version and
-            type byte by byte.
+            One page of finding groups: by group (Actively exploited, Licences, Critical to Negligible, Not
+            rated yet), in Actively exploited by severity (in Licences, violations first), the highest EPSS
+            value, finding groups without one after every finding group with one, the most places, then key
+            ID, package name, version and type byte by byte.
           content:
             application/json:
               schema:
@@ -3322,11 +3324,24 @@ components:
           format: int64
     SeverityGroup:
       description: >-
-        The severity group of a finding group: `licence`, or the highest severity among its places; `negligible` is Grype's
-        Negligible and `unrated` Grype's Unknown or no severity (UI "Not rated yet").
+        The one group of a finding group, in the order of the list: `exploited` when it is actively exploited, `licence`
+        for a licence, else its severity (Severity).
       type: string
       enum:
+        - exploited
         - licence
+        - critical
+        - high
+        - medium
+        - low
+        - negligible
+        - unrated
+    Severity:
+      description: >-
+        The highest severity among the places of a finding group; KEV never changes it. `negligible` is Grype's Negligible
+        and `unrated` Grype's Unknown or no severity (UI "Not rated yet").
+      type: string
+      enum:
         - critical
         - high
         - medium
@@ -4030,6 +4045,10 @@ components:
           $ref: '#/components/schemas/FindingPackage'
         group:
           $ref: '#/components/schemas/SeverityGroup'
+        severity:
+          description: The severity beside the group; absent for a licence.
+          allOf:
+            - $ref: '#/components/schemas/Severity'
         kev:
           description: >-
             Actively exploited: the current KEV snapshot lists any alias of the vulnerability at any
@@ -4138,7 +4157,7 @@ components:
           type: integer
           format: int64
         inputs:
-          description: The severity, the KEV status and the EPSS value, in the order they apply.
+          description: The KEV status, the severity and the EPSS value, in the order they apply.
           type: array
           items:
             $ref: '#/components/schemas/OrderInput'
@@ -4180,8 +4199,8 @@ components:
       description: What the order reads.
       type: string
       enum:
-        - severity
         - exploited
+        - severity
         - epss
     OrderInputSource:
       description: >-
@@ -4203,6 +4222,7 @@ components:
       description: The finding groups in each group.
       type: object
       required:
+        - exploited
         - licence
         - critical
         - high
@@ -4211,6 +4231,9 @@ components:
         - negligible
         - unrated
       properties:
+        exploited:
+          type: integer
+          format: int64
         licence:
           type: integer
           format: int64
@@ -4264,7 +4287,6 @@ components:
       type: object
       required:
         - groups
-        - exploited
         - statuses
         - open
         - reviewed
@@ -4273,10 +4295,6 @@ components:
       properties:
         groups:
           $ref: '#/components/schemas/SeverityGroupCounts'
-        exploited:
-          description: The critical finding groups that are actively exploited.
-          type: integer
-          format: int64
         statuses:
           $ref: '#/components/schemas/TriageStatusCounts'
         open:
@@ -4706,7 +4724,6 @@ components:
         - vulnerabilities
         - findings
         - groups
-        - exploited
       properties:
         software:
           type: integer
@@ -4738,19 +4755,15 @@ components:
           type: integer
           format: int64
         groups:
-          description: Those finding groups by severity group.
+          description: Those finding groups by group.
           allOf:
             - $ref: '#/components/schemas/SeverityGroupCounts'
-        exploited:
-          description: >-
-            Those finding groups that are actively exploited, of any severity.
-          type: integer
-          format: int64
     BlastRadiusSoftwareSort:
       description: >-
         What the software of an answer is sorted by. `place` is the first place
-        where it runs, `severity` the highest severity group and `review` how
-        much is Not reviewed yet among its findings of the answer.
+        where it runs, `severity` the highest severity, after software with an
+        actively exploited finding, and `review` how much is Not reviewed yet
+        among its findings of the answer.
       type: string
       enum:
         - name
@@ -4889,6 +4902,7 @@ components:
         - status
         - group
         - kev
+        - position
       properties:
         id:
           description: The `id` of the finding group.
@@ -4896,12 +4910,20 @@ components:
         vulnerability_id:
           type: string
         group:
-          description: The severity group of the finding group.
+          description: The group of the finding group.
           allOf:
             - $ref: '#/components/schemas/SeverityGroup'
+        severity:
+          description: The severity beside the group; absent for a licence.
+          allOf:
+            - $ref: '#/components/schemas/Severity'
         kev:
           description: The finding group is actively exploited.
           type: boolean
+        position:
+          description: Its place in the order of the answer, over all its packages; 1 is the first.
+          type: integer
+          format: int64
         status:
           description: The review status that applies at this software.
           allOf:

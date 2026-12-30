@@ -1,6 +1,7 @@
-<!-- The findings of an answer as a table (UX-DR23, UX-DR34), grouped by severity: with the package they come from and the review status, which is that at the software of a fingerprint, else that of the whole finding. -->
+<!-- The findings of an answer as a table (UX-DR23, UX-DR34), in their groups: with the package they come from, the severity and the review status, which is that at the software of a fingerprint, else that of the whole finding. -->
 <script lang="ts">
 	import ExploitedText from '$lib/design/ExploitedText.svelte';
+	import GroupMarker from '$lib/design/GroupMarker.svelte';
 	import SeverityMarker from '$lib/design/SeverityMarker.svelte';
 	import StatusChip from '$lib/design/StatusChip.svelte';
 	import type { Answer } from '$lib/exposure/ask';
@@ -32,7 +33,13 @@
 
 	const digest = $derived(answer.query.kind === 'digest');
 	const cell = 'px-4 py-table-cell-y align-top first:pl-detail-cell-x last:pr-detail-cell-x';
-	const HEADERS = [exposure.finding, exposure.package, issues.exploited, exposure.columns.review];
+	const HEADERS = [
+		exposure.finding,
+		exposure.package,
+		exposure.columns.severity,
+		issues.exploited,
+		exposure.columns.review
+	];
 </script>
 
 <!-- Focusable, so that the keyboard can scroll a wide table at a narrow width. -->
@@ -44,7 +51,7 @@
 	class="overflow-x-auto border-b border-rule -outline-offset-2"
 	data-exposure-table
 >
-	<table class="w-full min-w-xl border-collapse text-left text-14" aria-busy={busy}>
+	<table class="w-full min-w-2xl border-collapse text-left text-14" aria-busy={busy}>
 		<thead class="bg-paper text-13 text-text-2">
 			<tr>
 				{#each HEADERS as header (header)}
@@ -57,10 +64,7 @@
 				<tr class="border-t border-rule">
 					<th scope="rowgroup" colspan={HEADERS.length} class={['font-semibold text-text', cell]}>
 						<span class="inline-flex items-center gap-2">
-							{#if group === 'licence'}{GROUP_WORDS.licence}{:else}<SeverityMarker
-									level={group}
-									heading
-								/>{/if}
+							<GroupMarker {group} heading />
 							{#if complete}
 								<span class="font-normal text-text-3">{number(answer.counts.groups[group])}</span>
 							{/if}
@@ -96,6 +100,13 @@
 						<td class={['wrap-anywhere', cell]}>
 							{issue.package.name}
 							<span class={current ? 'text-sage' : 'text-text-3'}>{issue.package.version}</span>
+						</td>
+						<td class={cell}>
+							{#if issue.severity}
+								<SeverityMarker level={issue.severity} selected={current} />
+							{:else}
+								{GROUP_WORDS.licence}
+							{/if}
 						</td>
 						<td class={cell}>
 							{#if issue.kev}<ExploitedText selected={current} />{:else}{exposure.no}{/if}

@@ -2,7 +2,6 @@
 <script lang="ts">
 	import ExploitedText from '$lib/design/ExploitedText.svelte';
 	import SeverityMarker from '$lib/design/SeverityMarker.svelte';
-	import { GROUP_WORDS } from '$lib/messages/issues';
 	import type { Action, Found } from './registry';
 
 	let {
@@ -30,9 +29,7 @@
 		]}
 	>
 		{#if aside.exploited}<ExploitedText selected={active} />{/if}
-		{#if aside.severity === 'licence'}
-			{GROUP_WORDS.licence}
-		{:else if aside.severity}
+		{#if aside.severity}
 			<SeverityMarker level={aside.severity} selected={active} />
 		{/if}
 		{#if aside.id}<span class="font-mono text-12">{aside.id}</span>{/if}

@@ -57,7 +57,16 @@ function answer(active: boolean) {
 
 /** No issue found: every count 0. */
 function noIssues() {
-	const groups = { licence: 0, critical: 0, high: 0, medium: 0, low: 0, negligible: 0, unrated: 0 };
+	const groups = {
+		exploited: 0,
+		licence: 0,
+		critical: 0,
+		high: 0,
+		medium: 0,
+		low: 0,
+		negligible: 0,
+		unrated: 0
+	};
 	const statuses = { untriaged: 0, not_affected: 0, mitigated: 0, accepted: 0, fix_planned: 0 };
 	return {
 		items: [],
@@ -65,7 +74,6 @@ function noIssues() {
 			total: 0,
 			counts: {
 				groups,
-				exploited: 0,
 				statuses,
 				open: 0,
 				reviewed: 0,
@@ -139,14 +147,15 @@ test('with everything checked, Home asks one time and then waits', async () => {
 	await expect(page.locator('[data-checking-band]')).toHaveCount(0);
 });
 
-/** Two critical issues that need attention, `a` on 3 places and `b` on 1. */
+/** Two issues that need attention: `a`, medium and exploited, on 3 places, and `b`, critical, on 1. */
 function needsAttention() {
 	const issue = (id: string, places: number) => ({
 		id,
 		vulnerability_id: `CVE-2026-000${places}`,
 		package: { name: `pkg-${id}`, version: '1.0.0', type: 'npm' },
-		group: 'critical',
-		kev: false,
+		group: id === 'a' ? 'exploited' : 'critical',
+		severity: id === 'a' ? 'medium' : 'critical',
+		kev: id === 'a',
 		places,
 		first_place: { name: 'payments-api' },
 		triage_status: 'untriaged',
@@ -155,7 +164,16 @@ function needsAttention() {
 		needs_attention: true,
 		fix: { state: 'not-fixed', versions: [] }
 	});
-	const groups = { licence: 0, critical: 2, high: 0, medium: 0, low: 0, negligible: 0, unrated: 0 };
+	const groups = {
+		exploited: 1,
+		licence: 0,
+		critical: 1,
+		high: 0,
+		medium: 0,
+		low: 0,
+		negligible: 0,
+		unrated: 0
+	};
 	const statuses = { untriaged: 2, not_affected: 0, mitigated: 0, accepted: 0, fix_planned: 0 };
 	return {
 		items: [issue('a', 3), issue('b', 1)],
@@ -163,7 +181,6 @@ function needsAttention() {
 			total: 2,
 			counts: {
 				groups,
-				exploited: 0,
 				statuses,
 				open: 2,
 				reviewed: 0,
@@ -180,6 +197,16 @@ test('a Needs attention row selects its finding: the detail and the URL follow, 
 	const rows = page.locator('[data-issue-row]');
 	await expect(rows).toHaveCount(2);
 	await expect(rows.first()).toHaveAttribute('aria-current', 'true');
+	// Actively exploited is first, also with a lower severity, which the row shows (Story 6.9).
+	await expect(rows.first()).toContainText(/Medium\s*·\s*Actively exploited/);
+	await expect(rows.nth(1)).toContainText('Critical');
+	const open = page.locator('[data-open-issues] li');
+	await expect(open.first()).toHaveText(/^\s*Actively exploited\s*1\s*$/);
+	await expect(open.nth(1)).toHaveText(/^\s*Critical\s*1\s*$/);
+	await expect(open.first().getByRole('link')).toHaveAttribute(
+		'href',
+		'/findings?review=all&group=exploited'
+	);
 	await expect(page.locator('[data-issue-overview] h2')).toHaveText('pkg-a 1.0.0');
 	await expect(page.locator('[data-order]')).toHaveText('Order of a.');
 	await rows.nth(1).click();

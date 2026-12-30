@@ -2,18 +2,20 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import CopyButton from '$lib/design/CopyButton.svelte';
+	import ExploitedText from '$lib/design/ExploitedText.svelte';
 	import SeverityMarker from '$lib/design/SeverityMarker.svelte';
 	import StatusChip from '$lib/design/StatusChip.svelte';
 	import type { Answer } from '$lib/exposure/ask';
 	import {
 		copiesOf,
+		exploitedSeverity,
 		findingsAt,
-		noFindingWords,
+		groupsOf,
+		noSeverityWords,
 		packagesIn,
 		placeWords,
 		reported,
 		reviewAt,
-		severities,
 		toReview,
 		whereLine,
 		type SoftwareRow
@@ -65,13 +67,16 @@
 		staleTime: 60_000
 	}));
 	const packages = $derived(packagesIn(row));
+	const highest = $derived(exploitedSeverity(answer));
 	const open = $derived(
 		answer.counts.findings > 0
 			? exposure.openBySeverity(
 					answer.counts.findings,
-					severities(answer).map(({ group, count }) => exposureMap.severity(group, count))
+					groupsOf(answer).map(({ group, count }) =>
+						exposureMap.severity(group, count, group === 'exploited' ? highest : undefined)
+					)
 				)
-			: noFindingWords(row)
+			: noSeverityWords(row)
 	);
 </script>
 
@@ -83,7 +88,7 @@
 	{:else if review}
 		{review.words}
 	{:else}
-		{noFindingWords(row)}
+		{noSeverityWords(row)}
 	{/if}
 {/snippet}
 
@@ -150,11 +155,12 @@
 					<ul class="flex flex-col gap-1.5" data-findings-here>
 						{#each findings.slice(0, SHOWN) as one (one.id)}
 							<li class="flex flex-wrap items-center gap-x-3 gap-y-1 text-14">
-								{#if one.group === 'licence'}
-									{GROUP_WORDS.licence}
+								{#if one.severity}
+									<SeverityMarker level={one.severity} />
 								{:else}
-									<SeverityMarker level={one.group} />
+									{GROUP_WORDS.licence}
 								{/if}
+								{#if one.kev}<ExploitedText />{/if}
 								<span class="font-mono text-13">{one.vulnerability_id}</span>
 								<StatusChip status={one.status} />
 							</li>

@@ -25,7 +25,7 @@
 	const known = $derived(map.nodes.some(({ deployed }) => deployed !== undefined));
 	const vulnerabilities = $derived(
 		map.nodes.filter(
-			({ subject, severity }) => subject.kind === 'vulnerability' && severity !== 'licence'
+			({ subject, severity }) => subject.kind === 'vulnerability' && severity !== undefined
 		)
 	);
 	const circles = $derived(

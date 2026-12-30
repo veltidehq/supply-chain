@@ -157,10 +157,10 @@
 				{#if subject.kind === 'vulnerability'}
 					<dt class="text-text-2">{issues.severity}</dt>
 					<dd class="flex flex-wrap items-center gap-3 text-14">
-						{#if node.severity === 'licence'}
-							{GROUP_WORDS.licence}
-						{:else if node.severity}
+						{#if node.severity}
 							<SeverityMarker level={node.severity} />
+						{:else}
+							{GROUP_WORDS.licence}
 						{/if}
 						{#if node.exploited}<ExploitedText />{/if}
 						{#each node.facts.filter(({ text }) => text !== exposureMap.centre) as { text } (text)}<span

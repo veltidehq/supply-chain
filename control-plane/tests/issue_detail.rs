@@ -23,9 +23,13 @@ const ADVISORY: &str = "GHSA-aaaa-bbbb-cccc";
 const UNRATED_BY_OSV: &str = "GHSA-uuuu-vvvv-wwww";
 /// A second scored alias of `LISTED`, with a lower value.
 const LOWER: &str = "CVE-2026-0041";
-const RULE: &str = "Actively exploited findings come first, then the highest EPSS value; findings \
-    without an EPSS value come last. Among equals, the finding in the most places comes first, then the \
+const RULE: &str = "Actively exploited findings have their own group above. The highest EPSS value comes \
+    first; findings without an EPSS value come last. Among equals, the finding in the most places comes first, then the \
     first ID.";
+
+const EXPLOITED_RULE: &str = "Actively exploited findings come before all others, whatever their severity. \
+    The highest severity comes first, then the highest EPSS value; findings without an EPSS value come last \
+    in their severity. Among equals, the finding in the most places comes first, then the first ID.";
 
 fn detail(server: &Server, session: &str, issue: &Value) -> TestResult<Value> {
     let id = issue["id"].as_str().ok_or("no id")?;
@@ -93,8 +97,8 @@ async fn the_detail_explains_the_order(superuser: PgPool) -> TestResult {
     assert_eq!(
         input_words(&before),
         [
-            "High, from CVE-2026-0001",
             "No KEV data is loaded",
+            "High, from CVE-2026-0001",
             "No EPSS data is loaded"
         ]
     );
@@ -135,9 +139,9 @@ async fn the_detail_explains_the_order(superuser: PgPool) -> TestResult {
     let found = detail(&server, &auditor, &listed[0])?;
     let mut order = found["order"].clone();
     let times = [
-        "SELECT floor(extract(epoch FROM activated_at) * 1000000)::bigint FROM feeds.grype_databases",
         "SELECT floor(extract(epoch FROM retrieved_at) * 1000000)::bigint FROM enrichment.snapshots \
          WHERE source = 'kev'",
+        "SELECT floor(extract(epoch FROM activated_at) * 1000000)::bigint FROM feeds.grype_databases",
         "SELECT floor(extract(epoch FROM retrieved_at) * 1000000)::bigint FROM enrichment.snapshots \
          WHERE source = 'epss'",
     ];
@@ -152,19 +156,26 @@ async fn the_detail_explains_the_order(superuser: PgPool) -> TestResult {
     assert_eq!(
         order,
         json!({
-            "group": "high", "position": 1, "group_size": 3,
+            "group": "exploited", "position": 1, "group_size": 1,
             "inputs": [
-                { "input": "severity", "value": "high", "source": "grype_db", "record": GHSA,
-                  "version": db, "retrieved_at": null, "words": "High, from GHSA-hrxh-6v49-42gf" },
                 { "input": "exploited", "value": "2026-12-01", "source": "kev", "record": LISTED,
                   "version": "2026.12.11", "retrieved_at": null,
                   "words": "Actively exploited: in the KEV catalogue since 2026-12-01" },
+                { "input": "severity", "value": "high", "source": "grype_db", "record": GHSA,
+                  "version": db, "retrieved_at": null, "words": "High, from GHSA-hrxh-6v49-42gf" },
                 { "input": "epss", "value": "0.50", "source": "epss", "record": LISTED,
                   "version": "2026-12-11", "retrieved_at": null,
                   "words": "EPSS 0.50 for CVE-2026-0042" },
             ],
-            "words": format!("1 of 3 in High. {RULE}"),
+            "words": format!("1 of 1 in Actively exploited. {EXPLOITED_RULE}"),
         })
+    );
+    assert_eq!(found["issue"]["severity"], "high");
+    let plain = detail(&server, &auditor, &item(&listed, PLAIN)?)?;
+    assert_eq!(
+        plain["order"]["words"],
+        format!("1 of 2 in High. {RULE}"),
+        "the exploited one is not counted here"
     );
 
     // Not rated, not listed and not scored: each input says so, with the snapshot that was read.
@@ -174,12 +185,12 @@ async fn the_detail_explains_the_order(superuser: PgPool) -> TestResult {
     assert_eq!(
         input_words(&found),
         [
-            "No severity in the vulnerability data",
             "Not in the KEV catalogue",
+            "No severity in the vulnerability data",
             "No EPSS value for this finding"
         ]
     );
-    let versions = [db.as_str(), "2026.12.11", "2026-12-11"];
+    let versions = ["2026.12.11", db.as_str(), "2026-12-11"];
     for (index, version) in versions.into_iter().enumerate() {
         let input = &found["order"]["inputs"][index];
         assert_eq!(input["version"], version, "{input}");
@@ -198,7 +209,7 @@ async fn the_detail_explains_the_order(superuser: PgPool) -> TestResult {
     // DB's; without a severity, as of the snapshot of the advisory.
     let found = detail(&server, &auditor, &item(&listed, BY_OSV)?)?;
     assert_eq!(found["issue"]["details"]["osv"]["id"], ADVISORY);
-    let mut severity = found["order"]["inputs"][0].clone();
+    let mut severity = found["order"]["inputs"][1].clone();
     let retrieved = timestamp(&severity["retrieved_at"].take())?.as_microsecond();
     let of_record = "SELECT floor(extract(epoch FROM retrieved_at) * 1000000)::bigint \
         FROM enrichment.snapshots WHERE version = '2026-12-10T08:15:30Z'";
@@ -210,7 +221,7 @@ async fn the_detail_explains_the_order(superuser: PgPool) -> TestResult {
             "words": "High, from GHSA-xxxx-yyyy-zzzz" })
     );
     let found = detail(&server, &auditor, &item(&listed, UNRATED_BY_OSV)?)?;
-    let mut severity = found["order"]["inputs"][0].clone();
+    let mut severity = found["order"]["inputs"][1].clone();
     let retrieved = timestamp(&severity["retrieved_at"].take())?.as_microsecond();
     let of_advisory = "SELECT floor(extract(epoch FROM retrieved_at) * 1000000)::bigint \
         FROM enrichment.snapshots WHERE version = '2026-12-12T08:15:30Z'";

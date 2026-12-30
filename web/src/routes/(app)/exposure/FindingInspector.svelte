@@ -53,10 +53,10 @@
 			<dd class="font-mono text-14 text-text">{issue.vulnerability_id}</dd>
 			<dt class="text-text-2">{issues.severity}</dt>
 			<dd class="flex flex-wrap items-center gap-3 text-14">
-				{#if issue.group === 'licence'}
-					{GROUP_WORDS.licence}
+				{#if issue.severity}
+					<SeverityMarker level={issue.severity} />
 				{:else}
-					<SeverityMarker level={issue.group} />
+					{GROUP_WORDS.licence}
 				{/if}
 				{#if issue.kev}<ExploitedText />{/if}
 			</dd>

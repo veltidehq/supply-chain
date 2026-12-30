@@ -11,6 +11,7 @@ use crate::blackbox::{
     database::Store,
     decisions::{LOG4J, issue_id},
     deployment::{A, PROD, cluster, fleet, running},
+    enrichment_rows::kev,
     evidence::{assert_one_chain, entries},
     exports::{EXPORTS, Table, of_answer, stored},
     findings::{Finding, checked, finding, get, place},
@@ -238,14 +239,18 @@ async fn a_fingerprint_exports_one_row_for_each_finding(superuser: PgPool) -> Te
         50,
         "accepted",
     )?;
+    let mut sql = store.sql().await?;
+    kev(&mut sql, "2026.12.01", &[(LOG4J, "2021-12-10")]).await?;
     let answer = server.answered(&auditor, &digest(50))?;
     let export = server.exported(&auditor, &of_answer(&answer, "csv"))?;
     assert_eq!(export["title"], "Exposure: app-50 1.50");
     let csv = table(&server, &auditor, &export)?;
-    assert_eq!(csv.column("vulnerability"), [OTHER, LOG4J]);
+    assert_eq!(csv.column("vulnerability"), [LOG4J, OTHER]);
+    assert_eq!(csv.column("group"), ["exploited", "critical"]);
+    assert_eq!(csv.column("severity"), ["high", "critical"]);
     assert_eq!(
         csv.column("triage_status"),
-        ["untriaged", "accepted"],
+        ["accepted", "untriaged"],
         "the status at this software"
     );
     let software = csv.facts("Software");

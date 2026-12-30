@@ -5,14 +5,16 @@
 pub const SEVERITY_RANK: &str = "CASE f.severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 \
      WHEN 'medium' THEN 3 WHEN 'low' THEN 4 WHEN 'negligible' THEN 5 ELSE 6 END";
 
-/// Adds the sort columns to the relation `issues`, none NULL: `rank` 0 is Licences, `lead_rank` 0 sorts
-/// first in its group, and `epss_rank` is the negated value, or 1 without one, so missing is never 0.
+/// Adds the sort columns to the relation `issues`, none NULL: `rank` 0 is Actively exploited, 1 Licences and
+/// 2 to 7 the severities; `within_rank` is the severity in the first, violations before warnings in the second;
+/// `epss_rank` is the negated value, or 1 without one, so missing is never 0.
 pub fn ranked(issues: &str) -> String {
     format!(
-        "SELECT i.*, (CASE WHEN i.kind IN ('license_violation', 'license_warning') THEN 0 \
-         ELSE coalesce(i.severity_rank, 6) END)::int4 AS rank, \
-         (CASE WHEN i.kind = 'license_violation' OR (i.kind = 'vulnerability' AND i.kev) THEN 0 \
-         ELSE 1 END)::int4 AS lead_rank, \
+        "SELECT i.*, (CASE WHEN i.kind IN ('license_violation', 'license_warning') THEN 1 \
+         WHEN i.kev THEN 0 ELSE coalesce(i.severity_rank, 6) + 1 END)::int4 AS rank, \
+         (CASE WHEN i.kind = 'license_warning' THEN 1 \
+         WHEN i.kind = 'vulnerability' AND i.kev THEN coalesce(i.severity_rank, 6) \
+         ELSE 0 END)::int4 AS within_rank, \
          CASE WHEN i.kind = 'vulnerability' THEN coalesce(-i.epss, 1) ELSE 1 END AS epss_rank \
          FROM {issues} i"
     )
@@ -22,7 +24,7 @@ pub fn ranked(issues: &str) -> String {
 /// issue; byte by byte, so the locale of the database never changes it.
 pub fn order_by(alias: &str) -> String {
     format!(
-        "{alias}.rank, {alias}.lead_rank, {alias}.epss_rank, -{alias}.places, \
+        "{alias}.rank, {alias}.within_rank, {alias}.epss_rank, -{alias}.places, \
          {alias}.vulnerability_id COLLATE \"C\", {alias}.package_name COLLATE \"C\", \
          {alias}.package_version COLLATE \"C\", {alias}.package_type COLLATE \"C\""
     )
@@ -31,10 +33,10 @@ pub fn order_by(alias: &str) -> String {
 /// Whether `alias` sorts after the key in the eight placeholders from `first`, in the order of
 /// `order_by`; the EPSS rank is bound as text, so it stays the exact decimal.
 pub fn after(alias: &str, first: usize) -> String {
-    let [rank, lead, epss, places, id, name, version, package_type] =
+    let [rank, within, epss, places, id, name, version, package_type] =
         std::array::from_fn(|index| first + index);
     format!(
-        "({}) > (${rank}::int4, ${lead}::int4, ${epss}::text::numeric, -${places}::int8, \
+        "({}) > (${rank}::int4, ${within}::int4, ${epss}::text::numeric, -${places}::int8, \
          ${id}::text, ${name}::text, ${version}::text, ${package_type}::text)",
         order_by(alias)
     )

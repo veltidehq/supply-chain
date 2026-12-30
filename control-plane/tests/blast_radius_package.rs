@@ -91,7 +91,7 @@ async fn a_package_gives_all_software_with_it(superuser: PgPool) -> TestResult {
     );
     assert_eq!(
         range["counts"],
-        json!({ "software": 2, "packages": 2, "vulnerabilities": 2, "findings": 2, "groups": groups(&[("critical", 1), ("medium", 1)]), "exploited": 0 })
+        json!({ "software": 2, "packages": 2, "vulnerabilities": 2, "findings": 2, "groups": groups(&[("critical", 1), ("medium", 1)]) })
     );
     assert_eq!(range["packages"][1]["findings"], 0);
     assert!(range.get("vulnerability").is_none());

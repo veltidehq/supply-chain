@@ -181,7 +181,7 @@ test('a failure has Try again; text that is no question has the reason alone', a
 	await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
 });
 
-test('a fingerprint gives the findings of its software by severity, and where it runs (AC 8)', async () => {
+test('a fingerprint gives the findings of its software in their groups, and where it runs (AC 8)', async () => {
 	await page.goto(`/exposure?q=${DIGEST}&view=table`);
 	await expect(page.locator('[data-summary]')).toHaveText(
 		'What is in payments-api 3.4.1, and where does it run?'
@@ -189,7 +189,8 @@ test('a fingerprint gives the findings of its software by severity, and where it
 	await expect(words()).toContainText(
 		'payments-api 3.4.1 has 3 open findings. It runs in 1 place, with 4 copies.'
 	);
-	await expect(page.locator('tbody[data-group]').first()).toContainText('Critical 2');
+	const groups = ['Actively exploited 1', 'Critical 1', 'Low 1'];
+	await expect(page.locator('tbody[data-group]')).toContainText(groups);
 	await expect(rows()).toHaveCount(3);
 	await expect(rows().first()).toContainText('Actively exploited');
 	await rows().nth(2).getByRole('link').click();

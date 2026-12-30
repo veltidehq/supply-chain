@@ -96,6 +96,7 @@ export const ISSUES: FindingList = {
 			vulnerability_id: 'CVE-2021-44228',
 			package: { name: 'log4j-core', version: '2.14.1', type: 'java-archive' },
 			group: 'critical',
+			severity: 'critical',
 			kev: false,
 			places: 3,
 			first_place: { name: 'payments-api', version: '3.4.1' },

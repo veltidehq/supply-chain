@@ -62,16 +62,17 @@ describe('with findings that need attention', () => {
 	test('an exploited finding says "Actively exploited" in its row; a licence finding reads "Licences" with no severity marker', () => {
 		const licence = issue('l', {
 			group: 'licence',
+			severity: undefined,
 			vulnerability_id: 'GPL-3.0-only',
 			package: { name: 'readline', version: '8.2', type: 'deb' },
 			places: 2
 		});
-		const items = [issue('k', { kev: true }), licence, issue('q')];
+		const items = [issue('k', { kev: true, severity: 'medium' }), licence, issue('q')];
 		const found = rows(
 			section(view(checked, admin, Home, { ...LIST, items }, 'q'), 'data-needs-attention')
 		);
 		expect(found.map(text)).toEqual([
-			'pkg-k 2.17.0 Critical · Actively exploited · payments-api 3.4.1 3 places',
+			'pkg-k 2.17.0 Medium · Actively exploited · payments-api 3.4.1 3 places',
 			'readline 8.2 Licences · payments-api 3.4.1 2 places',
 			'pkg-q 2.17.0 Critical · payments-api 3.4.1 3 places'
 		]);
@@ -134,11 +135,18 @@ describe('with findings that need attention', () => {
 		]);
 		const exploited = view(checked, admin, Home, {
 			...LIST,
-			page: { ...LIST.page, counts: { ...COUNTS, exploited: 1 } }
+			page: {
+				...LIST.page,
+				counts: { ...COUNTS, groups: { ...COUNTS.groups, exploited: 2, critical: 10 } }
+			}
 		});
-		expect(text(section(exploited, 'data-group="critical"'))).toMatch(
-			/^Critical 1 actively exploited 12/
-		);
+		const [first, second] = part(exploited, 'data-open-issues').split('<li ').slice(1);
+		expect([text(`<li ${first}`), text(`<li ${second}`)]).toEqual([
+			'Actively exploited 2',
+			'Critical 10'
+		]);
+		expect(first).toContain('href="/findings?review=all&amp;group=exploited"');
+		expect(first).toMatch(/text-clay[^>]*>[\s\S]*lucide-activity/);
 	});
 
 	test('before a cluster agent reports, the Exposure cell calls nothing deployed or not', () => {
@@ -265,7 +273,7 @@ describe('with findings that need attention', () => {
 	});
 
 	test('the technical details say why the selected finding has its place, and nowhere else (Story 5.1)', () => {
-		const words = '1 of 12 in Critical. Actively exploited findings come first.';
+		const words = '1 of 12 in Critical. Actively exploited findings have their own group above.';
 		const detail: FindingDetail = {
 			issue: log4j,
 			order: {

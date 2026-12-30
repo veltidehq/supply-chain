@@ -10,7 +10,7 @@
 		copiesOf,
 		deployedWords,
 		exploitedAt,
-		noFindingWords,
+		noSeverityWords,
 		reported,
 		reviewAt,
 		whereCell,
@@ -20,7 +20,6 @@
 	import type { SortColumn } from '$lib/exposure/question';
 	import { exposure } from '$lib/messages/exposure';
 	import { number } from '$lib/messages/home';
-	import { GROUP_WORDS } from '$lib/messages/issues';
 
 	let {
 		answer,
@@ -136,12 +135,10 @@
 					</td>
 					<td class={cell}>
 						<span class="flex flex-col items-start gap-1">
-							{#if severity === 'licence'}
-								{GROUP_WORDS.licence}
-							{:else if severity}
+							{#if severity}
 								<SeverityMarker level={severity} selected={current} />
 							{:else}
-								<span class={quiet}>{noFindingWords(row)}</span>
+								<span class={quiet}>{noSeverityWords(row)}</span>
 							{/if}
 							{#if exploitedAt(row)}<ExploitedText selected={current} />{/if}
 						</span>

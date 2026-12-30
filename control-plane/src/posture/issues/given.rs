@@ -9,6 +9,7 @@ use super::{
     details::{self, Described},
     group, item,
     row::{RECORDS, Records, Row, SNAPSHOT_IDS, records, select_many},
+    severity,
     store::listed,
 };
 use crate::{
@@ -32,6 +33,7 @@ pub struct Key {
 pub struct Ranked {
     pub key: Key,
     pub group: models::SeverityGroup,
+    pub severity: Option<models::Severity>,
     pub kev: bool,
     /// The group as `listed` ranked it, for `groups`.
     pub listed: Listed,
@@ -67,6 +69,7 @@ struct Placed {
     #[sqlx(flatten)]
     key: Key,
     rank: i32,
+    severity_rank: Option<i32>,
     kev: bool,
     listed: Listed,
 }
@@ -74,7 +77,7 @@ struct Placed {
 /// `keys` in the order of the findings list, without those that no software in scope has.
 pub async fn ordered(sql: &mut PgConnection, keys: &[Key]) -> Result<Vec<Ranked>, Error> {
     let statement = format!(
-        "{}SELECT vulnerability_id, package_type, package_name, package_version, rank, kev, \
+        "{}SELECT vulnerability_id, package_type, package_name, package_version, rank, severity_rank, kev, \
          to_jsonb(l)::text AS listed FROM listed l \
          ORDER BY {}",
         listed("NULL", "NULL", GIVEN),
@@ -85,6 +88,7 @@ pub async fn ordered(sql: &mut PgConnection, keys: &[Key]) -> Result<Vec<Ranked>
         Ok(Ranked {
             key: placed.key,
             group: group(placed.rank)?,
+            severity: severity(placed.severity_rank)?,
             kev: placed.kev,
             listed: placed.listed,
         })
@@ -107,8 +111,8 @@ fn at_once(places: impl Iterator<Item = i64>, most: i64) -> usize {
 
 /// The columns of `listed` that `Row` and the order read.
 const LISTED: &str = "vulnerability_id text, package_type text, package_name text, package_version text, \
-     rank int4, lead_rank int4, epss_rank numeric, kev bool, places int8, triage_status text, mixed int8, \
-     own_decisions int8, artifact_status text, needs_attention bool";
+     rank int4, severity_rank int4, within_rank int4, epss_rank numeric, kev bool, places int8, \
+     triage_status text, mixed int8, own_decisions int8, artifact_status text, needs_attention bool";
 
 /// The finding groups that `ordered` ranked in this snapshot, in the order of the list, each with the current
 /// claims of vendors.

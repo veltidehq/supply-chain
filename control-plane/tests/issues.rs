@@ -140,9 +140,8 @@ async fn the_findings_list_groups_places_and_counts(superuser: PgPool) -> TestRe
     fleet(&mut sql, &db).await?;
     let first = get(&server, "/api/v1/findings", &auditor)?;
     let counts = json!({
-        "groups": { "licence": 0, "critical": 2, "high": 0, "medium": 26, "low": 1,
+        "groups": { "exploited": 0, "licence": 0, "critical": 2, "high": 0, "medium": 26, "low": 1,
                     "negligible": 1, "unrated": 1 },
-        "exploited": 0,
         "statuses": { "untriaged": 31, "not_affected": 0, "mitigated": 0, "accepted": 0,
                       "fix_planned": 0 },
         "open": 31, "reviewed": 0, "decided": 0, "needs_attention": 2,
@@ -176,7 +175,7 @@ async fn the_findings_list_groups_places_and_counts(superuser: PgPool) -> TestRe
             "id": null, "vulnerability_id": LOG4J,
             "package": { "name": "log4j-core", "version": "2.17.0", "type": "java-archive",
                          "purl": "pkg:maven/org.apache.logging.log4j/log4j-core@2.17.0" },
-            "group": "critical", "kev": false, "places": 2,
+            "group": "critical", "severity": "critical", "kev": false, "places": 2,
             "first_place": { "name": "billing", "version": "2.0.0" },
             "triage_status": "untriaged", "mixed": 0, "own_decisions": 0,
             "needs_attention": true,

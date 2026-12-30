@@ -13,6 +13,7 @@ const issue = (
 	vulnerability_id: 'GHSA-hrxh-6v49-42gf',
 	package: { name: 'google.golang.org/grpc', version: 'v1.58.2', type: 'go-module' },
 	group: 'high',
+	severity: 'high',
 	kev: false,
 	places: 1,
 	first_place: { name: 'podinfo' },
@@ -188,16 +189,16 @@ test('Story 4.13: a finding that OSV found names that source; one both found nam
 	]);
 });
 
-const RULE = 'Actively exploited findings come first, then the highest EPSS value.';
+const RULE = 'Actively exploited findings come before all others, whatever their severity.';
 const order = (severity: Partial<FindingOrder['inputs'][number]>): FindingOrder => ({
-	group: 'high',
+	group: 'exploited',
 	position: 3,
 	group_size: 26,
 	inputs: [
 		{ input: 'epss', source: 'epss', words: 'No EPSS data is loaded' },
 		{ input: 'severity', source: 'grype_db', words: 'High, from GHSA-x', ...severity }
 	],
-	words: `3 of 26 in High. ${RULE}`
+	words: `3 of 26 in Actively exploited. ${RULE}`
 });
 const ordered = (more: { order?: FindingOrder; orderFailed?: boolean }) =>
 	rows(
@@ -209,7 +210,7 @@ const ordered = (more: { order?: FindingOrder; orderFailed?: boolean }) =>
 test('Story 5.1: the severity names its record, source and retrieval day; the order says why the finding is there', () => {
 	expect(ordered({ order: order({ retrieved_at: '2026-12-06T08:00:00Z' }) })).toEqual([
 		'Severity: High, from GHSA-x · Grype DB · retrieved 6 Dec',
-		`Order: 3 of 26 in High. ${RULE}`
+		`Order: 3 of 26 in Actively exploited. ${RULE}`
 	]);
 	const osv = { source: 'osv', retrieved_at: '2026-12-12T02:00:00Z' } as const;
 	expect(ordered({ order: order(osv) })[0]).toBe(
@@ -223,6 +224,6 @@ test('Story 5.1: no order is claimed while it loads; a failed read says so', () 
 	expect(ordered({ orderFailed: true })).toEqual(['Order: could not be read']);
 	// A failed refetch keeps the last answer.
 	expect(ordered({ order: order({}), orderFailed: true })[1]).toBe(
-		`Order: 3 of 26 in High. ${RULE}`
+		`Order: 3 of 26 in Actively exploited. ${RULE}`
 	);
 });

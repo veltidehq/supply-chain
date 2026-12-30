@@ -23,6 +23,7 @@ const parse = (query: string) => parseFilters(new URLSearchParams(query));
 const DEFAULTS: Filters = { review: 'not-reviewed', kind: undefined, group: undefined, q: '' };
 
 const groups = (more: Partial<Record<SeverityGroup, number>>): MatchingCounts['groups'] => ({
+	exploited: 0,
 	licence: 0,
 	critical: 0,
 	high: 0,

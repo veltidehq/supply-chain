@@ -25,6 +25,7 @@ const THREE_ISSUES: FindingList = {
 			vulnerability_id: 'CVE-2024-0727',
 			package: { name: 'openssl', version: '3.0.13', type: 'apk' },
 			group: 'high',
+			severity: 'high',
 			triage_status: 'accepted'
 		},
 		{
@@ -32,7 +33,8 @@ const THREE_ISSUES: FindingList = {
 			id: 'i3',
 			vulnerability_id: 'GPL-3.0-only',
 			package: { name: 'readline', version: '8.2', type: 'deb' },
-			group: 'licence'
+			group: 'licence',
+			severity: undefined
 		}
 	],
 	page: { ...ISSUES.page, total: 3 }
@@ -193,11 +195,14 @@ describe('the tabs with rows', () => {
 	test('Findings: a KEV-listed finding says Actively exploited in clay with the pulse icon, never shrunk (Story 4.3)', () => {
 		const exploited: FindingList = {
 			...THREE_ISSUES,
-			items: [{ ...THREE_ISSUES.items[0], kev: true }, ...THREE_ISSUES.items.slice(1)]
+			items: [
+				{ ...THREE_ISSUES.items[0], group: 'exploited', severity: 'medium', kev: true },
+				...THREE_ISSUES.items.slice(1)
+			]
 		};
 		const tab = openTab('issues', exploited, { ...DETAIL, issues: 3 });
 		expect(text(tab.html)).toContain(
-			'log4j-core 2.14.1 Critical · Actively exploited · CVE-2021-44228 Not reviewed yet'
+			'log4j-core 2.14.1 Medium · Actively exploited · CVE-2021-44228 Not reviewed yet'
 		);
 		const marker = tab.html.match(/<span class="([^"]*)" data-exploited="">([\s\S]*?)<\/span>/);
 		expect(marker?.[1]).toMatch(/\btext-clay\b/);

@@ -1,12 +1,12 @@
 // The nodes that the maps of Exposure share (UX-DR23, UX-DR24): a vulnerability, a package, a piece of software, a place, its copies, a roll-up and the text where nothing runs.
 import { exposure } from '$lib/messages/exposure';
 import { exposureMap } from '$lib/messages/exposure-map';
-import { GROUP_WORDS, type SeverityGroup } from '$lib/messages/issues';
+import { GROUP_WORDS, SEVERITY_WORDS } from '$lib/messages/issues';
 import type { FindingGroup } from '$lib/issues/issues';
 import { lastDeployedWords } from '$lib/software/deployment';
 import { software } from '$lib/messages/software';
 import { title } from '$lib/software/software';
-import { copiesOf, isDeployed, type Place, type SoftwareRow } from './answer';
+import { copiesOf, highest, isDeployed, type Place, type SoftwareRow } from './answer';
 import {
 	ids,
 	labelOf,
@@ -20,7 +20,6 @@ import {
 import type { RunningCopy } from './neighbours';
 import { shorterDigest } from './question';
 
-const GROUPS = Object.keys(GROUP_WORDS) as SeverityGroup[];
 const { tiers } = exposureMap;
 
 /** One node for each vulnerability of `findings`, in their order. */
@@ -29,10 +28,10 @@ export function vulnerabilityNodes(findings: FindingGroup[]): MapNode[] {
 	for (const one of findings)
 		byId.set(one.vulnerability_id, [...(byId.get(one.vulnerability_id) ?? []), one]);
 	return [...byId].map(([id, of]) => {
-		const severity = GROUPS.find((group) => of.some((one) => one.group === group));
+		const severity = highest(of.map((one) => one.severity));
 		const exploited = of.some(({ kev }) => kev);
 		// The score goes with the severity beside it.
-		const worst = of.filter((one) => one.group === severity);
+		const worst = of.filter((one) => one.severity === severity);
 		const score = worst.flatMap(({ details }) => details?.cvss ?? [])[0]?.base_score;
 		const cvss = score === undefined ? undefined : exposure.cvss(score);
 		return {
@@ -46,7 +45,7 @@ export function vulnerabilityNodes(findings: FindingGroup[]): MapNode[] {
 			label: labelOf(
 				id,
 				tiers.vulnerability,
-				severity && GROUP_WORDS[severity],
+				severity ? SEVERITY_WORDS[severity] : GROUP_WORDS.licence,
 				exploited ? exposureMap.exploitedState : undefined,
 				cvss
 			)

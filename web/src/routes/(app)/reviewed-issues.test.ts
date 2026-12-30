@@ -31,6 +31,7 @@ function issue(status: FindingGroup['triage_status']): FindingGroup {
 		vulnerability_id: `CVE-${status}`,
 		package: { name: `pkg-${status}`, version: '1.0.0', type: 'npm' },
 		group: 'critical',
+		severity: 'critical',
 		kev: false,
 		places: 14,
 		first_place: { name: 'payments-api', version: '3.4.1' },
@@ -57,7 +58,16 @@ function issue(status: FindingGroup['triage_status']): FindingGroup {
 const ROWS = [issue('untriaged'), ...DECIDED.map(issue)];
 // Six issues of 14 places each: two not reviewed yet, one of each decision.
 const FLEET: FindingCounts = counts({
-	groups: { licence: 0, critical: 6, high: 0, medium: 0, low: 0, negligible: 0, unrated: 0 },
+	groups: {
+		exploited: 0,
+		licence: 0,
+		critical: 6,
+		high: 0,
+		medium: 0,
+		low: 0,
+		negligible: 0,
+		unrated: 0
+	},
 	statuses: { untriaged: 2, not_affected: 1, mitigated: 1, accepted: 1, fix_planned: 1 },
 	open: 6,
 	reviewed: 4,

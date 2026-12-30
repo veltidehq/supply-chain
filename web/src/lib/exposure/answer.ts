@@ -4,7 +4,12 @@ import { ApiError, errorMessage } from '$lib/envelope';
 import type { ReviewStatus } from '$lib/messages/catalogue';
 import { exposure, NO_AGENT } from '$lib/messages/exposure';
 import { ageWords } from '$lib/messages/home';
-import { GROUP_WORDS, type SeverityGroup } from '$lib/messages/issues';
+import {
+	GROUP_WORDS,
+	SEVERITY_WORDS,
+	type Severity,
+	type SeverityGroup
+} from '$lib/messages/issues';
 import { software, STATE_WORDS } from '$lib/messages/software';
 import { percent, secondsBefore } from '$lib/posture/posture';
 import { deploymentWords, lastDeployedWords } from '$lib/software/deployment';
@@ -18,6 +23,7 @@ export type FindingAt = Schemas['BlastRadiusFindingStatus'];
 export type Place = Schemas['BlastRadiusPlace'];
 
 const GROUPS = Object.keys(GROUP_WORDS) as SeverityGroup[];
+const SEVERITIES = Object.keys(SEVERITY_WORDS) as Severity[];
 
 /** What the surface shows for a question. */
 export type Shown =
@@ -157,9 +163,13 @@ function alsoIn({ software: { items } }: Answer): string[] {
 	return others.length > 0 ? [exposure.alsoIn(others)] : [];
 }
 
-/** The findings of the answer by severity, without the empty groups. */
-export const severities = ({ counts }: Answer): { group: SeverityGroup; count: number }[] =>
+/** The groups of the findings of the answer, without the empty ones. */
+export const groupsOf = ({ counts }: Answer): { group: SeverityGroup; count: number }[] =>
 	GROUPS.map((group) => ({ group, count: counts.groups[group] })).filter(({ count }) => count > 0);
+
+/** The highest severity of the exploited findings: the first one has it, as the server sorts them. */
+export const exploitedSeverity = ({ findings: { items } }: Answer): Severity | undefined =>
+	items.find(({ issue }) => issue.group === 'exploited')?.issue.severity;
 
 /** The CVSS score of the only finding; none with more, as each has its own. */
 export const onlyScore = (answer: Answer): number | undefined =>
@@ -190,19 +200,24 @@ export function sourceWords(answer: Answer): string | undefined {
 	return software.howWeKnow(syft.startsWith('v') ? syft : `v${syft}`, dbWords(db), checked);
 }
 
-/** The findings of the answer at one piece of software. */
+/** The findings of the answer at one piece of software, over its packages in the order of the answer. */
 export const findingsAt = (row: SoftwareRow): FindingAt[] =>
-	row.packages.flatMap(({ findings }) => findings);
+	row.packages.flatMap(({ findings }) => findings).sort((a, b) => a.position - b.position);
 
-/** The worst severity of the findings at the software; none without a finding. */
-export const worst = (row: SoftwareRow): SeverityGroup | undefined => {
-	const groups = new Set(findingsAt(row).map(({ group }) => group));
-	return GROUPS.find((group) => groups.has(group));
+/** The highest of `severities`; none when nothing has one. */
+export const highest = (severities: (Severity | undefined)[]): Severity | undefined =>
+	SEVERITIES.find((severity) => severities.includes(severity));
+
+/** The worst severity of the findings at the software, exploited or not; none without a finding, or with licences only. */
+export const worst = (row: SoftwareRow): Severity | undefined =>
+	highest(findingsAt(row).map(({ severity }) => severity));
+
+/** What a row without a severity says: only checked software has no finding that we know of. */
+export const noSeverityWords = (row: SoftwareRow): string => {
+	const { state } = row.software;
+	if (findingsAt(row).length > 0) return GROUP_WORDS.licence;
+	return state === 'checked' ? exposure.noFindings : STATE_WORDS[state];
 };
-
-/** What a row without a finding says: only checked software has none that we know of. */
-export const noFindingWords = ({ software: { state } }: SoftwareRow): string =>
-	state === 'checked' ? exposure.noFindings : STATE_WORDS[state];
 
 /** What the empty list of a fingerprint says: software that is not checked has no zero. */
 export const noRowsWords = (answer: Answer): string => {

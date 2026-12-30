@@ -70,7 +70,7 @@ test('a click asks the node, and a roll-up, text and a licence ask nothing', () 
 	]);
 	const licence = answerTo('x@1', {
 		kind: 'package',
-		findings: [finding('l', { group: 'licence' })]
+		findings: [finding('l', { group: 'licence', severity: undefined, kev: false })]
 	});
 	expect(questionOf(mapOf(licence).nodes[0])).toBeUndefined();
 	const cut = mapOf(answerTo(CVE, { counts: { software: 60, not_deployed: 59 } }));

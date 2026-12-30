@@ -15,9 +15,9 @@ const LOG4J = { name: 'log4j-core', version: '2.17.0', type: 'java-archive' };
 const OTHER = 'CVE-2021-45046';
 /** Two vulnerabilities in two packages; the second finding of the first one is reviewed at some places. */
 const findings = [
-	finding('low', { group: 'low', kev: false, vulnerability_id: OTHER }),
-	finding('f1', { triage_status: 'accepted' }),
-	finding('f2', { package: SHIM, kev: false, mixed: 2, places: 14 })
+	finding('f1', { severity: 'medium', triage_status: 'accepted' }),
+	finding('f2', { package: SHIM, kev: false, mixed: 2, places: 14 }),
+	finding('low', { severity: 'low', kev: false, vulnerability_id: OTHER })
 ];
 const fleet = [
 	row(1, 'payments-api', { copies: 4, findings: [at('f1'), at('low')] }),
@@ -56,11 +56,15 @@ describe('under the software', () => {
 		const below = part(html, 'findings');
 		expect(heading(below)).toBe('Findings 3');
 		const groups = below.match(/<tbody data-group[\s\S]*?<\/tbody>/g) ?? [];
-		expect(groups.map((group) => text(group).split(' CVE')[0])).toEqual(['Critical 2', 'Low 1']);
+		expect(groups.map((group) => text(group).split(' CVE')[0])).toEqual([
+			'Actively exploited 1',
+			'Critical 1',
+			'Low 1'
+		]);
 		const [first, mixed, low] = rows(below);
-		expect(first).toBe(`${CVE} log4j-core 2.17.0 Actively exploited Risk accepted`);
-		expect(mixed).toContain(`${CVE} shim 1.4 No Mixed`);
-		expect(low).toBe(`${OTHER} log4j-core 2.17.0 No Not reviewed yet`);
+		expect(first).toBe(`${CVE} log4j-core 2.17.0 Medium Actively exploited Risk accepted`);
+		expect(mixed).toContain(`${CVE} shim 1.4 Critical No Mixed`);
+		expect(low).toBe(`${OTHER} log4j-core 2.17.0 Low No Not reviewed yet`);
 		const inside = part(html, 'packages');
 		expect(heading(inside)).toBe('Packages 2');
 		expect(rows(inside)).toEqual([

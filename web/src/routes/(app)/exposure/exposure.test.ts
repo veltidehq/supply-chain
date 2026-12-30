@@ -143,14 +143,25 @@ describe('an answer', () => {
 		const many = answerTo('log4j-core@2.x', {
 			kind: 'package',
 			rows: [
-				row(1, 'app', { findings: [at('a'), at('b', { group: 'low', status: 'accepted' })] }),
+				row(1, 'app', { findings: [at('a'), at('b', { severity: 'low', status: 'accepted' })] }),
 				row(2, 'bare', { findings: [] })
 			],
-			findings: [finding('a'), finding('b', { group: 'low', kev: false })]
+			findings: [finding('a'), finding('b', { severity: 'low', kev: false })]
 		});
 		const html = view('log4j-core@2.x', many, { view: 'table' });
 		expect(words(html, 'data-answer-meta', '</div>')).toBe(
-			'Actively exploited 1 of 2 KEV Critical 1 Low 1 Answered 38 min ago'
+			'Actively exploited 1 of 2 KEV Critical Low 1 Answered 38 min ago'
+		);
+		const several = answerTo('log4j-core@2.17.0', {
+			kind: 'package',
+			findings: [
+				finding('h', { severity: 'high' }),
+				finding('m', { severity: 'medium' }),
+				finding('c', { kev: false })
+			]
+		});
+		expect(text(section(view('log4j-core@2.17.0', several), 'data-answer-meta'))).toMatch(
+			/^Actively exploited 2 of 3 KEV up to High Critical 1 Answered/
 		);
 		expect(rows(html)[0]).toContain('Critical 1 of 2 not reviewed yet');
 		expect(rows(html)[1]).toContain('No known findings');
@@ -257,23 +268,27 @@ describe('a fingerprint (AC 8)', () => {
 	const findings = [
 		finding('c1'),
 		finding('c2', { kev: false, vulnerability_id: 'CVE-2021-45046' }),
-		finding('l1', { kev: false, group: 'low', vulnerability_id: 'CVE-2020-1' })
+		finding('l1', { kev: false, severity: 'low', vulnerability_id: 'CVE-2020-1' })
 	];
 	const here = [at('c1', { status: 'accepted' }), at('c2'), at('l1')];
 	const one = row(1, 'payments-api', { copies: 4, findings: here });
 	const answer = answerTo(DIGEST, { kind: 'digest', rows: [one], findings });
 
-	test('the table has its findings by severity with the status there, and where it runs', () => {
+	test('the table has its findings in their groups, each with its severity and the status there, and where it runs', () => {
 		const html = view(DIGEST, answer, { view: 'table' });
 		expect(said(html)).toContain(
 			'payments-api 3.4.1 has 3 open findings. It runs in 1 place, with 4 copies.'
 		);
 		const groups = html.match(/<tbody data-group[\s\S]*?<\/tbody>/g) ?? [];
-		expect(groups.map((group) => text(group).split(' CVE')[0])).toEqual(['Critical 2', 'Low 1']);
+		expect(groups.map((group) => text(group).split(' CVE')[0])).toEqual([
+			'Actively exploited 1',
+			'Critical 1',
+			'Low 1'
+		]);
 		expect(rows(html)).toEqual([
-			'CVE-2021-44228 log4j-core 2.17.0 Actively exploited Risk accepted',
-			'CVE-2021-45046 log4j-core 2.17.0 No Not reviewed yet',
-			'CVE-2020-1 log4j-core 2.17.0 No Not reviewed yet'
+			'CVE-2021-44228 log4j-core 2.17.0 Critical Actively exploited Risk accepted',
+			'CVE-2021-45046 log4j-core 2.17.0 Critical No Not reviewed yet',
+			'CVE-2020-1 log4j-core 2.17.0 Low No Not reviewed yet'
 		]);
 		expect(words(html, 'data-places', '</section>')).toBe(
 			'Where it runs 1 prod-eu-west/payments/payments-api · 4 copies ' +
@@ -308,6 +323,22 @@ describe('a fingerprint (AC 8)', () => {
 		const open = inspector.match(/<a [^>]*data-open-software[^>]*>/)?.[0] ?? '';
 		expect(limeFills(open)).toBe(1);
 		expect(limeFills(html)).toBe(1);
+	});
+
+	test('an exploited finding shows its severity in the list, the inspector and the facts of the software (Story 6.9)', () => {
+		const medium = [
+			finding('m', { severity: 'medium' }),
+			finding('low', { severity: 'low' }),
+			finding('c', { kev: false })
+		];
+		const three = answerTo(DIGEST, { kind: 'digest', rows: [one], findings: medium });
+		const html = view(DIGEST, three, { issue: 'm' });
+		const headings = html.match(/<h2[^>]*data-group[\s\S]*?<\/h2>/g) ?? [];
+		expect(headings.map(text)).toEqual(['Actively exploited 2', 'Critical 1']);
+		expect(text(section(html, 'data-inspector'))).toContain('Severity Medium Actively exploited');
+		expect(text(section(view(DIGEST, three), 'data-inspector'))).toContain(
+			'3 open: 2 Actively exploited (up to Medium), 1 Critical'
+		);
 	});
 
 	test('software that is not checked never says that it has no findings', () => {

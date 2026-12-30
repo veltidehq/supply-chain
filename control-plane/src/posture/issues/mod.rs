@@ -12,7 +12,7 @@ mod store;
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use sqlx::{PgConnection, PgPool};
-use supply_chain_httpapi::models::{self, SeverityGroup, TriageStatus};
+use supply_chain_httpapi::models::{self, Severity, SeverityGroup, TriageStatus};
 
 use super::{Error, time};
 use crate::triage;
@@ -26,7 +26,8 @@ use store::After;
 pub(crate) use store::Filters;
 
 /// The group of each rank, as `ranking::order` numbers them.
-const GROUPS: [SeverityGroup; 7] = [
+const GROUPS: [SeverityGroup; 8] = [
+    SeverityGroup::Exploited,
     SeverityGroup::Licence,
     SeverityGroup::Critical,
     SeverityGroup::High,
@@ -140,8 +141,8 @@ fn decode(cursor: &str) -> Option<After> {
         &after.package_type,
     ];
     let in_range = after.places >= 0
-        && (0..=6).contains(&after.rank)
-        && (0..=1).contains(&after.lead_rank)
+        && (0..=7).contains(&after.rank)
+        && (0..=6).contains(&after.within_rank)
         && is_epss_rank(&after.epss_rank);
     (in_range && !texts.iter().any(|text| text.contains('\0'))).then_some(after)
 }
@@ -179,14 +180,29 @@ fn group(rank: i32) -> Result<SeverityGroup, Error> {
 /// The rank of a group, as `GROUPS` lists them.
 fn rank_of(group: SeverityGroup) -> i32 {
     match group {
-        SeverityGroup::Licence => 0,
-        SeverityGroup::Critical => 1,
-        SeverityGroup::High => 2,
-        SeverityGroup::Medium => 3,
-        SeverityGroup::Low => 4,
-        SeverityGroup::Negligible => 5,
-        SeverityGroup::Unrated => 6,
+        SeverityGroup::Exploited => 0,
+        SeverityGroup::Licence => 1,
+        SeverityGroup::Critical => 2,
+        SeverityGroup::High => 3,
+        SeverityGroup::Medium => 4,
+        SeverityGroup::Low => 5,
+        SeverityGroup::Negligible => 6,
+        SeverityGroup::Unrated => 7,
     }
+}
+
+/// The severity of a `ranking::order::SEVERITY_RANK`; None for a licence, which has no rank.
+fn severity(rank: Option<i32>) -> Result<Option<Severity>, Error> {
+    rank.map(|rank| match rank {
+        1 => Ok(Severity::Critical),
+        2 => Ok(Severity::High),
+        3 => Ok(Severity::Medium),
+        4 => Ok(Severity::Low),
+        5 => Ok(Severity::Negligible),
+        6 => Ok(Severity::Unrated),
+        _ => Err(Error::Rank(rank)),
+    })
+    .transpose()
 }
 
 fn item(row: Row) -> Result<models::FindingGroup, Error> {
@@ -220,6 +236,7 @@ fn item(row: Row) -> Result<models::FindingGroup, Error> {
         models::FindingFix::new(row.fix_state.clone(), row.fix_versions.clone()),
         sources,
     );
+    issue.severity = severity(row.severity_rank)?;
     issue.artifact_status = row.artifact_status.as_deref().map(status).transpose()?;
     let described = Described {
         description: row.description.as_deref(),
@@ -239,8 +256,8 @@ mod tests {
     #[test]
     fn a_cursor_reads_back_and_anything_else_is_refused() {
         let valid = || After {
-            rank: 1,
-            lead_rank: 1,
+            rank: 2,
+            within_rank: 0,
             epss_rank: "-0.94358".to_owned(),
             places: 3,
             vulnerability_id: "CVE-2021-44228".to_owned(),
@@ -254,8 +271,8 @@ mod tests {
         for bad in ["", "not a cursor", "W10", "eyJyYW5rIjoxfQ"] {
             assert_eq!(decode(bad), None, "{bad}");
         }
-        // A cursor from before Story 5.1, with the KEV rank and no EPSS rank.
-        let old = serde_json::json!({ "rank": 1, "kev_rank": 1, "places": 3,
+        // A cursor from before Story 6.9, whose ranks mean other groups.
+        let old = serde_json::json!({ "rank": 1, "lead_rank": 1, "epss_rank": "-0.94358", "places": 3,
             "vulnerability_id": "CVE-2021-44228", "name": "log4j-core", "version": "2.14.1",
             "package_type": "java-archive" });
         assert_eq!(decode(&URL_SAFE_NO_PAD.encode(old.to_string())), None);
@@ -263,8 +280,8 @@ mod tests {
             |after| after.places = i64::MIN,
             |after| after.places = -1,
             |after| after.rank = -1,
-            |after| after.rank = 7,
-            |after| after.lead_rank = 2,
+            |after| after.rank = 8,
+            |after| after.within_rank = 7,
             |after| after.epss_rank = "NaN".to_owned(),
             |after| after.vulnerability_id = "CVE\0".to_owned(),
             |after| after.name = "\0".to_owned(),

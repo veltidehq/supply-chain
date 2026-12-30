@@ -90,7 +90,8 @@ const issue = (id: string) => {
 		id,
 		vulnerability_id: `CVE-2026-${id}`,
 		package: { name: `pkg-${at + 1}`, version: '1.0.0', type: 'npm' },
-		group: at < 3 ? 'critical' : 'high',
+		group: at === 0 ? 'exploited' : at < 3 ? 'critical' : 'high',
+		severity: at < 3 ? 'critical' : 'high',
 		kev: at === 0,
 		first_place: { name: 'payments-api', version: '3.4.1' },
 		...state,
@@ -102,6 +103,7 @@ const issue = (id: string) => {
 	};
 };
 const groupsOf = (list: ReturnType<typeof issue>[]) => ({
+	exploited: list.filter(({ group }) => group === 'exploited').length,
 	licence: 0,
 	critical: list.filter(({ group }) => group === 'critical').length,
 	high: list.filter(({ group }) => group === 'high').length,
@@ -139,7 +141,6 @@ function findings(route: Route) {
 				...(items.length === limit ? { next_cursor: items.at(-1)?.id } : {}),
 				counts: {
 					groups: groupsOf(all),
-					exploited: 1,
 					statuses,
 					open: 27,
 					reviewed: 27 - statuses.untriaged,

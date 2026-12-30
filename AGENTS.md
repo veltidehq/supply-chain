@@ -138,7 +138,8 @@ web/                       SvelteKit SPA (adapter-static, SSR off), Tailwind v4,
   src/lib/components/ui/   shadcn-svelte primitives only
   src/lib/{auth,command,design,messages,theme}/  session and sign-in calls, palette, brand-layer
                            components (design/ExploitedText.svelte, design/TechnicalDetails.svelte: the
-                           Actively exploited marker and the technical-details block, Story 4.3), the message
+                           Actively exploited marker and the technical-details block, Story 4.3;
+                           design/GroupMarker.svelte: the marker of a finding group, Story 6.9), the message
                            catalogue and its copy guard, tokens and fonts
   src/lib/posture/         the posture call, its words and the gap rows that Home and Software share
   src/lib/issues/          the findings call that Home and the Findings badge share, and its words; the review

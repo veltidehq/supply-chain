@@ -29,10 +29,8 @@
     fill: if at < known.steps { known.ink } else if level != "unrated" { known.ink.lighten(75%) },
     stroke: if level == "unrated" { 0.4pt + quiet-ink },
   )
-  if level != "licence" {
-    range(4).map(bar).join(h(1pt))
-    h(4pt)
-  }
+  range(4).map(bar).join(h(1pt))
+  h(4pt)
   text(fill: known.ink, word)
 }
 

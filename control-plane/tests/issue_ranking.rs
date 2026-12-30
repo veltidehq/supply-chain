@@ -1,4 +1,4 @@
-//! Story 5.1 property test (`test-db` step): generated issues through the SQL of `ranking/order.rs`
+//! Story 5.1 and 6.9 property test (`test-db` step): generated issues through the SQL of `ranking/order.rs`
 //! itself, checked against the rule of the amendment written again here.
 
 use std::{
@@ -119,22 +119,29 @@ impl Issue {
             .map(|(_, value)| value)
     }
 
-    fn group(&self) -> usize {
-        if !self.is_vulnerability() {
-            return 0;
-        }
+    /// 0 critical to 5 not rated.
+    fn severity(&self) -> usize {
         ["critical", "high", "medium", "low", "negligible"]
             .iter()
             .position(|severity| Some(*severity) == self.severity)
-            .map_or(6, |index| index + 1)
+            .unwrap_or(5)
+    }
+
+    fn group(&self) -> usize {
+        match (self.exploited(), self.is_vulnerability()) {
+            (true, _) => 0,
+            (false, false) => 1,
+            (false, true) => 2 + self.severity(),
+        }
     }
 
     /// The rule of the amendment, written without `ranking`.
     fn compare(&self, other: &Self) -> Ordering {
-        let leads = |issue: &Self| issue.exploited() || issue.kind == "license_violation";
+        let violation = |issue: &Self| issue.kind == "license_violation";
         self.group()
             .cmp(&other.group())
-            .then_with(|| leads(other).cmp(&leads(self)))
+            .then_with(|| violation(other).cmp(&violation(self)))
+            .then_with(|| self.severity().cmp(&other.severity()))
             .then_with(|| match (self.millionths(), other.millionths()) {
                 (Some(a), Some(b)) => b.cmp(&a),
                 (a, b) => b.is_some().cmp(&a.is_some()),
@@ -189,7 +196,7 @@ type Key = (i64, i32, i32, String, i64, String, String, String, String);
 /// The issues' numbers page by page, each page after the last key of the one before.
 async fn paged(sql: &mut PgConnection, rows: &str, limit: i64) -> TestResult<Vec<i64>> {
     let statement = format!(
-        "{} SELECT r.number, r.rank, r.lead_rank, r.epss_rank::text, r.places, r.vulnerability_id, \
+        "{} SELECT r.number, r.rank, r.within_rank, r.epss_rank::text, r.places, r.vulnerability_id, \
          r.package_name, r.package_version, r.package_type FROM ranked r \
          WHERE $2::int4 IS NULL OR {} ORDER BY {} LIMIT $10",
         ranked(),
@@ -249,15 +256,16 @@ async fn generated_issues_always_sort_the_same_way(superuser: PgPool) -> TestRes
 
             let mut group = None;
             let (mut position, mut others) = (0, false);
+            assert!(found.iter().any(|issue| issue.exploited()), "seed {seed}");
             for (issue, (_, at)) in found.iter().zip(&sorted) {
                 if group.replace(issue.group()) != Some(issue.group()) {
-                    (position, others) = (0, false);
+                    position = 0;
                 }
                 position += 1;
                 assert_eq!(*at, position, "seed {seed}: the position of {issue:?}");
                 assert!(
                     !(issue.exploited() && others),
-                    "seed {seed}: {issue:?} is not first"
+                    "seed {seed}: {issue:?} is below one that nobody exploits"
                 );
                 others |= !issue.exploited();
             }

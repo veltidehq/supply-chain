@@ -8,7 +8,7 @@ mod shown;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use supply_chain_httpapi::models::{self, SeverityGroup, TriageStatus};
+use supply_chain_httpapi::models::{self, Severity, SeverityGroup, TriageStatus};
 use uuid::Uuid;
 
 use super::{
@@ -28,7 +28,8 @@ pub use order::Order;
 struct Group {
     id: String,
     key: Key,
-    severity: SeverityGroup,
+    group: SeverityGroup,
+    severity: Option<Severity>,
     kev: bool,
     listed: Listed,
 }
@@ -124,7 +125,8 @@ impl Found {
                     group.get_or_insert_with(|| Group {
                         id,
                         key,
-                        severity: one.group,
+                        group: one.group,
+                        severity: one.severity,
                         kev: one.kev,
                         listed: one.listed.clone(),
                     });

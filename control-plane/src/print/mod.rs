@@ -5,7 +5,7 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use jiff::Timestamp;
 use serde::Serialize;
-use supply_chain_httpapi::models::{ExportPaper, SeverityGroup};
+use supply_chain_httpapi::models::{ExportPaper, Severity};
 use tokio::sync::Semaphore;
 
 use crate::tools::{self, Invocation, RunFolder};
@@ -40,7 +40,7 @@ pub enum Line {
     /// An ID, a fingerprint or a command.
     Mono(String),
     Severity {
-        level: SeverityGroup,
+        level: Severity,
         word: String,
     },
 }

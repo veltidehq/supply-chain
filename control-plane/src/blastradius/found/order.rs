@@ -3,9 +3,7 @@
 
 use std::cmp::{Ordering, Reverse};
 
-use supply_chain_httpapi::models::{
-    self, BlastRadiusSoftwareSort as By, SeverityGroup, TriageStatus,
-};
+use supply_chain_httpapi::models::{self, BlastRadiusSoftwareSort as By, Severity, TriageStatus};
 
 use super::{Affected, Found};
 
@@ -30,8 +28,8 @@ enum Value<'a> {
     Deployed(bool),
     Place(&'a str, &'a str, &'a str),
     Copies(i64),
-    /// The worst one is the highest value.
-    Severity(Reverse<SeverityGroup>),
+    /// Whether a finding is actively exploited, then the highest severity: the worst one is the highest value.
+    Severity(bool, Reverse<Severity>),
     /// The most that waits for a review is the lowest value: none, a part or all of it reviewed.
     Review(u8, TriageStatus),
 }
@@ -83,10 +81,14 @@ impl Order {
             By::Copies => Some(Value::Copies(
                 one.places.iter().map(|place| place.copies).sum(),
             )),
-            By::Severity => findings()
-                .filter_map(|(group, _)| Some(found.groups.get(*group)?.severity))
-                .min()
-                .map(|worst| Value::Severity(Reverse(worst))),
+            By::Severity => {
+                let groups = || findings().filter_map(|(group, _)| found.groups.get(*group));
+                let worst = groups().filter_map(|group| group.severity).min()?;
+                Some(Value::Severity(
+                    groups().any(|group| group.kev),
+                    Reverse(worst),
+                ))
+            }
             By::Review => {
                 let lowest = findings().map(|(_, status)| *status).min()?;
                 let waits = |status: &TriageStatus| *status == TriageStatus::Untriaged;

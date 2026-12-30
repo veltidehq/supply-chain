@@ -1,5 +1,5 @@
 // The model of the Exposure map (UX-DR23): its nodes, its edges and its tiers, without a layout; `answer-map.ts` and `software-map.ts` make it.
-import type { SeverityGroup } from '$lib/messages/issues';
+import type { Severity } from '$lib/messages/issues';
 import { exposureMap } from '$lib/messages/exposure-map';
 import type { FindingGroup } from '$lib/issues/issues';
 import type { Place, SoftwareRow } from './answer';
@@ -36,7 +36,8 @@ export type MapNode = {
 	version?: string;
 	/** The lines under the name. */
 	facts: { text: string; mono?: boolean }[];
-	severity?: SeverityGroup;
+	/** Of a vulnerability; a licence has none. */
+	severity?: Severity;
 	exploited?: boolean;
 	/** Absent while nobody knows, or while undrawn software decides it. */
 	deployed?: boolean;

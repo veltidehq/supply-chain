@@ -1,12 +1,11 @@
-<!-- The list reading of a fingerprint's answer (UX-DR23): its findings by severity, actively exploited first, each with its review status there. -->
+<!-- The list reading of a fingerprint's answer (UX-DR23): its findings in their groups, actively exploited first, each with its review status there. -->
 <script lang="ts">
-	import SeverityMarker from '$lib/design/SeverityMarker.svelte';
+	import GroupMarker from '$lib/design/GroupMarker.svelte';
 	import { byGroup, type FindingRow } from '$lib/exposure/fingerprint';
 	import IssueRow from '$lib/issues/IssueRow.svelte';
 	import type { Answer } from '$lib/exposure/ask';
 	import { noRowsWords } from '$lib/exposure/answer';
 	import { number } from '$lib/messages/home';
-	import { GROUP_WORDS } from '$lib/messages/issues';
 
 	let {
 		answer,
@@ -29,10 +28,7 @@
 			class="flex items-center gap-2 px-list-gutter pt-5 pb-2 text-14 font-semibold text-text"
 			data-group
 		>
-			{#if group === 'licence'}{GROUP_WORDS.licence}{:else}<SeverityMarker
-					level={group}
-					heading
-				/>{/if}
+			<GroupMarker {group} heading />
 			{#if complete}
 				<span class="font-normal text-text-3">{number(answer.counts.groups[group])}</span>
 			{/if}

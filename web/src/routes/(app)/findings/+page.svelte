@@ -184,7 +184,7 @@
 						<p class="break-words" aria-live="polite" data-scope>
 							{found.data ? scopeWords(found.data.page.total, filters) : ''}
 						</p>
-						<p>{issueList.order}</p>
+						<p data-order-words>{issueList.order((matching?.groups.licence ?? 0) > 0)}</p>
 						{#if filters.group}
 							<!-- eslint-disable svelte/no-navigation-without-resolve -- `to` resolves the path -->
 							<a href={to(issuesQuery({ ...filters, group: undefined }))} class={link}>
@@ -204,7 +204,12 @@
 						<Loaded query={found} skeleton={rowsSkeleton}>
 							{#snippet children(answer)}
 								{#if answer.page.total === 0}
-									<IssueEmpty {filters} checked={coverage.scanned} waiting={coverage.waiting} />
+									<IssueEmpty
+										{filters}
+										checked={coverage.scanned}
+										waiting={coverage.waiting}
+										exploited={answer.page.matching.groups.exploited}
+									/>
 								{/if}
 								<IssueGroups
 									groups={groupRows(

@@ -5,6 +5,7 @@ import { number, pieces } from './home';
 type Schemas = components['schemas'];
 type FindingKind = Schemas['FindingKind'];
 export type SeverityGroup = Schemas['SeverityGroup'];
+export type Severity = Schemas['Severity'];
 type SentenceSource = Schemas['IssueSentence']['source'];
 type FindingSource = Schemas['FindingSource'];
 type OrderSource = Schemas['OrderInputSource'];
@@ -12,15 +13,21 @@ type OrderSource = Schemas['OrderInputSource'];
 const plural = (count: number, one: string, many: string) =>
 	`${number(count)} ${count === 1 ? one : many}`;
 
-/** The group words, in the order Home lists them (EXPERIENCE Severity groups). */
-export const GROUP_WORDS: Record<SeverityGroup, string> = {
-	licence: 'Licences',
+/** The severity words, the highest first. */
+export const SEVERITY_WORDS: Record<Severity, string> = {
 	critical: 'Critical',
 	high: 'High',
 	medium: 'Medium',
 	low: 'Low',
 	negligible: 'Negligible',
 	unrated: 'Not rated yet'
+};
+
+/** The group words, in the order Home lists them (EXPERIENCE Severity groups). */
+export const GROUP_WORDS: Record<SeverityGroup, string> = {
+	exploited: 'Actively exploited',
+	licence: 'Licences',
+	...SEVERITY_WORDS
 };
 
 /** Where an issue's sentence came from, in plain words (architecture Q2 precedence). */
@@ -63,8 +70,7 @@ export const dateWords = (at: string): string => `${dayWords(at)} ${new Date(at)
 export const issues = {
 	needsAttention: 'Needs attention',
 	openIssues: 'Open findings',
-	exploited: 'Actively exploited',
-	exploitedCount: (count: number): string => `${number(count)} actively exploited`,
+	exploited: GROUP_WORDS.exploited,
 	places: (count: number): string => plural(count, 'place', 'places'),
 	moreNeedAttention: (count: number): string =>
 		`${plural(count, 'more needs', 'more need')} attention`,
@@ -116,13 +122,18 @@ export const issueList = {
 	option: (label: string, count: number | undefined): string =>
 		count === undefined ? label : `${label} ${number(count)}`,
 	find: 'Find a package or vulnerability',
-	order: 'Actively exploited sorts first in each group',
+	/** The order above the list; `licences`: the list has some. */
+	order: (licences: boolean): string =>
+		`Actively exploited first, then ${licences ? 'licences, then ' : ''}by severity`,
 	count: (count: number): string => plural(count, 'finding', 'findings'),
 	quoted: (text: string): string => `“${text}”`,
 	moreIn: (count: number, group: SeverityGroup): string =>
 		`${number(count)} more ${GROUP_WORDS[group]}`,
 	showAllIn: (count: number, group: SeverityGroup): string =>
 		`Show all ${number(count)} ${GROUP_WORDS[group]}`,
+	/** Under an empty severity group, so that "No findings in Critical" hides no exploited one. */
+	exploitedApart: (count: number): string =>
+		`${plural(count, 'actively exploited finding is', 'actively exploited findings are')} in a group of their own.`,
 	showAllGroups: 'Show all groups',
 	showAllStatuses: 'Show all statuses',
 	showAllTypes: 'Show all types',

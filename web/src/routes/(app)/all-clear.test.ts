@@ -37,7 +37,16 @@ test('All clear: nothing needs you, scoped to what is checked; stats, severity l
 		page: page(
 			0,
 			counts({
-				groups: { licence: 0, critical: 0, high: 2, medium: 0, low: 1, negligible: 0, unrated: 0 },
+				groups: {
+					exploited: 0,
+					licence: 0,
+					critical: 0,
+					high: 2,
+					medium: 0,
+					low: 1,
+					negligible: 0,
+					unrated: 0
+				},
 				statuses: { untriaged: 3, not_affected: 0, mitigated: 0, accepted: 0, fix_planned: 0 },
 				open: 3
 			})

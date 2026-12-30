@@ -14,12 +14,13 @@ let session: AdminSession;
 let page: Page;
 let before: object;
 
-/** 27 issues: 3 critical, the first exploited, and 24 high; two pages. */
+/** 27 issues: a medium one that is exploited, 2 critical and 24 high; two pages. */
 const ISSUES = Array.from({ length: 27 }, (_, at) => ({
 	id: `i${at + 1}`,
 	vulnerability_id: `CVE-2026-${1000 + at}`,
 	package: { name: at === 0 ? 'log4j-core' : `pkg-${at + 1}`, version: '1.0.0', type: 'npm' },
-	group: at < 3 ? 'critical' : 'high',
+	group: ['exploited', 'critical', 'critical'][at] ?? 'high',
+	severity: ['medium', 'critical', 'critical'][at] ?? 'high',
 	kev: at === 0,
 	places: 1,
 	first_place: { name: 'payments-api', version: '3.4.1' },
@@ -31,10 +32,20 @@ const ISSUES = Array.from({ length: 27 }, (_, at) => ({
 	sources: ['grype_db'],
 	details: { aliases: [`CVE-2026-${1000 + at}`] }
 }));
-const GROUPS = { licence: 0, critical: 0, high: 0, medium: 0, low: 0, negligible: 0, unrated: 0 };
+const GROUPS = {
+	exploited: 0,
+	licence: 0,
+	critical: 0,
+	high: 0,
+	medium: 0,
+	low: 0,
+	negligible: 0,
+	unrated: 0
+};
 const STATUSES = { untriaged: 0, not_affected: 0, mitigated: 0, accepted: 0, fix_planned: 0 };
 const groupsOf = (list: typeof ISSUES) => ({
 	...GROUPS,
+	exploited: list.filter((issue) => issue.group === 'exploited').length,
 	critical: list.filter((issue) => issue.group === 'critical').length,
 	high: list.filter((issue) => issue.group === 'high').length
 });
@@ -66,7 +77,6 @@ function findings(route: Route) {
 				...(to < listed.length ? { next_cursor: String(to) } : {}),
 				counts: {
 					groups: groupsOf(ISSUES),
-					exploited: 1,
 					statuses: { ...STATUSES, untriaged: 27 },
 					open: 27,
 					reviewed: 0,
@@ -175,6 +185,29 @@ test('Home, the summary line, the menu and the badge show one Needs attention nu
 	await expect(page).toHaveURL(/group=high$/);
 	await page.getByRole('button', { name: 'Vulnerabilities 27' }).click();
 	await expect(page).toHaveURL(/\/findings\?review=all&type=vulnerabilities$/);
+});
+
+test('an actively exploited Medium finding is above the Critical ones, on Home and in Findings (Story 6.9)', async () => {
+	await page.goto('/');
+	const summary = page.locator('[data-open-issues] li');
+	await expect(summary.first()).toHaveText(/^\s*Actively exploited\s*1\s*$/);
+	await expect(summary.nth(1)).toHaveText(/^\s*Critical\s*2\s*$/);
+	await summary.first().getByRole('link').click();
+	await expect(page).toHaveURL(/\/findings\?review=all&group=exploited$/);
+	await expect(rows()).toHaveCount(1);
+	await page.getByRole('link', { name: 'Show all groups' }).click();
+	await expect(page.locator('[data-order-words]')).toHaveText(
+		'Actively exploited first, then by severity'
+	);
+	await expect(page.locator('[data-issue-group] h2')).toHaveText([
+		/Actively exploited\s*1/,
+		/Critical\s*2/,
+		/High\s*24/,
+		/Medium\s*0/,
+		/Low\s*0/
+	]);
+	await expect(rows().first()).toContainText(/Medium\s*·\s*Actively exploited/);
+	await expect(rows().nth(1)).toContainText('Critical');
 });
 
 test('J, K and a click select, announce and fill the detail; the keys cross the pages and stop at the ends', async () => {

@@ -1,4 +1,4 @@
-//! Story 5.1 order tests (`test-db` step, served binary): the list and its pages follow the order of the
+//! Story 5.1 and 6.9 order tests (`test-db` step, served binary): the list and its pages follow the order of the
 //! amendment, and new enrichment or a changed severity changes it without a match.
 
 use std::time::Duration;
@@ -29,7 +29,7 @@ async fn artifacts(sql: &mut PgConnection) -> TestResult {
     checked(sql, &db, &[(1, A, false), (2, A, false)]).await
 }
 
-/// `ID name` of every issue, read in pages of `limit`.
+/// `ID name group/severity` of every issue, read in pages of `limit`.
 fn listed(server: &Server, session: &str, limit: usize) -> TestResult<Vec<String>> {
     let mut issues = Vec::new();
     let mut cursor = String::new();
@@ -42,7 +42,8 @@ fn listed(server: &Server, session: &str, limit: usize) -> TestResult<Vec<String
         for item in list["items"].as_array().ok_or("no items")? {
             let id = item["vulnerability_id"].as_str().unwrap_or_default();
             let name = item["package"]["name"].as_str().unwrap_or_default();
-            issues.push(format!("{id} {name}"));
+            let of = |field: &str| item[field].as_str().unwrap_or_default();
+            issues.push(format!("{id} {name} {}/{}", of("group"), of("severity")));
         }
         match list["page"]["next_cursor"].as_str() {
             Some(next) => cursor = format!("&cursor={next}"),
@@ -52,7 +53,7 @@ fn listed(server: &Server, session: &str, limit: usize) -> TestResult<Vec<String
 }
 
 #[sqlx::test(migrations = false)]
-async fn the_list_sorts_by_group_exploited_epss_places_and_key(superuser: PgPool) -> TestResult {
+async fn the_list_sorts_by_group_severity_epss_places_and_key(superuser: PgPool) -> TestResult {
     let (store, server, auditor) = served(&superuser, "issueorder").await?;
     let mut sql = store.sql().await?;
     artifacts(&mut sql).await?;
@@ -75,6 +76,10 @@ async fn the_list_sorts_by_group_exploited_epss_places_and_key(superuser: PgPool
         Finding::new("CVE-2026-0010", "critical"),
         Finding::new("CVE-2026-0011", "negligible"),
         Finding::new("CVE-2026-0012", "unrated"),
+        Finding::new("CVE-2026-0013", "unrated"),
+        Finding::new("CVE-2026-0014", "low"),
+        Finding::new("CVE-2026-0015", "medium"),
+        Finding::new("CVE-2026-0016", "medium"),
     ] {
         finding(&mut sql, 1, &issue).await?;
     }
@@ -101,7 +106,19 @@ async fn the_list_sorts_by_group_exploited_epss_places_and_key(superuser: PgPool
         .bind("CVE-2026-0007")
         .execute(&mut sql)
         .await?;
-    kev(&mut sql, "2026.12.10", &[("CVE-2026-0009", "2026-12-01")]).await?;
+    let exploited = [
+        "CVE-2026-0009",
+        "CVE-2026-0013",
+        "CVE-2026-0014",
+        "CVE-2026-0015",
+        "CVE-2026-0016",
+    ];
+    kev(
+        &mut sql,
+        "2026.12.10",
+        &exploited.map(|id| (id, "2026-12-01")),
+    )
+    .await?;
     epss(
         &mut sql,
         "2026-12-10",
@@ -116,23 +133,30 @@ async fn the_list_sorts_by_group_exploited_epss_places_and_key(superuser: PgPool
             ("CVE-2026-0004", "0.10"),
             ("CVE-2026-0003", "0"),
             ("CVE-2026-0012", "0.99"),
+            ("CVE-2026-0013", "1"),
+            ("CVE-2026-0015", "0.6"),
+            ("CVE-2026-0016", "0.7"),
         ],
     )
     .await?;
     let expected = [
-        "CVE-2026-0010 lib", // critical, without an EPSS value
-        "CVE-2026-0009 lib", // exploited, EPSS 0.01
-        "CVE-2026-0008 lib", // 0.9
-        "CVE-2026-0007 lib", // aliases with 0.05 and 0.5
-        "CVE-2026-0006 lib", // 0.02, and 0.4 for one package of one place
-        "CVE-2026-0005 lib", // 0.1 in 2 places
-        "CVE-2026-0004 Lib", // 0.10 in 1 place, by package name byte by byte
-        "CVE-2026-0004 lib",
-        "CVE-2026-0003 lib", // 0
-        "CVE-2026-0002 lib", // no value, 2 places
-        "CVE-2026-0001 lib", // no value, 1 place
-        "CVE-2026-0011 lib", // negligible
-        "CVE-2026-0012 lib", // not rated yet, whatever its EPSS value
+        "CVE-2026-0009 lib exploited/high", // EPSS 0.01, but the highest severity of them
+        "CVE-2026-0016 lib exploited/medium", // 0.7
+        "CVE-2026-0015 lib exploited/medium", // 0.6
+        "CVE-2026-0014 lib exploited/low",
+        "CVE-2026-0013 lib exploited/unrated", // last of them, whatever its EPSS value
+        "CVE-2026-0010 lib critical/critical", // without an EPSS value
+        "CVE-2026-0008 lib high/high",         // 0.9
+        "CVE-2026-0007 lib high/high",         // aliases with 0.05 and 0.5
+        "CVE-2026-0006 lib high/high",         // 0.02, and 0.4 for one package of one place
+        "CVE-2026-0005 lib high/high",         // 0.1 in 2 places
+        "CVE-2026-0004 Lib high/high",         // 0.10 in 1 place, by package name byte by byte
+        "CVE-2026-0004 lib high/high",
+        "CVE-2026-0003 lib high/high", // 0
+        "CVE-2026-0002 lib high/high", // no value, 2 places
+        "CVE-2026-0001 lib high/high", // no value, 1 place
+        "CVE-2026-0011 lib negligible/negligible",
+        "CVE-2026-0012 lib unrated/unrated", // whatever its EPSS value
     ];
     assert_eq!(listed(&server, &auditor, 100)?, expected);
     for limit in [1, 5] {
@@ -143,14 +167,22 @@ async fn the_list_sorts_by_group_exploited_epss_places_and_key(superuser: PgPool
         );
     }
 
-    let key = json!({ "rank": 2, "places": 1, "vulnerability_id": "CVE-2026-0008", "name": "lib",
-        "version": "1.0.0", "package_type": "npm" });
-    let mut before_this_story = key.clone();
-    before_this_story["kev_rank"] = json!(1);
-    let mut forged = key;
-    forged["lead_rank"] = json!(1);
-    forged["epss_rank"] = json!("NaN");
-    for cursor in [before_this_story, forged] {
+    let key = json!({ "rank": 2, "epss_rank": "-0.9", "places": 1, "vulnerability_id": "CVE-2026-0008",
+        "name": "lib", "version": "1.0.0", "package_type": "npm" });
+    let with = |field: &str, value: serde_json::Value| {
+        let mut cursor = key.clone();
+        cursor["within_rank"] = json!(0);
+        cursor[field] = value;
+        cursor
+    };
+    let mut before_story_6_9 = key.clone();
+    before_story_6_9["lead_rank"] = json!(1);
+    for cursor in [
+        before_story_6_9,
+        with("rank", json!(8)),
+        with("within_rank", json!(7)),
+        with("epss_rank", json!("NaN")),
+    ] {
         let encoded = URL_SAFE_NO_PAD.encode(cursor.to_string());
         let path = format!("/api/v1/findings?cursor={encoded}");
         let response = server.with_session("GET", &path, &auditor)?;
@@ -193,32 +225,55 @@ async fn a_new_snapshot_or_severity_changes_the_order_without_a_match(
             .map(|issue| issue.replace(" lib", ""))
             .collect())
     };
-    let becomes = |expected: [&str; 3], why: &str| -> TestResult {
+    let becomes = |expected: [(&str, &str); 3], why: &str| -> TestResult {
+        let expected = expected.map(|(id, group)| format!("{id} {group}"));
         let reached = becomes_true(WITHIN, || Ok(order()? == expected))?;
         assert!(reached, "{why}: {:?}\n{}", order()?, server.log());
         Ok(())
     };
-    assert_eq!(order()?, [wide, one, two], "no snapshot: places, then key");
+    let (medium, high) = ("medium/medium", "high/high");
+    becomes(
+        [(wide, medium), (one, medium), (two, medium)],
+        "no snapshot: places, then key",
+    )?;
     stub.publish_epss("2026-12-10", &[(two, "0.2"), (one, "0.1")]);
-    becomes([two, one, wide], "the first EPSS snapshot")?;
+    becomes(
+        [(two, medium), (one, medium), (wide, medium)],
+        "the first EPSS snapshot",
+    )?;
     stub.publish_epss("2026-12-11", &[(two, "0.2"), (one, "0.3")]);
-    becomes([one, two, wide], "a newer one")?;
-    stub.publish_kev(
-        "2026.12.11",
-        "2026-12-11T20:00:00Z",
-        &[(wide, "2026-12-11")],
-    );
-    becomes([wide, one, two], "a KEV snapshot")?;
-    assert_eq!(
-        matches(&mut sql).await?,
-        before,
-        "no SBOM was matched again"
-    );
+    becomes(
+        [(one, medium), (two, medium), (wide, medium)],
+        "a newer one",
+    )?;
     // As a re-evaluation writes it.
     query("UPDATE scan.findings SET severity = 'high' WHERE vulnerability_id = $1")
         .bind(two)
         .execute(&mut sql)
         .await?;
-    assert_eq!(order()?, [two, wide, one], "a higher severity");
+    becomes(
+        [(two, high), (one, medium), (wide, medium)],
+        "a higher severity",
+    )?;
+    let other = ("CVE-2025-0001", "2026-12-01");
+    stub.publish_kev(
+        "2026.12.11",
+        "2026-12-11T20:00:00Z",
+        &[other, (wide, "2026-12-11")],
+    );
+    becomes(
+        [(wide, "exploited/medium"), (two, high), (one, medium)],
+        "a KEV snapshot with it",
+    )?;
+    stub.publish_kev("2026.12.12", "2026-12-12T20:00:00Z", &[other]);
+    becomes(
+        [(two, high), (one, medium), (wide, medium)],
+        "a KEV snapshot without it",
+    )?;
+    assert_eq!(
+        matches(&mut sql).await?,
+        before,
+        "no SBOM was matched again"
+    );
     Ok(())
 }

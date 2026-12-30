@@ -23,7 +23,7 @@ impl Found {
         let of = |group| {
             count(
                 (self.groups.iter())
-                    .filter(|one| one.severity == group)
+                    .filter(|one| one.group == group)
                     .count(),
             )
         };
@@ -36,6 +36,7 @@ impl Found {
             count(vulnerabilities.len()),
             count(self.groups.len()),
             models::SeverityGroupCounts::new(
+                of(SeverityGroup::Exploited),
                 of(SeverityGroup::Licence),
                 of(SeverityGroup::Critical),
                 of(SeverityGroup::High),
@@ -44,7 +45,6 @@ impl Found {
                 of(SeverityGroup::Negligible),
                 of(SeverityGroup::Unrated),
             ),
-            count(self.groups.iter().filter(|one| one.kev).count()),
         );
         if reported {
             let deployed = self.software.iter().filter(|one| !one.places.is_empty());
@@ -93,15 +93,18 @@ impl Found {
     }
 
     fn shown(&self, one: &Affected, item: &models::Artifact) -> models::BlastRadiusSoftware {
-        let finding = |(group, status): &(usize, TriageStatus)| {
-            let group = self.groups.get(*group)?;
-            Some(models::BlastRadiusFindingStatus::new(
+        let finding = |(at, status): &(usize, TriageStatus)| {
+            let group = self.groups.get(*at)?;
+            let mut finding = models::BlastRadiusFindingStatus::new(
                 group.id.clone(),
                 group.key.vulnerability_id.clone(),
-                group.severity,
+                group.group,
                 group.kev,
+                count(*at + 1),
                 *status,
-            ))
+            );
+            finding.severity = group.severity;
+            Some(finding)
         };
         let packages = one.packages.iter().filter_map(|(package, findings)| {
             Some(models::BlastRadiusSoftwarePackage::new(

@@ -4,8 +4,18 @@
 	import { emptyWords, issuesQuery, onlyLicences, type Filters } from '$lib/issues/filters';
 	import { issueList, issues } from '$lib/messages/issues';
 
-	let { filters, checked, waiting }: { filters: Filters; checked: number; waiting: number } =
-		$props();
+	let {
+		filters,
+		checked,
+		waiting,
+		exploited
+	}: {
+		filters: Filters;
+		checked: number;
+		waiting: number;
+		/** The actively exploited findings of the same filters, which no severity group holds. */
+		exploited: number;
+	} = $props();
 
 	const licences = $derived(onlyLicences(filters));
 	const action = $derived.by((): { label: string; to: Partial<Filters> } | undefined => {
@@ -23,6 +33,9 @@
 
 <div class="flex flex-col gap-3 px-list-gutter py-6 text-15 text-text-2" data-empty>
 	<p class="font-semibold break-words text-text">{emptyWords(filters)}</p>
+	{#if filters.group && exploited > 0 && !licences}
+		<p>{issueList.exploitedApart(exploited)}</p>
+	{/if}
 	{#if !licences}
 		<p>{issues.scope(checked, waiting)}</p>
 	{/if}

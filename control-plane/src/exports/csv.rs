@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use supply_chain_httpapi::models::{self, ArtifactState, SeverityGroup};
+use supply_chain_httpapi::models::{self, ArtifactState, Severity};
 
 use super::{
     store::Record,
@@ -25,13 +25,14 @@ const AFFECTED: [&str; 12] = [
     "kev",
     "triage_status",
 ];
-const FINDINGS: [&str; 17] = [
+const FINDINGS: [&str; 18] = [
     "vulnerability",
     "aliases",
     "package",
     "version",
     "package_type",
     "purl",
+    "group",
     "severity",
     "kev",
     "cvss",
@@ -161,8 +162,13 @@ fn known(is: bool, value: impl ToString) -> String {
 }
 
 fn affected(one: &models::BlastRadiusSoftware, reported: bool, listed: bool) -> Vec<String> {
-    let findings = || one.packages.iter().flat_map(|package| &package.findings);
-    let worst: Option<SeverityGroup> = findings().map(|finding| finding.group).min();
+    // In the order of the answer, not of the package names.
+    let mut found: Vec<_> = (one.packages.iter())
+        .flat_map(|package| &package.findings)
+        .collect();
+    found.sort_by_key(|finding| finding.position);
+    let findings = || found.iter();
+    let worst: Option<Severity> = findings().filter_map(|finding| finding.severity).min();
     let places = one.places.iter().map(words::place);
     let kev = findings().any(|finding| finding.kev);
     let checked = one.software.state == ArtifactState::Checked;
@@ -179,7 +185,9 @@ fn affected(one: &models::BlastRadiusSoftware, reported: bool, listed: bool) -> 
         places.collect::<Vec<_>>().join("; "),
         distinct(packages),
         distinct(findings().map(|finding| finding.vulnerability_id.clone())),
-        worst.map(|group| group.to_string()).unwrap_or_default(),
+        worst
+            .map(|severity| severity.to_string())
+            .unwrap_or_default(),
         known(kev || (listed && checked), kev),
         distinct(findings().map(|finding| finding.status.to_string())),
     ]
@@ -199,6 +207,9 @@ fn finding(one: &models::FindingGroup, listed: bool) -> Vec<String> {
         one.package.r_type.clone(),
         one.package.purl.clone().unwrap_or_default(),
         one.group.to_string(),
+        one.severity
+            .map(|severity| severity.to_string())
+            .unwrap_or_default(),
         known(one.kev || listed, one.kev),
         cvss.map(|cvss| cvss.base_score.to_string())
             .unwrap_or_default(),

@@ -14,12 +14,14 @@ import {
 import {
 	answeredWords,
 	deployedWords,
-	noFindingWords,
+	exploitedSeverity,
+	findingsAt,
+	groupsOf,
+	noSeverityWords,
 	onlyScore,
 	reviewAt,
 	sentences,
 	spokenWords,
-	severities,
 	shown,
 	sourceWords,
 	toReview,
@@ -100,7 +102,7 @@ describe('the answer in words', () => {
 	});
 
 	test('a fingerprint: its findings, where it runs, the packages, the other sources', () => {
-		const findings = [finding('a'), finding('b', { group: 'low', kev: false })];
+		const findings = [finding('a'), finding('b', { severity: 'low', kev: false })];
 		const one = row(1, 'payments-api', { copies: 4 });
 		const answer = answerTo(DIGEST, { kind: 'digest', rows: [one], findings });
 		expect(words(answer)).toBe(
@@ -202,19 +204,24 @@ describe('the state of a question', () => {
 
 test('the meta line is of the whole answer', () => {
 	const one = answerTo(CVE);
-	expect(severities(one)).toEqual([{ group: 'critical', count: 1 }]);
+	expect(groupsOf(one)).toEqual([{ group: 'exploited', count: 1 }]);
+	expect(exploitedSeverity(one)).toBe('critical');
 	expect(onlyScore(one)).toBe(9.8);
 	expect(answeredWords(one)).toBe('Answered 38 min ago');
 	expect(sourceWords(one)).toBe(
 		'How we know: Syft v1.57.2 · Grype DB v6.1.11 (27 Dec) · checked 38 min ago'
 	);
 	expect(unchecked(one)).toBe(671);
-	const two = answerTo(CVE, { findings: [finding('a'), finding('b', { group: 'low' })] });
-	expect(severities(two)).toEqual([
-		{ group: 'critical', count: 1 },
+	const two = answerTo(CVE, {
+		findings: [finding('a'), finding('b', { severity: 'low', kev: false })]
+	});
+	expect(groupsOf(two)).toEqual([
+		{ group: 'exploited', count: 1 },
 		{ group: 'low', count: 1 }
 	]);
 	expect(onlyScore(two)).toBeUndefined();
+	const nobody = answerTo(CVE, { findings: [finding('a', { kev: false })] });
+	expect(exploitedSeverity(nobody)).toBeUndefined();
 	const never = answerTo(CVE, { answer: { checked_at: undefined } });
 	expect(answeredWords(never)).toBeUndefined();
 });
@@ -223,13 +230,21 @@ describe('the cells of a row', () => {
 	const many = row(1, 'app', {
 		copies: 2,
 		findings: [
-			at('a', { group: 'low', status: 'accepted' }),
-			at('b', { group: 'high' }),
-			at('c', { group: 'medium', status: 'mitigated' })
+			at('a', { severity: 'low', position: 3, status: 'accepted' }),
+			at('b', { severity: 'high', position: 2 }),
+			at('c', { severity: 'medium', kev: true, status: 'mitigated' })
 		]
 	});
 
-	test('the worst severity, how much waits, and the finding that Review opens', () => {
+	test('the findings have the order of the answer, not that of their packages', () => {
+		expect(findingsAt(many).map(({ id }) => id)).toEqual(['c', 'b', 'a']);
+		const [entry] = many.packages;
+		const split = [entry.findings.slice(0, 2), entry.findings.slice(2)];
+		const two = { ...many, packages: split.map((findings) => ({ ...entry, findings })) };
+		expect(findingsAt(two).map(({ id }) => id)).toEqual(['c', 'b', 'a']);
+	});
+
+	test('the worst severity of all, how much waits, and the finding that Review opens', () => {
 		expect(worst(many)).toBe('high');
 		expect(reviewAt(many)).toEqual({ words: '1 of 3 not reviewed yet' });
 		expect(toReview(many)?.id).toBe('b');
@@ -249,9 +264,12 @@ describe('the cells of a row', () => {
 			undefined,
 			undefined
 		]);
-		expect(noFindingWords(bare)).toBe('No known findings');
+		expect(noSeverityWords(bare)).toBe('No known findings');
 		bare.software.state = 'failed';
-		expect(noFindingWords(bare)).toBe('Couldn’t check');
+		expect(noSeverityWords(bare)).toBe('Couldn’t check');
+		const licence = at('l', { group: 'licence', severity: undefined });
+		const only = row(1, 'app', { findings: [licence] });
+		expect([worst(only), noSeverityWords(only)]).toEqual([undefined, 'Licences']);
 	});
 
 	test('where it runs, and not known before an agent reports', () => {

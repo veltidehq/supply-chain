@@ -83,8 +83,16 @@ export const asPage = (component: unknown) => component as Component<{ data: unk
 /** Zero counts with `more` on top. */
 export function counts(more: Partial<FindingCounts> = {}): FindingCounts {
 	return {
-		groups: { licence: 0, critical: 0, high: 0, medium: 0, low: 0, negligible: 0, unrated: 0 },
-		exploited: 0,
+		groups: {
+			exploited: 0,
+			licence: 0,
+			critical: 0,
+			high: 0,
+			medium: 0,
+			low: 0,
+			negligible: 0,
+			unrated: 0
+		},
 		statuses: { untriaged: 0, not_affected: 0, mitigated: 0, accepted: 0, fix_planned: 0 },
 		open: 0,
 		reviewed: 0,
@@ -177,7 +185,8 @@ export function issue(id: string, more: Partial<FindingGroup> = {}): FindingGrou
 		id,
 		vulnerability_id: `CVE-2021-${id}`,
 		package: { name: `pkg-${id}`, version: '2.17.0', type: 'java-archive' },
-		group: 'critical',
+		group: more.kev ? 'exploited' : (more.severity ?? 'critical'),
+		severity: 'critical',
 		kev: false,
 		places: 3,
 		first_place: { name: 'payments-api', version: '3.4.1' },
@@ -192,7 +201,16 @@ export function issue(id: string, more: Partial<FindingGroup> = {}): FindingGrou
 }
 
 export const COUNTS = counts({
-	groups: { licence: 0, critical: 12, high: 3, medium: 0, low: 5, negligible: 0, unrated: 1 },
+	groups: {
+		exploited: 0,
+		licence: 0,
+		critical: 12,
+		high: 3,
+		medium: 0,
+		low: 5,
+		negligible: 0,
+		unrated: 1
+	},
 	statuses: { untriaged: 21, not_affected: 0, mitigated: 0, accepted: 0, fix_planned: 0 },
 	open: 21,
 	needs_attention: 12

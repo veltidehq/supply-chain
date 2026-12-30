@@ -95,7 +95,8 @@ fn without(mut row: Vec<(String, String)>, names: &[&str]) -> Vec<(String, Strin
 fn finding(kev: bool) -> Rows {
     let cvss = json!({ "record": "CVE-1", "version": "3.1", "vector": "x", "base_score": 9.8,
         "retrieved_at": AT });
-    let one = json!({ "id": "i1", "vulnerability_id": "CVE-1", "group": "critical", "kev": kev,
+    let group = if kev { "exploited" } else { "critical" };
+    let one = json!({ "id": "i1", "vulnerability_id": "CVE-1", "group": group, "severity": "critical", "kev": kev,
         "package": { "name": "log4j-core", "version": "2.14.1", "type": "java-archive",
             "purl": "pkg:maven/x/log4j-core@2.14.1" },
         "places": 7, "mixed": 2, "own_decisions": 3, "needs_attention": true,
@@ -115,6 +116,7 @@ fn a_finding_has_each_value_under_its_header() {
         ("version", "2.14.1"),
         ("package_type", "java-archive"),
         ("purl", "pkg:maven/x/log4j-core@2.14.1"),
+        ("group", "exploited"),
         ("severity", "critical"),
         ("kev", "true"),
         ("cvss", "9.8"),
@@ -136,6 +138,15 @@ fn a_finding_has_each_value_under_its_header() {
     };
     assert_eq!(listed(finding(false), true).as_deref(), Some("false"));
     assert_eq!(listed(finding(false), false), None, "no list, no answer");
+
+    let Rows::Findings(mut licence) = finding(false) else {
+        unreachable!()
+    };
+    licence[0].group = models::SeverityGroup::Licence;
+    licence[0].severity = None;
+    let licence = row(Rows::Findings(licence), true);
+    assert!(licence.contains(&("group".to_owned(), "licence".to_owned())));
+    assert!(!licence.iter().any(|(name, _)| name == "severity"));
 }
 
 fn artifact(state: &str) -> Value {
@@ -185,10 +196,16 @@ fn affected(state: &str, findings: &Value, reported: bool) -> Rows {
 
 #[test]
 fn affected_software_has_each_value_under_its_header_and_unknown_stays_empty() {
-    let at = |id: &str, group: &str, kev: bool, status: &str| json!({ "id": id, "vulnerability_id": id, "group": group, "kev": kev, "status": status });
+    let at = |id: &str, group: &str, severity: &str, status: &str| {
+        json!({ "id": id, "vulnerability_id": id, "group": group, "severity": severity,
+            "kev": group == "exploited", "position": if group == "exploited" { 1 } else { 2 },
+            "status": status })
+    };
+    // The severity is the highest of all, also when only a lower one is exploited; the cells have the order
+    // of the positions.
     let findings = json!([
-        at("CVE-1", "low", false, "untriaged"),
-        at("CVE-2", "high", true, "accepted")
+        at("CVE-2", "high", "high", "accepted"),
+        at("CVE-1", "exploited", "low", "untriaged")
     ]);
     let expected = pairs(&[
         ("software", "payments-api"),

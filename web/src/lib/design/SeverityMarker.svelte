@@ -1,22 +1,20 @@
 <!-- Severity (DESIGN.md severity-marker, Q4): the word and a 4-step bar marker in text colour; no fills, no red. -->
 <script lang="ts">
-	import { GROUP_WORDS, type SeverityGroup } from '$lib/messages/issues';
-
-	type Level = Exclude<SeverityGroup, 'licence'>;
+	import { SEVERITY_WORDS, type Severity } from '$lib/messages/issues';
 
 	let {
 		level,
 		selected = false,
 		heading = false
 	}: {
-		level: Level;
+		level: Severity;
 		/** On a forest selection the word and the bars turn sage-hi. */
 		selected?: boolean;
 		/** In a group heading: 5×15px bars and the word in text colour. */
 		heading?: boolean;
 	} = $props();
 
-	const LIT: Record<Level, number> = {
+	const LIT: Record<Severity, number> = {
 		critical: 4,
 		high: 3,
 		medium: 2,
@@ -24,7 +22,7 @@
 		negligible: 0,
 		unrated: 0
 	};
-	const COLOUR: Record<Level, string> = {
+	const COLOUR: Record<Severity, string> = {
 		critical: 'text-clay',
 		high: 'text-amber',
 		medium: 'text-slate',
@@ -53,5 +51,7 @@
 			></span>
 		{/each}
 	</span>
-	{#if heading}<span class="text-text">{GROUP_WORDS[level]}</span>{:else}{GROUP_WORDS[level]}{/if}
+	{#if heading}<span class="text-text">{SEVERITY_WORDS[level]}</span>{:else}{SEVERITY_WORDS[
+			level
+		]}{/if}
 </span>

@@ -2,7 +2,7 @@
 import { getContext, setContext } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import type { components } from '$lib/api/schema';
-import type { SeverityGroup } from '$lib/messages/issues';
+import type { Severity } from '$lib/messages/issues';
 import { palette, personal } from '$lib/messages/catalogue';
 import { MAIN_NAV, SECONDARY_NAV, goActionId } from '$lib/design/nav';
 
@@ -28,7 +28,7 @@ export type Found = Action & {
 	/** Its score: `BEST` for the answer to a complete question, else `FOUND`. */
 	score: number;
 	/** A finding's severity and key ID, or where a piece of software runs. */
-	aside?: { severity?: SeverityGroup; id?: string; exploited?: boolean; words?: string };
+	aside?: { severity?: Severity; id?: string; exploited?: boolean; words?: string };
 };
 
 const RANK: Record<Role, number> = { auditor: 0, analyst: 1, admin: 2 };

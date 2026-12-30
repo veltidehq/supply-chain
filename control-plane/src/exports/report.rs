@@ -4,7 +4,9 @@
 mod tables;
 
 use serde::Serialize;
-use supply_chain_httpapi::models::{self, BlastRadiusQuery, SeverityGroup, TriageStatus};
+use supply_chain_httpapi::models::{
+    self, BlastRadiusQuery, BlastRadiusSoftwareSort as By, Severity, TriageStatus,
+};
 
 use super::{
     store::Record,
@@ -125,11 +127,15 @@ fn covers(view: &View) -> Section {
     }
 }
 
-fn severity(group: SeverityGroup, kev: bool) -> Cell {
-    let mut cell = vec![Line::Severity {
-        level: group,
-        word: words::group(group).to_owned(),
-    }];
+/// Without a severity it is a licence, which has only its word.
+fn severity(level: Option<Severity>, kev: bool) -> Cell {
+    let mut cell = vec![level.map_or_else(
+        || Line::Quiet(words::LICENCES.to_owned()),
+        |level| Line::Severity {
+            level,
+            word: words::severity(level).to_owned(),
+        },
+    )];
     if kev {
         cell.push(Line::Text(words::EXPLOITED.to_owned()));
         cell.push(Line::Quiet("KEV".to_owned()));
@@ -199,13 +205,12 @@ fn this_report(
     checked: Option<jiff::Timestamp>,
 ) -> Section {
     let asked = &record.asked;
-    let order = asked.software_sort.map(|by| {
-        let direction = if asked.software_descending == Some(true) {
-            "descending"
-        } else {
-            "ascending"
-        };
-        format!("By {by}, {direction}")
+    let descending = asked.software_descending == Some(true);
+    let order = asked.software_sort.map(|by| match (by, descending) {
+        (By::Severity, true) => "Actively exploited first, then the highest severity".to_owned(),
+        (By::Severity, false) => "The lowest severity first, actively exploited last".to_owned(),
+        (_, true) => format!("By {by}, descending"),
+        (_, false) => format!("By {by}, ascending"),
     });
     let mut facts = vec![
         (

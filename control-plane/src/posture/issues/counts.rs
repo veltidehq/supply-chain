@@ -6,7 +6,8 @@ use supply_chain_httpapi::models;
 use super::store::{GROUP, KIND, SEARCH, STATUS, here};
 
 /// The groups by rank and the statuses, as the columns of `listed` and the API name them.
-const GROUPS: [&str; 7] = [
+const GROUPS: [&str; 8] = [
+    "exploited",
     "licence",
     "critical",
     "high",
@@ -36,7 +37,6 @@ pub fn select() -> String {
     let count = |name: String, test: String| format!("count(*) FILTER (WHERE {test}) AS {name}");
     let mut columns = vec![
         "count(*) AS open".to_owned(),
-        count("exploited".to_owned(), "kev AND rank = 1".to_owned()),
         count("reviewed".to_owned(), "NOT untriaged".to_owned()),
         count("fleet_decided".to_owned(), "has_decision".to_owned()),
         count(
@@ -88,6 +88,7 @@ pub fn select() -> String {
 fn groups(row: &PgRow, over: &str) -> Result<models::SeverityGroupCounts, sqlx::Error> {
     let count = |group: &str| row.try_get(format!("{over}_{group}").as_str());
     Ok(models::SeverityGroupCounts::new(
+        count("exploited")?,
         count("licence")?,
         count("critical")?,
         count("high")?,
@@ -115,7 +116,6 @@ impl FromRow<'_, PgRow> for Counts {
             total: row.try_get("total")?,
             fleet: models::FindingCounts::new(
                 groups(row, "fleet")?,
-                row.try_get("exploited")?,
                 statuses(row, "fleet")?,
                 row.try_get("open")?,
                 row.try_get("reviewed")?,

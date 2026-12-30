@@ -8,7 +8,7 @@ import { neighboursQuery } from '$lib/exposure/neighbours';
 import { CLAIM } from '$lib/issues/vendor-claim-fixture';
 import { limeFills } from '$lib/theme/lime';
 import { section } from '../home-fixtures';
-import { answerTo, CVE, DIGEST, finding, row, software } from './exposure-fixtures';
+import { answerTo, at, CVE, DIGEST, finding, row, software } from './exposure-fixtures';
 import { admin, auditor, failing, view, words } from './exposure-view';
 
 const answer = answerTo(CVE, { counts: { software: 14, deployed: 9, not_deployed: 5 } });
@@ -65,6 +65,33 @@ describe('the map (Story 6.4)', () => {
 		expect(vulnerability).toContain(`href="/exposure?q=${CVE}&amp;software=${software(1)}"`);
 	});
 
+	test('an exploited vulnerability shows its own severity on the map, in its inspector and in that of its software (Story 6.9)', () => {
+		const findings = [
+			finding('m', { severity: 'medium' }),
+			finding('h', { severity: 'high', kev: false, vulnerability_id: 'CVE-2020-9' })
+		];
+		const here = [
+			at('h', { severity: 'high', position: 2, vulnerability_id: 'CVE-2020-9' }),
+			at('m', { severity: 'medium', kev: true })
+		];
+		const both = answerTo('log4j-core@2.17.0', {
+			kind: 'package',
+			rows: [row(1, 'app', { copies: 1, findings: here })],
+			findings
+		});
+		const show = (node?: string) => view('log4j-core@2.17.0', both, node ? { node } : {});
+		const node = show(ids.vulnerability(CVE));
+		const drawn = node
+			.split('<div class="svelte-flow__node')
+			.slice(1)
+			.map((one) => text(`<i ${one}`));
+		expect(drawn.find((one) => one.includes(CVE))).toMatch(/Medium\s+Actively exploited/);
+		expect(text(section(node, 'data-inspector'))).toContain('Severity Medium Actively exploited');
+		expect(words(show(), 'data-findings-here', '</ul>')).toBe(
+			'Medium Actively exploited CVE-2021-44228 Not reviewed yet High CVE-2020-9 Not reviewed yet'
+		);
+	});
+
 	test('a vulnerability in two versions: what waits, which one Review opens, and what vendors say', () => {
 		const entry = (version: string) => ({ name: 'log4j-core', version, type: 'java-archive' });
 		const findings = [
@@ -107,7 +134,7 @@ describe('the map (Story 6.4)', () => {
 		// A licence is no vulnerability: no clay on the map or in the legend.
 		const licence = answerTo('x@1', {
 			kind: 'package',
-			findings: [finding('l', { group: 'licence' })]
+			findings: [finding('l', { group: 'licence', severity: undefined, kev: false })]
 		});
 		expect(legend(licence, 'x@1')).toBe('Deployed Not deployed Selected');
 		expect(section(view('x@1', licence), 'data-exposure-map')).not.toContain('fill-clay-wash');
@@ -124,7 +151,9 @@ describe('the map (Story 6.4)', () => {
 		expect(section(html, 'data-exposure-list').split('data-exposure-map')[0]).not.toContain(
 			'aria-current'
 		);
-		expect(text(section(html, 'data-inspector'))).toContain('Findings 1 open: 1 Critical');
+		expect(text(section(html, 'data-inspector'))).toContain(
+			'Findings 1 open: 1 Actively exploited (Critical)'
+		);
 		const open = html.match(/<a [^>]*data-open-software[^>]*>/)?.[0] ?? '';
 		expect([limeFills(open), limeFills(html)]).toEqual([1, 1]);
 		expect(words(html, 'data-map-note', '</p>')).toBe(
@@ -209,7 +238,7 @@ describe('a moved map (Story 6.6, UX-DR18, UX-DR24)', () => {
 			'Name acme/payments-api',
 			'Runs in prod-eu-west/payments/acme/payments-api',
 			'Copies 4',
-			'Findings 1 open: 1 Critical',
+			'Findings 1 open: 1 Actively exploited (Critical)',
 			'Click any node to move the map to it. Enter does the same from the keyboard.',
 			'How we know: Syft v1.57.2'
 		])

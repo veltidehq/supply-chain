@@ -291,7 +291,7 @@ describe('packages and vulnerabilities', () => {
 		const cvss = (base_score: number) => ({
 			details: { aliases: [CVE], cvss: [{ ...finding('x').details!.cvss![0], base_score }] }
 		});
-		const findings = [finding('l', { group: 'low', ...cvss(3.1) }), finding('c', cvss(9.1))];
+		const findings = [finding('l', { severity: 'low', ...cvss(3.1) }), finding('c', cvss(9.1))];
 		const [one] = draw(answerTo(CVE, { findings })).nodes;
 		expect([one.severity, one.facts]).toEqual(['critical', [{ text: 'CVSS 9.1' }]]);
 	});

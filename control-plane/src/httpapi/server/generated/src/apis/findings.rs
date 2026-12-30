@@ -29,7 +29,7 @@ pub enum GetFindingResponse {
 #[must_use]
 #[allow(clippy::large_enum_variant)]
 pub enum ListFindingsResponse {
-    /// One page of finding groups: by group (Licences, Critical to Negligible, Not rated yet), actively exploited first (in Licences, violations first), the highest EPSS value, finding groups without one after every finding group with one, the most places, then key ID, package name, version and type byte by byte.
+    /// One page of finding groups: by group (Actively exploited, Licences, Critical to Negligible, Not rated yet), in Actively exploited by severity (in Licences, violations first), the highest EPSS value, finding groups without one after every finding group with one, the most places, then key ID, package name, version and type byte by byte.
     Status200_OnePageOfFindingGroups
     (models::FindingGroupList)
     ,

@@ -1,13 +1,12 @@
-<!-- Home's Open findings summary (UX-DR22): one row per severity group with its count, which opens the group in Findings, then the review line, See all and the lime Review all N (Story 5.4). -->
+<!-- Home's Open findings summary (UX-DR22): one row per group with its count, Actively exploited first, which opens the group in Findings, then the review line, See all and the lime Review all N (Story 5.4). -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import Scale from '@lucide/svelte/icons/scale';
-	import SeverityMarker from '$lib/design/SeverityMarker.svelte';
+	import GroupMarker from '$lib/design/GroupMarker.svelte';
 	import { issuesQuery } from '$lib/issues/filters';
 	import { summaryRows, type FindingCounts } from '$lib/issues/issues';
 	import { number } from '$lib/messages/home';
-	import { GROUP_WORDS, issues, type SeverityGroup } from '$lib/messages/issues';
+	import { issues, type SeverityGroup } from '$lib/messages/issues';
 	import { review } from '$lib/messages/review';
 
 	let {
@@ -37,18 +36,7 @@
 					class="flex items-center gap-4 border-t border-rule px-list-gutter py-row-y-summary text-14 font-medium -outline-offset-2 hover:bg-row-hover"
 				>
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
-					<span class="flex flex-1 flex-wrap items-center gap-x-2.5">
-						{#if row.group === 'licence'}
-							<span class="inline-flex items-center gap-1.5 text-text-2">
-								<Scale class="size-4" aria-hidden="true" />{GROUP_WORDS.licence}
-							</span>
-						{:else}
-							<SeverityMarker level={row.group} />
-						{/if}
-						{#if row.group === 'critical' && counts.exploited > 0}
-							<span class="text-clay">{issues.exploitedCount(counts.exploited)}</span>
-						{/if}
-					</span>
+					<span class="flex flex-1 items-center"><GroupMarker group={row.group} /></span>
 					<span class="text-text-2">{number(row.count)}</span>
 					<ChevronRight class="size-4 text-text-2" aria-hidden="true" />
 				</a>
