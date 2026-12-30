@@ -1,8 +1,8 @@
-// Story 6.8 (UX-DR24, UX-DR34): the Table of a package with its findings and its packages, which have the selection of the map, and the link from Software to the map. Every answer is a stub.
+// Stories 6.8 and 6.10 (UX-DR24, UX-DR34): all places of a piece of software in the inspector; the Table of a package with its findings and its packages, which have the selection of the map, and the link from Software to the map. Every answer is a stub.
 import { expect, test } from '@playwright/test';
 import { row } from '../src/routes/(app)/exposure/exposure-fixtures';
-import { chosen, inspector, node, nodes, onTheMap, page, reading } from './exposure-map-page';
-import { DEEP, DIGEST, server, software } from './exposure-server';
+import { chosen, inspector, node, nodes, onTheMap, open, page, reading } from './exposure-map-page';
+import { DEEP, DIGEST, server, software, SPREAD } from './exposure-server';
 
 onTheMap();
 
@@ -105,6 +105,34 @@ test('a package of a fingerprint has no row in the Table: none is selected, and 
 	await page.keyboard.press('j');
 	await expect(current()).toHaveCount(1);
 	await expect(page).toHaveURL(/issue=/);
+});
+
+test('the inspector opens all places, under the Table and under the map; other software starts with 5', async () => {
+	const places = () => inspector().locator('[data-runs-in] li');
+	const show = (count: string) => inspector().getByRole('button', { name: `Show ${count}` });
+	const opens = async (press: () => Promise<unknown>) => {
+		await expect(places()).toHaveCount(5);
+		await press();
+		await expect(places()).toHaveCount(30);
+		await expect(places().last()).toHaveText(/^prod-eu-west\/payments\/web-30 · 2 copies$/);
+		await expect(places().nth(5)).toBeFocused();
+		await expect(places().nth(5)).toContainText('web-6');
+		await expect(inspector().getByRole('button', { name: /^Show \d/ })).toHaveCount(0);
+	};
+	await page.goto(`/exposure?q=${SPREAD}&view=table`);
+	await opens(() => show('25 more places').click());
+	await rows().last().click();
+	await expect(inspector().getByRole('heading').first()).toContainText('spread-6');
+	await expect(places()).toHaveCount(5);
+	await expect(show('1 more place')).toBeVisible();
+
+	await open(SPREAD);
+	await opens(async () => {
+		await show('25 more places').focus();
+		await page.keyboard.press('Enter');
+	});
+	await node(/^spread-6 /).focus();
+	await expect(places()).toHaveCount(5);
 });
 
 test('See the map in Software opens Exposure with that software as the centre', async () => {

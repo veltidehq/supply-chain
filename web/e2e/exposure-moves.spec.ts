@@ -1,4 +1,4 @@
-// Story 6.6 (FR17, FR18, UX-DR18, UX-DR24, UX-DR40): moving the Exposure map to a node: each centre, the trail and the ways back, the marker, the focus, the inspector and the ring. Every answer is a stub.
+// Stories 6.6 and 6.10 (FR17, FR18, UX-DR18, UX-DR24, UX-DR40): moving the Exposure map to a node: each centre, the trail and the ways back, the marker, the focus, the inspector and the ring. Every answer is a stub.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import {
@@ -167,6 +167,28 @@ test.describe('the ways back (AC 3)', () => {
 				'auth-service'
 			);
 		});
+
+	const COPY = /^payments-api-3, Copies/;
+	const ITS_PLACE = /^prod-eu-west\/payments\/payments-api, Where it runs, deployed/;
+	for (const [name, go] of back)
+		test(`${name} from the map of a copy selects ${name === 'the browser' ? 'the copy' : 'its place'}`, async () => {
+			await open(PAYMENTS);
+			await node(COPY).click();
+			await arrived(PAYMENTS, PLACE);
+			await focused(/Centre of the map/);
+			await go();
+			await arrived(PAYMENTS);
+			await focused(name === 'the browser' ? COPY : ITS_PLACE);
+		});
+
+	test('only the current step is bold', async () => {
+		await open(PLACE, `&from=${MOCK}&from=${encodeURIComponent(PAYMENTS)}`);
+		await expect(steps()).toHaveText([/log4j-core/, /payments-api/, /payments-api/]);
+		const weights = await steps().evaluateAll((all) =>
+			all.map((step) => getComputedStyle(step.querySelector('span') ?? step).fontWeight)
+		);
+		expect(weights).toEqual(['500', '500', '600']);
+	});
 
 	test('the new answer is read out, politely', async () => {
 		await open(MOCK);

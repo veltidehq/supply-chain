@@ -12,6 +12,7 @@ import {
 	server,
 	serveExposure,
 	software,
+	SPREAD,
 	UNKNOWN
 } from './exposure-server';
 import { serve as serveFindings } from './review-server';
@@ -273,6 +274,7 @@ test('every state passes axe in Light and Dark', async () => {
 			`q=${CVE}`,
 			`q=${CVE}&view=table`,
 			`q=${DEEP}&view=table&node=package:deb/openssl@3.0.8`,
+			`q=${SPREAD}&view=table`,
 			`q=${DIGEST}`,
 			`q=${DIGEST}&view=table`,
 			`q=${UNKNOWN}`,

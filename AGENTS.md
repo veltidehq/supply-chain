@@ -82,7 +82,8 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            `agtype` parameters; read.rs: the work in one snapshot; found.rs, answer.rs: the answer, its
                            pages and caveats; operations.rs: the last 32 answers, in memory for 10 minutes; found/order.rs:
                            the order of the software that a reader asks for (Story 6.3); question/node.rs: the four exact
-                           forms of a node of the map; select.rs, found/selected.rs: the rows of one node; neighbours.rs:
+                           forms of a node of the map; question/vulnerability-ids.json: sample IDs, also for the test of ⌘K
+                           (Story 6.10); select.rs, found/selected.rs: the rows of one node; neighbours.rs:
                            `GET /api/v1/graph/neighbours`, the packages without a finding and the copies by name (Story 6.6);
                            latency.rs: the times of the last 24 hours' questions and their stages, for the health (Story 6.7)
   src/exports/             `/api/v1/exports` (Story 6.5): a CSV, JSON or PDF of a whole view, stored with its insert-only

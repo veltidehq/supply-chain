@@ -96,7 +96,8 @@ export function answerMap(
 	const vulnerabilities = vulnerabilityNodes(drawn.findings);
 	nodes.push(...vulnerabilities);
 	const hiddenVulnerabilities = counts.vulnerabilities - vulnerabilities.length;
-	if (hiddenVulnerabilities > 0) nodes.push(moreNode('vulnerabilities', hiddenVulnerabilities));
+	if (hiddenVulnerabilities > 0)
+		nodes.push(moreNode('vulnerabilities', hiddenVulnerabilities, known));
 	const affects = (vulnerability: string, entry: AnswerPackage['package']) => {
 		const key = packageKey(entry);
 		const to = shownPackages.has(key) ? ids.package(entry) : ids.more('packages');
@@ -121,17 +122,13 @@ export function answerMap(
 			packageNode(
 				entry,
 				[exposureMap.inSoftware(entry.software), ...none],
-				[
-					exposureMap.inSoftwareLabel(entry.software),
-					...none,
-					...(known ? [] : [exposure.whereUnknown]),
-					...(known && runs === undefined ? [exposureMap.undecided] : [])
-				],
-				runs
+				[exposureMap.inSoftwareLabel(entry.software), ...none],
+				runs,
+				known
 			)
 		);
 	}
-	if (hiddenPackages > 0) nodes.push(moreNode('packages', hiddenPackages));
+	if (hiddenPackages > 0) nodes.push(moreNode('packages', hiddenPackages, known));
 
 	const { shown: places, hidden: hiddenPlaces } = placesOf(
 		runs,
@@ -165,8 +162,8 @@ export function answerMap(
 		}
 		row += height;
 	}
-	if (hiddenRuns > 0) nodes.push(moreNode('deployed', hiddenRuns, row));
-	if (hiddenPlaces > 0) nodes.push(moreNode('places', hiddenPlaces, row));
+	if (hiddenRuns > 0) nodes.push(moreNode('deployed', hiddenRuns, known, row));
+	if (hiddenPlaces > 0) nodes.push(moreNode('places', hiddenPlaces, known, row));
 	if (hiddenRuns > 0 || hiddenPlaces > 0) row += 1;
 	// More places are hidden than the drawn software has, so undrawn software runs in the others.
 	const undrawn = new Set(runs.flatMap((one) => one.places.map(placeKey))).size - places.size;
@@ -185,7 +182,7 @@ export function answerMap(
 		row += 1;
 	}
 	if (hiddenRest > 0) {
-		nodes.push(moreNode('not_deployed', hiddenRest, row, known));
+		nodes.push(moreNode('not_deployed', hiddenRest, known, row));
 		row += 1;
 	}
 

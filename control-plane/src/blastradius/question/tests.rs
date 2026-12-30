@@ -32,6 +32,33 @@ fn a_vulnerability_id_of_any_database_is_read_in_its_usual_case() {
     }
 }
 
+#[derive(serde::Deserialize)]
+struct Samples {
+    accepted: Vec<String>,
+    refused: Vec<String>,
+}
+
+/// The samples have each form of the Grype DB of 2026-12-30, then forms of other sources and typed ones.
+/// `question.test.ts` of the web app reads the same file.
+#[test]
+fn each_form_of_the_grype_db_is_a_question() {
+    let samples: Samples = serde_json::from_str(include_str!("vulnerability-ids.json")).unwrap();
+    assert!(!samples.accepted.is_empty() && !samples.refused.is_empty());
+    for id in &samples.accepted {
+        let read = parse(id);
+        assert!(
+            matches!(&read, Some(Question::Vulnerability(asked)) if asked.eq_ignore_ascii_case(id)),
+            "{id}: {read:?}"
+        );
+    }
+    for text in &samples.refused {
+        assert_eq!(parse(text), None, "{text}");
+    }
+    let of = |length: usize| format!("ELSA-{}", "1".repeat(length - 5));
+    assert!(parse(&of(LONGEST)).is_some());
+    assert_eq!(parse(&of(LONGEST + 1)), None);
+}
+
 #[test]
 fn a_digest_is_read_alone_or_after_a_name() {
     let digest = format!("sha256:{}", "0a".repeat(32));

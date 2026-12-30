@@ -57,7 +57,8 @@ export const packageNode = (
 	entry: AnswerPackage,
 	facts: string[],
 	spoken: string[],
-	deployed: boolean | undefined
+	deployed: boolean | undefined,
+	known: boolean
 ): MapNode => ({
 	id: ids.package(entry.package),
 	tier: 'package',
@@ -70,7 +71,7 @@ export const packageNode = (
 		`${entry.package.name} ${entry.package.version}`,
 		tiers.package,
 		...spoken,
-		stateWords(deployed)
+		stateWords(deployed, known)
 	)
 });
 
@@ -89,7 +90,7 @@ export function placeNode(place: Place, copies: number, row: number, whole = tru
 		label: labelOf(
 			`${name}/${place.workload_name}`,
 			tiers.place,
-			stateWords(true),
+			stateWords(true, true),
 			whole ? exposureMap.copies(copies) : undefined
 		),
 		row
@@ -114,7 +115,7 @@ export function softwareNode(
 		label: labelOf(
 			title(one.software),
 			tiers.software,
-			known ? stateWords(deployed) : exposure.whereUnknown,
+			stateWords(deployed, known),
 			deployed ? exposureMap.copies(copiesOf(one)) : undefined,
 			deployed === false ? lastWords(one, now) : undefined
 		),
@@ -132,7 +133,7 @@ export function copiesNode(place: Place, row: number): MapNode {
 		name: words,
 		facts: [],
 		deployed: true,
-		label: labelOf(words, tiers.copies, pathWords(place), stateWords(true)),
+		label: labelOf(words, tiers.copies, pathWords(place), stateWords(true, true)),
 		row
 	};
 }
@@ -148,7 +149,7 @@ export function copyNode(place: Place, copy: RunningCopy, row: number, narrow: b
 		name: short ? `…${pod.slice(place.workload_name.length + 1)}` : pod,
 		facts: [{ text: container }],
 		deployed: true,
-		label: labelOf(pod, tiers.copies, container, pathWords(place), stateWords(true)),
+		label: labelOf(pod, tiers.copies, container, pathWords(place), stateWords(true, true)),
 		row
 	};
 }
@@ -197,9 +198,10 @@ const TIER_OF: Record<Opens, Tier> = {
 	copies: 'copies'
 };
 
-/** A roll-up: "8 more", "5 more places". */
-export function moreNode(opens: Opens, hidden: number, row?: number, known = true): MapNode {
+/** A roll-up: "8 more", "5 more places". One of vulnerabilities or packages has no state: what it holds can differ. */
+export function moreNode(opens: Opens, hidden: number, known: boolean, row?: number): MapNode {
 	const tier = TIER_OF[opens];
+	const stateless = tier === 'vulnerability' || tier === 'package';
 	const name = opens === 'places' ? exposure.placesMore(hidden) : exposureMap.more(hidden);
 	const band = known && tier === 'software' ? opens === 'deployed' : undefined;
 	const words =
@@ -211,7 +213,11 @@ export function moreNode(opens: Opens, hidden: number, row?: number, known = tru
 		name,
 		facts: words ? [{ text: words }] : [],
 		deployed: band,
-		label: labelOf(name, tiers[tier], stateWords(opens === 'places' || opens === 'copies' || band)),
+		label: labelOf(
+			name,
+			tiers[tier],
+			stateless ? undefined : stateWords(tier === 'software' ? band : true, known)
+		),
 		row
 	};
 }

@@ -236,11 +236,11 @@ test('before an agent reports there is no band and no place', () => {
 	expect(JSON.stringify(map)).not.toMatch(/deployed"?:(?:true|false)|not deployed/i);
 });
 
-test('before an agent reports a roll-up says neither deployed nor not deployed', () => {
+test('before an agent reports a roll-up says that nobody knows where it runs', () => {
 	const counts = { software: 60, deployed: undefined, not_deployed: undefined, places: undefined };
 	const map = draw(answerTo(CVE, { rows: fleet(0, 25), counts }));
 	expect(node(map, ids.more('not_deployed'))).toMatchObject({
-		label: '35 more, Software',
+		label: '35 more, Software, We don’t know where it runs',
 		facts: []
 	});
 	expect(node(map, LOG4J)?.label).toMatch(/, We don’t know where it runs$/);

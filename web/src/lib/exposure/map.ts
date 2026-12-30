@@ -1,5 +1,6 @@
 // The model of the Exposure map (UX-DR23): its nodes, its edges and its tiers, without a layout; `answer-map.ts` and `software-map.ts` make it.
 import type { Severity } from '$lib/messages/issues';
+import { exposure } from '$lib/messages/exposure';
 import { exposureMap } from '$lib/messages/exposure-map';
 import type { FindingGroup } from '$lib/issues/issues';
 import type { Place, SoftwareRow } from './answer';
@@ -100,12 +101,12 @@ export const labelOf = (...parts: (string | undefined)[]): string =>
 /** "payments-api" of "acme/payments-api": a node has no room for the path, which the label and the inspector have. */
 export const lastPart = (name: string): string => name.slice(name.lastIndexOf('/') + 1);
 
-export const stateWords = (deployed: boolean | undefined): string | undefined =>
-	deployed === undefined
-		? undefined
-		: deployed
-			? exposureMap.deployedState
-			: exposureMap.notDeployedState;
+/** The state in the accessible name of every node that is no vulnerability; `known` once a cluster agent has reported. */
+export function stateWords(deployed: boolean | undefined, known: boolean): string {
+	if (!known) return exposure.whereUnknown;
+	if (deployed === undefined) return exposureMap.undecided;
+	return deployed ? exposureMap.deployedState : exposureMap.notDeployedState;
+}
 
 /** The edges of a map: two nodes have one, which is dashed only when each reason for it is. */
 export function edgeList() {

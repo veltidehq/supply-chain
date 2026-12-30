@@ -57,6 +57,16 @@ const DEEP_FINDINGS = Array.from({ length: 40 }, (_, n) =>
 );
 /** More copies in one place than a map draws at first. */
 const WIDE = row(80, 'wide', { copies: 30 });
+/** A package in software that runs in 30 places, and in 6. */
+export const SPREAD = 'spread@1.0.0';
+const SPREADING = [30, 6].map((count, n) => {
+	const one = row(81 + n, `spread-${count}`, { copies: 2 });
+	one.places = Array.from({ length: count }, (_, at) => ({
+		...one.places[0],
+		workload_name: `web-${at + 1}`
+	}));
+	return one;
+});
 const FINDINGS = [
 	finding('i1'),
 	finding('i2', { kev: false, vulnerability_id: 'CVE-2021-45046' }),
@@ -196,6 +206,8 @@ function base(q: string): Answer {
 			answer: { packages: OPENSSL.map((one) => ({ package: one, software: 60, findings: 20 })) }
 		});
 	}
+	if (q === SPREAD)
+		return answerTo(q, { kind: 'package', rows: SPREADING, findings: [finding('f1')] });
 	if (q === MANY) return answerTo(q, { kind: 'package', rows: RUNNING, findings: [finding('f1')] });
 	return answerTo(q, { rows: FLEET, findings: [FINDINGS[0]] });
 }

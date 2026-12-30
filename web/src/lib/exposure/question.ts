@@ -56,13 +56,14 @@ export function stateQuery({ q, view, software, issue, node, from = [] }: Exposu
 /** The link to a new question. */
 export const questionQuery = (q: string): string => stateQuery({ q, view: 'graph' });
 
+/** The most characters of a typed question, as `LONGEST` in `question.rs`. */
+const LONGEST = 300;
 const DIGEST = /^(?:.+@)?(sha256:[0-9a-f]{64})$/i;
 const CVE_OR_GHSA = /^(?:CVE-\d{4}-\d{4,}|GHSA(?:-[a-z0-9]{4}){3})$/i;
-/** Another database's ID ("ELSA-2021-5206", "RHSA-2021:5206"): its name in upper case, or a year after it. */
-const OTHER_ID =
-	/^(?:(?:[A-Z][A-Z0-9]*|openSUSE)-[\w.:-]*\d[\w.:-]*|[a-z][a-z0-9]*-\d{4}-[\w.:-]+)$/;
 /** The databases whose IDs can be letters only. */
-const OF_LETTERS = /^(?:CGA|DHI)(?:-[a-z0-9]{4}){3}$/i;
+const OF_LETTERS = /^(?:CGA|DHI)$/i;
+/** The server reads these as a node of the map or a fingerprint. */
+const OTHER_FORM = /^(?:software|package|vulnerability|place|[Ss][Hh][Aa]256):/;
 /** Any version that has a character: "go1.22.3", "r09" and "latest" are versions too. */
 const PACKAGE = /^@?[^@\s]+@[^@\s]+$/;
 
@@ -73,14 +74,24 @@ const SOFTWARE = /^software:.+@(sha256:[0-9a-f]{64}|sha512:[0-9a-f]{128}|sha1:[0
 export const digestIn = (text: string): string | undefined =>
 	(SOFTWARE.exec(text.trim()) ?? DIGEST.exec(text.trim()))?.[1].toLowerCase();
 
+/** Another database's ID, by the rule of `vulnerability()` in `question.rs`: its name in upper case, or a year after it. */
+function isOfAnotherDatabase(text: string): boolean {
+	const [, database, rest] = /^([a-z][\w.:]*)-([\w.:]+(?:-[\w.:]+)*)$/i.exec(text) ?? [];
+	if (database === undefined || OTHER_FORM.test(text)) return false;
+	if (OF_LETTERS.test(database)) return true;
+	const named = !/[a-z]/.test(database) || /^openSUSE$/i.test(database);
+	return (named || /^\d{4}-/.test(rest)) && /\d/.test(rest);
+}
+
 /** The form of a complete vulnerability ID, package or fingerprint; undefined for anything else. */
 export function formOf(typed: string): Form | undefined {
 	const text = typed.trim();
 	if (digestIn(text)) return 'fingerprint';
+	if ([...text].length > LONGEST) return undefined;
 	if (CVE_OR_GHSA.test(text)) return 'vulnerability';
 	if (/^(?:CVE|GHSA)-/i.test(text)) return undefined;
 	if (PACKAGE.test(text)) return 'package';
-	return OTHER_ID.test(text) || OF_LETTERS.test(text) ? 'vulnerability' : undefined;
+	return isOfAnotherDatabase(text) ? 'vulnerability' : undefined;
 }
 
 /** "sha256:9f2c41ab03de…" */

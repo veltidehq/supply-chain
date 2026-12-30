@@ -62,7 +62,8 @@ export function softwareMap(
 	const vulnerabilities = vulnerabilityNodes(drawn.findings);
 	nodes.push(...vulnerabilities);
 	const hiddenVulnerabilities = answer.counts.vulnerabilities - vulnerabilities.length;
-	if (hiddenVulnerabilities > 0) nodes.push(moreNode('vulnerabilities', hiddenVulnerabilities));
+	if (hiddenVulnerabilities > 0)
+		nodes.push(moreNode('vulnerabilities', hiddenVulnerabilities, known));
 
 	// The packages of the drawn vulnerabilities come first.
 	const reached = new Set(drawn.findings.map((one) => packageKey(one.package)));
@@ -80,13 +81,12 @@ export function softwareMap(
 	}
 	for (const entry of packages) {
 		const words = [exposure.openFindingsShort(entry.findings)];
-		const spoken = known ? words : [...words, exposure.whereUnknown];
-		nodes.push(packageNode(entry, words, spoken, deployed));
+		nodes.push(packageNode(entry, words, words, deployed, known));
 		edges.add(ids.package(entry.package), id, dashed);
 	}
 	const hiddenPackages = answer.packages.length - packages.length;
 	if (hiddenPackages > 0) {
-		nodes.push(moreNode('packages', hiddenPackages));
+		nodes.push(moreNode('packages', hiddenPackages, known));
 		edges.add(ids.more('packages'), id, dashed);
 	}
 	const words = unknown ?? exposure.noFindings;
@@ -95,7 +95,7 @@ export function softwareMap(
 	const clean = (drawn.clean ?? []).filter((one) => !found.has(packageKey(one)));
 	for (const one of clean) {
 		const entry = { package: one, software: 1, findings: 0 };
-		nodes.push(packageNode(entry, [words], [words], deployed));
+		nodes.push(packageNode(entry, [words], [words], deployed, known));
 		edges.add(ids.package(one), id, dashed);
 	}
 	const rest = withoutFinding(answer, centre, drawn);
@@ -132,7 +132,7 @@ export function softwareMap(
 			tiers.software,
 			exposureMap.centre,
 			unknown,
-			known ? stateWords(deployed) : exposure.whereUnknown,
+			stateWords(deployed, known),
 			deployed ? exposureMap.copies(copies) : undefined,
 			dashed ? lastWords(centre, now) : undefined
 		),
@@ -160,7 +160,7 @@ export function softwareMap(
 	}
 	const hiddenPlaces = centre.places.length - places.length;
 	if (hiddenPlaces > 0) {
-		nodes.push(moreNode('places', hiddenPlaces, row));
+		nodes.push(moreNode('places', hiddenPlaces, known, row));
 		row += 1;
 		edges.add(id, ids.more('places'), false);
 	}

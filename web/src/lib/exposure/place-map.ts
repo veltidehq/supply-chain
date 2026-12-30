@@ -25,7 +25,7 @@ export function placeMap(
 	}
 	const hidden = counts.software - drawn.software.length;
 	if (hidden > 0) {
-		nodes.push(moreNode('deployed', hidden));
+		nodes.push(moreNode('deployed', hidden, true));
 		edges.add(ids.more('deployed'), id, false);
 	}
 
@@ -43,7 +43,7 @@ export function placeMap(
 			`${where}/${place.workload_name}`,
 			exposure.columns.place,
 			exposureMap.centre,
-			stateWords(true),
+			stateWords(true, true),
 			exposureMap.copies(total)
 		),
 		centre: true
@@ -56,7 +56,7 @@ export function placeMap(
 			? copies.map((copy, row) => copyNode(place, copy, row, false))
 			: [copiesNode({ ...place, copies: total }, 0)];
 	const unread = copies.length > 0 ? total - copies.length : 0;
-	if (unread > 0) right.push(moreNode('copies', unread, copies.length));
+	if (unread > 0) right.push(moreNode('copies', unread, true, copies.length));
 	nodes.push(...right);
 	for (const one of right) edges.add(id, one.id, false);
 

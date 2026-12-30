@@ -1,108 +1,34 @@
 // Story 6.5 (FR19, UX-DR41, UX-DR45): a real export of the served data with `x`, its download and its place in Reports, then stubs: each format and paper that is asked for, ⌘K, a failure in the row with Try again, a download that fails, an answer that is too old; axe in both themes and no horizontal scroll at 390 px.
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import type { Export, ExportInput } from '../src/lib/exports/exports';
 import { exportOf } from '../src/lib/exports/exports-fixtures';
-import { CVE, reset, server as exposureServer, serveExposure, software } from './exposure-server';
+import {
+	alert,
+	button,
+	EXPORTS,
+	onTheExports,
+	page,
+	preferences,
+	result,
+	row,
+	saved,
+	server,
+	serveExports,
+	session
+} from './exports-page';
+import { CVE, serveExposure, software } from './exposure-server';
 import { reset as resetReview, serve as serveFindings } from './review-server';
-import { closeAdmin, openAdmin, type AdminSession } from './session';
 
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+onTheExports();
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const EXPORTS = '/api/v1/exports';
-let session: AdminSession;
-let page: Page;
-
-test.beforeAll(async ({ browser, baseURL, request }) => {
-	// NOTE: the timeout above does not reach a hook, and kubectl can take 10-20 s for the credential.
-	test.setTimeout(120_000);
-	session = await openAdmin(browser, baseURL, request);
-	page = session.page;
-});
-test.afterAll(async () => {
-	await closeAdmin(session);
-});
-
-/** What the stub was asked for, and how it answers the next calls. */
-const server: {
-	sent: ExportInput[];
-	stored: Export[];
-	files: number;
-	refuse: number[];
-	refuseFile: number[];
-	hold?: Promise<void>;
-} = { sent: [], stored: [], files: 0, refuse: [], refuseFile: [] };
-
-const refusal = (route: Route, status: number) => {
-	const code = status === 404 ? 'not_found' : 'internal';
-	return route.fulfill({ status, json: { error: { code, message: `Refused: ${status}.` } } });
-};
-async function serveExports() {
-	await page.route(/\/api\/v1\/exports(?:[/?].*)?$/, async (route) => {
-		const request = route.request();
-		const { pathname } = new URL(request.url());
-		if (request.method() === 'POST') {
-			const input = request.postDataJSON() as ExportInput;
-			server.sent.push(input);
-			await server.hold;
-			const status = server.refuse.shift();
-			if (status) return refusal(route, status);
-			const id = `019c0000-0000-7000-8000-${String(server.stored.length + 1).padStart(12, '0')}`;
-			const { view, format = 'csv', paper } = input;
-			const made = exportOf({ id, view, format, paper, rows: 60 });
-			server.stored.unshift(made);
-			return route.fulfill({ status: 201, json: made });
-		}
-		if (pathname.endsWith('/file')) {
-			const status = server.refuseFile.shift();
-			if (status) return refusal(route, status);
-			server.files += 1;
-			return route.fulfill({ contentType: 'text/csv', body: 'software\r\n' });
-		}
-		const one = server.stored.find(({ id }) => pathname.endsWith(id));
-		if (pathname !== EXPORTS) return one ? route.fulfill({ json: one }) : refusal(route, 404);
-		const items = server.stored;
-		return route.fulfill({ json: { items, page: { total: items.length } } });
-	});
-}
-const preferences = (theme: 'light' | 'dark') =>
-	page.route('**/api/v1/me/preferences', (route) =>
-		route.fulfill({ json: { theme, single_key_shortcuts: true } })
-	);
-test.beforeEach(async () => {
-	reset();
-	Object.assign(server, {
-		sent: [],
-		stored: [],
-		files: 0,
-		refuse: [],
-		refuseFile: [],
-		hold: undefined
-	});
-	await page.unrouteAll({ behavior: 'ignoreErrors' });
-	await page.setViewportSize({ width: 1280, height: 800 });
-	await preferences('light');
-});
-
-const row = () => page.locator('[data-export-row]');
-const result = () => page.locator('[data-export-result]');
-const button = (name: string) => row().getByRole('button', { name, exact: true });
-const alert = () => row().getByRole('alert');
 async function accessible() {
 	// A colour halfway through its transition has another contrast.
 	await page.waitForFunction(() =>
 		document.getAnimations().every((animation) => !(animation instanceof CSSTransition))
 	);
 	expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([]);
-}
-async function saved(start: () => Promise<unknown>) {
-	const event = page.waitForEvent('download');
-	await start();
-	const file = await event;
-	return { name: file.suggestedFilename(), bytes: await readFile(await file.path()) };
 }
 async function fromPalette(action: string) {
 	await page.keyboard.press('ControlOrMeta+k');
@@ -285,40 +211,6 @@ test('an answer that is too old is asked for again, and the row says so', async 
 	await expect(result(), 'the note is about the old answer').toBeHidden();
 });
 
-test('what an export says stays with its own view, also when the view changes while it runs', async () => {
-	await serveExposure(page);
-	await serveExports();
-	await page.goto(`/exposure?q=${CVE}&view=table`);
-	let release = () => {};
-	const held = () => (server.hold = new Promise((resolve) => (release = resolve)));
-	void held();
-	const file = saved(() => button('Export').click());
-	await expect(button('Exporting…')).toBeVisible();
-	await page.getByRole('button', { name: 'Copies' }).click();
-	release();
-	await file;
-	await expect(button('Export')).toBeVisible();
-	await expect(result(), 'the rows in another order').toBeHidden();
-
-	// An old answer of another question is no reason to ask this one again.
-	server.refuse = [404];
-	void held();
-	const refused = page.waitForResponse((response) => response.status() === 404);
-	await button('Export').click();
-	await expect(button('Exporting…')).toBeVisible();
-	await page.keyboard.press('ControlOrMeta+k');
-	await page.getByRole('dialog').getByRole('combobox').fill('log4j-core@2.17.x');
-	await page.keyboard.press('Enter');
-	await expect(page).toHaveURL(/q=log4j-core(?:@|%40)2\.17\.x/);
-	await expect(row()).toBeVisible();
-	release();
-	await refused;
-	await page.waitForTimeout(300);
-	await expect(result()).toBeHidden();
-	await expect(alert()).toHaveCount(0);
-	expect(exposureServer.calls.filter((call) => call.startsWith('ask'))).toHaveLength(2);
-});
-
 test('a question without a complete answer has no Export row', async () => {
 	await serveExposure(page);
 	for (const q of ['', '?q=log4j', '?q=CVE-2026-0042']) {
@@ -326,6 +218,13 @@ test('a question without a complete answer has no Export row', async () => {
 		await expect(page.locator('h1')).toHaveText('Exposure');
 		await page.waitForLoadState('networkidle');
 		await expect(row()).toHaveCount(0);
+		await page.keyboard.press('ControlOrMeta+k');
+		const dialog = page.getByRole('dialog');
+		await dialog.getByRole('combobox').fill('Export this view');
+		await expect(dialog.getByRole('option', { name: /^Export this view/ })).toHaveCount(0);
+		await dialog.getByRole('combobox').fill('Audit report');
+		await expect(dialog.getByRole('option', { name: /^Audit report for/ })).toHaveCount(0);
+		await page.keyboard.press('Escape');
 	}
 });
 

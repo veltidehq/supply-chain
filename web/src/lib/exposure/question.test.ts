@@ -1,4 +1,5 @@
-// Story 6.3 (AC 3, 5): the URL grammar of Exposure and the form that ⌘K sees in a typed text.
+// Stories 6.3 (AC 3, 5) and 6.10 (AC 1): the URL grammar of Exposure and the form that ⌘K sees in a typed text.
+import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import {
 	digestIn,
@@ -9,6 +10,17 @@ import {
 	shortDigest,
 	stateQuery
 } from './question';
+
+/** The test of the server reads the same IDs, so that both have one rule. */
+const samples = JSON.parse(
+	readFileSync(
+		new URL(
+			'../../../../control-plane/src/blastradius/question/vulnerability-ids.json',
+			import.meta.url
+		),
+		'utf8'
+	)
+) as { accepted: string[]; refused: string[] };
 
 const CVE = 'CVE-2021-44228';
 const DIGEST = `sha256:${'9f2c41ab'.repeat(8)}`;
@@ -43,6 +55,20 @@ test.each([
 	['log4j core@2.17', undefined]
 ])('%s has the form %s', (text, form) => {
 	expect(formOf(text)).toBe(form);
+});
+
+test.each(samples.accepted)('⌘K offers the Exposure result of %s', (id) => {
+	expect(formOf(id)).toBe('vulnerability');
+});
+
+test.each(samples.refused)('⌘K only searches for %s', (text) => {
+	expect(formOf(text)).toBeUndefined();
+});
+
+test('⌘K offers a question up to the length that the server reads', () => {
+	const of = (length: number) => `ELSA-${'1'.repeat(length - 5)}`;
+	expect(formOf(of(300))).toBe('vulnerability');
+	expect(formOf(of(301))).toBeUndefined();
 });
 
 test('the URL holds the question, the reading and the selection, and reads back', () => {

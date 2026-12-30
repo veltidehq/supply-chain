@@ -1,4 +1,4 @@
-// Story 6.3 (AC 3, 4, UX-DR6, ARCH38): what ⌘K finds on the server: the Exposure question of a complete ID, package or fingerprint first, the findings with their total and marker,
+// Stories 6.3 (AC 3, 4) and 6.10 (AC 1) (UX-DR6, ARCH38): what ⌘K finds on the server: the Exposure question of a complete ID, package or fingerprint first, the findings with their total and marker,
 // the software of a fingerprint, the highlight that late results do not move, and a search that is slow or fails. Every answer is a stub.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
@@ -57,6 +57,31 @@ test('a complete vulnerability ID has its Exposure result under ↵ at once, and
 			'60 pieces of software have it.'
 		);
 	}
+});
+
+test('an ID of letters only, or with a dot or an underscore in its name, has its Exposure result too', async () => {
+	for (const id of [
+		'DHI-abui-cheb-kfga-zxfu',
+		'ALAS2PHP8.0-2023-006',
+		'ALAS2HTTPD_MODULES-2023-001'
+	]) {
+		await open();
+		await page.keyboard.insertText(id);
+		await expect(options().first()).toHaveText(`Where are we exposed to ${id}?`);
+		await expect(active()).toHaveText(`Where are we exposed to ${id}?`);
+		await page.keyboard.press('Enter');
+		await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe(id);
+		await expect(page.locator('[data-answer-words]')).toBeVisible();
+	}
+});
+
+test('a misspelled CVE ID is only a search', async () => {
+	await open();
+	await page.keyboard.insertText('CVE-2021-35940.patch');
+	await expect.poll(() => searched).toHaveLength(1);
+	await expect(dialog().locator('[data-searching]')).toHaveCount(0);
+	await expect(options().filter({ hasText: 'Where are we exposed' })).toHaveCount(0);
+	await page.keyboard.press('Escape');
 });
 
 test('a part of a name lists the first findings with their total and marker; ↵ opens one with every status', async () => {

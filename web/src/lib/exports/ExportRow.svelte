@@ -1,4 +1,4 @@
-<!-- The Export row (EXPERIENCE Reports → Exports, Story 6.5): the format, a grey Export and, for an answer, its audit report on A4 or US Letter. The server makes and keeps the file, then the browser saves it; a failure stays in the row. Every role sees it. -->
+<!-- The Export row (EXPERIENCE Reports → Exports, Stories 6.5, 6.10): the format, a grey Export and, for an answer, its audit report on A4 or US Letter. The server makes and keeps the file, then the browser saves it; a failure stays in the row, also when the view changed meanwhile. Every role sees it. -->
 <script lang="ts">
 	import { createMutation, useQueryClient } from '@tanstack/svelte-query';
 	import { tick, untrack } from 'svelte';
@@ -23,30 +23,33 @@
 
 	let {
 		of,
+		question,
 		report = false,
-		note,
-		made,
-		gone,
-		show,
-		format = $bindable(FORMATS[0]),
-		paper = $bindable(PAPERS[0])
+		askAgain,
+		show
 	}: {
-		of: ExportOf;
+		/** Absent while there is nothing complete to export: the row draws nothing, and keeps its export. */
+		of?: ExportOf;
+		/** What the view answers: nothing that the row says goes over to another question. */
+		question?: string;
 		/** The view has an audit report too: an answer. */
 		report?: boolean;
-		/** A line in place of the result, until the next export. */
-		note?: string;
-		/** An export of the view was made. */
-		made?: () => void;
-		/** The answer of an export is too old. */
-		gone?: (of: ExportOf) => void;
+		/** Asks the question again, whose answer is too old to export. */
+		askAgain?: () => void;
 		/** Brings the row into view where another part of the page hides it. */
 		show?: () => Promise<unknown>;
-		format?: Format;
-		paper?: Paper;
 	} = $props();
 
 	type Job = { of: ExportOf; input: ExportInput; kept?: Export };
+
+	let format = $state<Format>(FORMATS[0]);
+	let paper = $state<Paper>(PAPERS[0]);
+	/** A line in place of the result, until the next export. */
+	let note = $state<string>();
+	/** The export failed after the view had changed. */
+	let late = $state(false);
+	/** The export that the row tells about: one of another question ends without a word. */
+	let current: Job | undefined;
 
 	const uid = $props.id();
 	const queryClient = useQueryClient();
@@ -62,28 +65,43 @@
 	const job = createMutation(() => ({
 		async mutationFn({ input, kept }: Job) {
 			const stored = kept ?? (await makeExport(globalThis.fetch, input).finally(refresh));
-			if (!kept) made?.();
 			await download(globalThis.fetch, stored, words.notDownloaded);
 			return stored;
 		},
-		onError(error: Error, { of }: Job) {
-			if (error instanceof NotMade && error.gone) gone?.(of);
+		onError(error: Error, failing: Job) {
+			if (failing !== current) return;
+			late = !isAbout(failing);
+			if (!isTooOld(error)) return;
+			// The page can have a newer answer by now, or be asking for it.
+			const here = of?.query_id === failing.of.query_id;
+			note = here ? words.tooOld : words.tooOldNewer;
+			if (here) askAgain?.();
 		}
 	}));
+	const isTooOld = (error: Error): boolean =>
+		askAgain !== undefined && error instanceof NotMade && error.gone;
 	const running = $derived(job.isPending ? job.variables?.input.format : undefined);
-	// What an export says is not about another answer or other filters.
 	const about = $derived(JSON.stringify(of));
-	const mine = $derived(JSON.stringify(job.variables?.of) === about);
-	const failed = $derived(
-		mine && job.error && !(gone && job.error instanceof NotMade && job.error.gone)
-			? job.error
-			: undefined
-	);
+	const isAbout = (one?: Job): boolean => JSON.stringify(one?.of) === about;
+	// What an export says is not about another answer or other filters; only a late failure says so and stays.
+	const mine = $derived(isAbout(job.variables));
+	const failed = $derived((mine || late) && job.error && !isTooOld(job.error) ? job.error : null);
+	const failure = $derived(failed && (mine ? failed.message : words.before(failed.message)));
 
 	$effect(() => {
 		void about;
 		untrack(() => {
-			if (!job.isPending) job.reset();
+			if (!job.isPending && !(late && job.isError)) job.reset();
+		});
+	});
+	$effect(() => {
+		void question;
+		untrack(() => {
+			current = undefined;
+			late = false;
+			note = undefined;
+			// One that still runs goes on without the row.
+			job.reset();
 		});
 	});
 	// NOTE: only a scroll, as for the VEX export: a failure can come late.
@@ -91,9 +109,16 @@
 		if (failed) block?.scrollIntoView({ block: 'nearest' });
 	});
 
+	function make(next: Job) {
+		current = next;
+		late = false;
+		note = undefined;
+		job.mutate(next);
+	}
+
 	function start(chosen: ExportInput['format']) {
-		if (job.isPending) return;
-		job.mutate({ of, input: { ...of, format: chosen, ...(chosen === 'pdf' ? { paper } : {}) } });
+		if (job.isPending || !of) return;
+		make({ of, input: { ...of, format: chosen, ...(chosen === 'pdf' ? { paper } : {}) } });
 	}
 
 	function retry() {
@@ -102,10 +127,7 @@
 		// Try again goes away while the export runs, so the focus moves to what stays.
 		const again = variables.input.format === 'pdf' ? 'report' : 'export';
 		block?.querySelector<HTMLElement>(`[data-start="${again}"]`)?.focus();
-		job.mutate({
-			...variables,
-			kept: error instanceof NotDownloaded ? error.made : undefined
-		});
+		make({ ...variables, kept: error instanceof NotDownloaded ? error.made : undefined });
 	}
 
 	function choose(next: Format) {
@@ -124,8 +146,9 @@
 		begin();
 		void reveal();
 	};
+	const drawn = $derived(of !== undefined);
 	$effect(() => {
-		if (!registry) return;
+		if (!registry || !drawn) return;
 		const actions = FORMATS.map((option) => ({
 			// The key `x` runs `view.export`: the chosen format.
 			id: option === format ? 'view.export' : `view.export-${option}`,
@@ -149,59 +172,61 @@
 		'inline-flex min-h-button-height items-center rounded-sm border-b border-chip-hover bg-chip px-4 text-left text-15 font-medium text-text hover:bg-chip-hover';
 </script>
 
-<section
-	bind:this={block}
-	aria-labelledby="export-{uid}"
-	aria-busy={job.isPending}
-	class="flex flex-col gap-3"
-	data-export-row
->
-	<h2 id="export-{uid}" class="sr-only">{words.title}</h2>
-	<div class="flex flex-wrap items-center gap-x-6 gap-y-3">
-		<div class="flex flex-wrap items-center gap-3">
-			<Segmented
-				label={words.format}
-				options={FORMATS.map((option) => ({
-					label: FORMAT_WORDS[option],
-					pressed: option === format,
-					choose: () => choose(option)
-				}))}
-			/>
-			<button type="button" class={button} onclick={() => start(format)} data-start="export">
-				{running && running !== 'pdf' ? words.running : words.export}
-			</button>
-		</div>
-		{#if report}
+{#if of}
+	<section
+		bind:this={block}
+		aria-labelledby="export-{uid}"
+		aria-busy={job.isPending}
+		class="flex flex-col gap-3"
+		data-export-row
+	>
+		<h2 id="export-{uid}" class="sr-only">{words.title}</h2>
+		<div class="flex flex-wrap items-center gap-x-6 gap-y-3">
 			<div class="flex flex-wrap items-center gap-3">
 				<Segmented
-					label={words.paper}
-					options={PAPERS.map((option) => ({
-						label: PAPER_WORDS[option],
-						pressed: option === paper,
-						choose: () => (paper = option)
+					label={words.format}
+					options={FORMATS.map((option) => ({
+						label: FORMAT_WORDS[option],
+						pressed: option === format,
+						choose: () => choose(option)
 					}))}
 				/>
-				<button type="button" class={button} onclick={() => start('pdf')} data-start="report">
-					{running === 'pdf' ? words.running : words.report}
+				<button type="button" class={button} onclick={() => start(format)} data-start="export">
+					{running && running !== 'pdf' ? words.running : words.export}
 				</button>
 			</div>
+			{#if report}
+				<div class="flex flex-wrap items-center gap-3">
+					<Segmented
+						label={words.paper}
+						options={PAPERS.map((option) => ({
+							label: PAPER_WORDS[option],
+							pressed: option === paper,
+							choose: () => (paper = option)
+						}))}
+					/>
+					<button type="button" class={button} onclick={() => start('pdf')} data-start="report">
+						{running === 'pdf' ? words.running : words.report}
+					</button>
+				</div>
+			{/if}
+		</div>
+		<!-- There before its words, so that they are read out. -->
+		<p class="text-14 text-text-2 empty:hidden" aria-live="polite" data-export-result>
+			{#if mine && job.data}
+				{words.done(job.data.rows)}
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- `exportHref` resolves the path -->
+				<a
+					href={exportHref(job.data.id)}
+					class="font-medium text-forest-ink underline underline-offset-2"
+				>
+					{words.kept}
+				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{:else if note && !job.isPending && !failed}{note}{/if}
+		</p>
+		{#if failure}
+			<InlineError message={failure} onRetry={retry} />
 		{/if}
-	</div>
-	<!-- There before its words, so that they are read out. -->
-	<p class="text-14 text-text-2 empty:hidden" aria-live="polite" data-export-result>
-		{#if mine && job.data}
-			{words.done(job.data.rows)}
-			<!-- eslint-disable svelte/no-navigation-without-resolve -- `exportHref` resolves the path -->
-			<a
-				href={exportHref(job.data.id)}
-				class="font-medium text-forest-ink underline underline-offset-2"
-			>
-				{words.kept}
-			</a>
-			<!-- eslint-enable svelte/no-navigation-without-resolve -->
-		{:else if note && !job.isPending && !failed}{note}{/if}
-	</p>
-	{#if failed}
-		<InlineError message={failed.message} onRetry={retry} />
-	{/if}
-</section>
+	</section>
+{/if}

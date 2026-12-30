@@ -2,7 +2,7 @@
 // control keeps it 2px outside, the active segment and tab have an edge in Dark only, and a link in text is underlined. Every answer is a stub.
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { themeColours } from '../src/lib/theme/design';
-import { MOCK, serveExposure } from './exposure-server';
+import { MOCK, serveExposure, SPREAD } from './exposure-server';
 import { ENTRIES, auditTrail, reset, serve } from './review-server';
 import { closeAdmin, openAdmin, type AdminSession } from './session';
 
@@ -297,6 +297,17 @@ for (const theme of ['light', 'dark'] as const) {
 			await outside(node('place').last(), 'the last place node');
 			const zoom = page.getByRole('group', { name: 'Zoom' }).getByRole('button');
 			for (const at of [0, 1, 2]) await plain(zoom.nth(at), `zoom ${at + 1}`);
+		});
+
+		test('Exposure: the other places in the inspector (Story 6.10)', async () => {
+			await serveExposure(page);
+			const show = page.getByRole('button', { name: 'Show 25 more places' });
+			await open(`/exposure?q=${SPREAD}&view=table`, show);
+			await outside(show, 'Show 25 more places');
+			await page.keyboard.press('Enter');
+			const first = page.locator('[data-runs-in] li:focus');
+			await expect(first).toContainText('web-6');
+			await outside(first, 'the first place that came');
 		});
 
 		test('Settings → Sources: a vendor document row, closed and open (Story 5.7)', async () => {

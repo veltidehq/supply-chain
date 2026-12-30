@@ -43,7 +43,11 @@ export const exporting = {
 		`We can’t tell if the export was made: ${reason} Look in Reports before you try again.`,
 	notDownloaded: (reason: string): string =>
 		`The export is kept in Reports, but the download failed: ${reason}`,
-	tooOld: 'This answer was too old to export, so we asked again. Check it, then export it.'
+	/** A failure that came after a change of the order or the filters. */
+	before: (failure: string): string => `${failure} This is about the view before it changed.`,
+	tooOld: 'This answer was too old to export, so we asked again. Check it, then export it.',
+	/** The page had a newer answer already. */
+	tooOldNewer: 'That answer was too old to export. The one here is newer. Check it, then export it.'
 } as const;
 
 /** Reports → Exports. */

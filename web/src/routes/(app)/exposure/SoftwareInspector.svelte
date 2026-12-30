@@ -1,6 +1,7 @@
 <!-- The inspector of a piece of software in an answer (EXPERIENCE Exposure): what it is, where it runs and how it got it, then what to do. -->
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
+	import { tick } from 'svelte';
 	import CopyButton from '$lib/design/CopyButton.svelte';
 	import ExploitedText from '$lib/design/ExploitedText.svelte';
 	import SeverityMarker from '$lib/design/SeverityMarker.svelte';
@@ -67,6 +68,16 @@
 		staleTime: 60_000
 	}));
 	const packages = $derived(packagesIn(row));
+	/** The ID of the software whose places all show: other software starts with the first ones. */
+	let opened = $state<string>();
+	const places = $derived(opened === row.software.id ? row.places : row.places.slice(0, SHOWN));
+	let list = $state<HTMLElement>();
+	async function showPlaces() {
+		opened = row.software.id;
+		await tick();
+		// The button goes away, so the focus moves to the first place that came.
+		list?.querySelectorAll('li')[SHOWN]?.focus();
+	}
 	const highest = $derived(exploitedSeverity(answer));
 	const open = $derived(
 		answer.counts.findings > 0
@@ -118,17 +129,23 @@
 			<dt class="text-text-2">{software.runsIn}</dt>
 			<dd class="text-text">
 				{#if known && row.places.length > 0}
-					<ul class="flex flex-col gap-1">
-						{#each row.places.slice(0, SHOWN) as place, at (at)}
-							<li>
+					<ul class="flex flex-col gap-1" bind:this={list} data-runs-in>
+						{#each places as place, at (at)}
+							<li tabindex="-1">
 								{placeWords(place)}
 								<span class="text-text-3">{software.locationCopies(place.copies)}</span>
 							</li>
 						{/each}
-						{#if row.places.length > SHOWN}
-							{@render more(exposure.placesMore(row.places.length - SHOWN))}
-						{/if}
 					</ul>
+					{#if row.places.length > places.length}
+						<button
+							type="button"
+							class="inline-flex min-h-button-height-sm items-center font-medium text-forest-ink underline-offset-2 hover:underline"
+							onclick={showPlaces}
+						>
+							{exposure.showPlaces(row.places.length - places.length)}
+						</button>
+					{/if}
 				{:else}
 					{whereLine(row, known, now)}
 				{/if}

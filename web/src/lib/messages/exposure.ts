@@ -154,6 +154,7 @@ export const exposure = {
 	/** The inspector. */
 	howItGotIt: 'How it got it',
 	placesMore: (count: number): string => plural(count, 'more place', 'more places'),
+	showPlaces: (count: number): string => `Show ${plural(count, 'more place', 'more places')}`,
 	morePackages: (count: number): string => plural(count, 'more package', 'more packages'),
 	findings: 'Findings',
 	/** "2 open: 1 Critical, 1 Low" */
