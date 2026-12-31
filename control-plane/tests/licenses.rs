@@ -209,7 +209,12 @@ async fn an_sbom_from_before_is_evaluated_after_a_start(superuser: PgPool) -> Te
         server.log()
     );
     let posture = get(&server, "/api/v1/posture", &auditor)?;
-    assert_eq!(posture["checking"], json!({ "active": false }));
+    assert_eq!(posture["checking"].get("licensing"), None);
+    // The start also began a re-evaluation run, which ends only on a tick of its loop (30 s).
+    let idle = becomes_true(std::time::Duration::from_secs(120), || {
+        Ok(get(&server, "/api/v1/posture", &auditor)?["checking"] == json!({ "active": false }))
+    })?;
+    assert!(idle, "{}", server.log());
     // An SBOM without packages is read: there is no unknown licence in it.
     let detail = get(&server, &path, &auditor)?;
     assert_eq!(detail["licenses"]["state"], "checked");
