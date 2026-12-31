@@ -1,4 +1,5 @@
-//! Tests of the join of Grant's licences with the SBOM: a package that is left out, Java groups and expressions.
+//! Tests of the join of Grant's licences with the SBOM: a package that one of both does not have, Java groups
+//! and expressions.
 
 use serde_json::json;
 
@@ -56,6 +57,51 @@ fn a_package_that_grant_left_out_is_a_failure() {
         })
     ));
     assert!(matches!(rows(b"licence text", &[]), Err(Error::Sbom(_))));
+}
+
+#[test]
+fn a_direct_reading_keeps_what_only_one_of_both_has() {
+    let entries = [
+        entry("both", "pkg:a/both@1", "MIT OR GPL-3.0-only"),
+        entry("module", "pkg:a/module@1", "MIT"),
+        entry("module", "pkg:a/twin@1", "MIT"),
+        entry("bare", "", "MIT"),
+    ];
+    let findings = [
+        finding("both", None, &[("MIT", true), ("GPL-3.0-only", true)]),
+        finding("bare", None, &[]),
+        finding("extra", Some("org.a"), &[("Zlib", true)]),
+        finding("extra", Some("org.b"), &[("own terms", false)]),
+        finding("", None, &[("MIT", true)]),
+    ];
+    let rows = direct_rows(&sbom(&entries), &findings).unwrap();
+    let shown: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            let licenses: Vec<&str> = row.licenses.iter().map(|one| one.value.as_str()).collect();
+            let (name, purl) = (row.name.as_str(), row.purl.as_str());
+            (name, purl, licenses, row.listed, row.in_sbom, row.unknown())
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("bare", "", vec![], true, true, true),
+            // The expression comes from the stored SBOM.
+            (
+                "both",
+                "pkg:a/both@1",
+                vec!["MIT OR GPL-3.0-only"],
+                true,
+                true,
+                false
+            ),
+            // Left out: its licences are unknown, whatever the SBOM declares.
+            ("module", "pkg:a/module@1", vec![], false, true, true),
+            ("module", "pkg:a/twin@1", vec![], false, true, true),
+            ("extra", "", vec!["Zlib", "own terms"], true, false, true),
+        ]
+    );
 }
 
 #[test]

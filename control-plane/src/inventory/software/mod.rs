@@ -248,11 +248,10 @@ impl Software {
             });
         }
         let items = rows
-            .into_iter()
+            .iter()
             .map(|row| {
-                let licenses = licenses.of(&row);
                 let mut package = joined.item(row)?;
-                package.licenses = licenses;
+                licenses.set(row, &mut package);
                 Ok(package)
             })
             .collect::<Result<_, Error>>()?;

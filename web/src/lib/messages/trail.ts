@@ -11,6 +11,7 @@ const plural = (count: number, one: string, many: string) =>
 /** Every recorded entry type in plain words, in the order of the Type menu; another type shows as it is recorded. */
 export const ENTRY_WORDS: Record<string, string> = {
 	'artifact.discovered': 'Software found',
+	'filesystem.uploaded': 'Archive uploaded',
 	'artifact.removed': 'Software no longer in its source',
 	'artifact.check_requested': 'Check again requested',
 	'artifact.signature_checked': 'Signature checked',
@@ -39,6 +40,7 @@ export const ENTRY_WORDS: Record<string, string> = {
 	'cluster.certificate_renewed': 'Cluster agent certificate renewed',
 	'cluster.revoked': 'Cluster revoked',
 	'signature.policy.changed': 'Signature policy changed',
+	'license.source.changed': 'Licence source changed',
 	'export.created': 'Export made',
 	'ledger.checkpoint_signed': 'Checkpoint signed',
 	'ledger.restore_recorded': 'Database restore recorded',
@@ -54,6 +56,7 @@ export const KIND_WORDS: Record<SubjectKind, string> = {
 	vulnerability_data: 'Vulnerability data',
 	vendor_vex: 'Vendor statements',
 	signature_policy: 'Signature policy',
+	license_source: 'Licence source',
 	export: 'Exports',
 	audit_trail: 'Audit trail and keys',
 	other: 'Other'

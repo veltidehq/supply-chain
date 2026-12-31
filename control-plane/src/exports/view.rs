@@ -278,10 +278,10 @@ pub(super) fn exposure(mut answer: Box<models::BlastRadiusQuery>, mut asked: Ask
         // The rows are findings, which the order of the software does not touch.
         (asked.software_sort, asked.software_descending) = (None, None);
         for one in &answer.software.items {
-            let host = &one.software.source.host;
+            let source = words::source(&one.software.source);
             facts.push((
                 "Software",
-                format!("{} ({host})", words::software(&one.software)),
+                format!("{} ({source})", words::software(&one.software)),
             ));
         }
         if let Some(centre) = answer.software.items.first() {

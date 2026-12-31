@@ -16,7 +16,7 @@ async fn grant(sbom: &str) -> Result<Vec<u8>, tools::Error> {
         tools::RunFolder::create(&std::env::temp_dir(), "supply-chain-grant-test-").unwrap();
     std::fs::write(folder.path().join(SBOM_FILE), sbom).unwrap();
     std::fs::write(folder.path().join(CONFIG_FILE), CONFIG).unwrap();
-    let (args, env) = grant_call(folder.path());
+    let (args, env) = grant_call(SBOM_FILE, folder.path());
     let output = tools::run(tools::Invocation {
         program: &program,
         args,
@@ -25,7 +25,7 @@ async fn grant(sbom: &str) -> Result<Vec<u8>, tools::Error> {
         workdir: folder.path(),
     })
     .await
-    .map_err(|error| redact(error, folder.path()))?;
+    .map_err(|error| redact(error, &[], folder.path()))?;
     Ok(output.stdout)
 }
 
@@ -136,7 +136,7 @@ fn the_reason_has_no_debug_noise_and_is_cut() {
             code: Some(2),
             stderr: stderr.to_owned(),
         };
-        match redact(error, folder) {
+        match redact(error, &[], folder) {
             tools::Error::Exit { stderr, .. } => stderr,
             other => panic!("{other}"),
         }
@@ -151,5 +151,5 @@ fn the_reason_has_no_debug_noise_and_is_cut() {
     );
     assert_eq!(words("[0000] DEBUG config file: grant.yaml\n"), "");
     let long = words(&format!("{}é", "é".repeat(400)));
-    assert!(long.len() <= REASON_LIMIT && long.ends_with('é'));
+    assert!(long.len() <= 500 && long.ends_with('é'));
 }

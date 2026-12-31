@@ -63,6 +63,29 @@ fn the_platform_is_amd64_when_the_index_has_it_else_its_first_child() {
 }
 
 #[test]
+fn another_tool_reads_the_child_that_syft_reads() {
+    let of = |os: &str, architecture: &str| json!({ "os": os, "architecture": architecture });
+    let digests = |manifest: &OciManifest| -> Vec<String> {
+        let OciManifest::ImageIndex(index) = manifest else {
+            panic!("no index")
+        };
+        index
+            .manifests
+            .iter()
+            .map(|child| child.digest.clone())
+            .collect()
+    };
+    let amd_second = index(&[of("linux", "arm64"), of("linux", "amd64")]);
+    let children = digests(&amd_second);
+    assert_ne!(children[0], children[1]);
+    assert_eq!(image_digest(&amd_second, "sha256:index"), children[1]);
+    let none = index(&[of("linux", "s390x"), of("linux", "arm64")]);
+    assert_eq!(image_digest(&none, "sha256:index"), digests(&none)[0]);
+    let single = OciManifest::Image(oci_client::manifest::OciImageManifest::default());
+    assert_eq!(image_digest(&single, "sha256:one"), "sha256:one");
+}
+
+#[test]
 fn a_reason_is_the_same_on_every_attempt() {
     let first = Path::new("/tmp/supply-chain-syft-0001");
     let second = Path::new("/tmp/supply-chain-syft-0002");

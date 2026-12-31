@@ -2,7 +2,7 @@
 //! skip or read into memory, and the stop flag of an attempt that is gone.
 
 use std::{
-    fs::File,
+    io::Read,
     sync::atomic::{AtomicBool, Ordering},
 };
 
@@ -27,10 +27,13 @@ impl Limits {
 /// The largest tar extension entry (GNU long name or link, pax header): tar reads it whole.
 const MAX_EXTENSION: u64 = 64 << 10;
 
-/// A raw pass over a tar.gz before anything is written: tar reads an extension entry whole into
+/// A raw pass over a tar before anything is written: tar reads an extension entry whole into
 /// memory, and entries it skips inflate too, so every declared size and entry counts.
-pub(super) fn declared(file: File, limits: &Limits, stop: &AtomicBool) -> Result<(), String> {
-    let mut tar = tar::Archive::new(flate2::read::MultiGzDecoder::new(file));
+pub(super) fn declared<R: Read>(
+    mut tar: tar::Archive<R>,
+    limits: &Limits,
+    stop: &AtomicBool,
+) -> Result<(), String> {
     let entries = tar.entries().map_err(unreadable)?.raw(true);
     let (mut count, mut bytes) = (0_usize, 0_u64);
     for entry in entries {

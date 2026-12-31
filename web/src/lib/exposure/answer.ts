@@ -13,7 +13,7 @@ import {
 import { software, STATE_WORDS } from '$lib/messages/software';
 import { percent, secondsBefore } from '$lib/posture/posture';
 import { deploymentWords, lastDeployedWords } from '$lib/software/deployment';
-import { title } from '$lib/software/software';
+import { sourceHost, title } from '$lib/software/software';
 import { dbWords } from '$lib/trail/trail';
 import type { Answer } from './ask';
 
@@ -164,7 +164,7 @@ function ofFingerprint(answer: Answer): string[] {
 function alsoIn({ software: { items } }: Answer): string[] {
 	const others = items
 		.slice(1)
-		.map((row) => `${title(row.software)} (${row.software.source.host})`);
+		.map((row) => `${title(row.software)} (${sourceHost(row.software.source)})`);
 	return others.length > 0 ? [exposure.alsoIn(others)] : [];
 }
 

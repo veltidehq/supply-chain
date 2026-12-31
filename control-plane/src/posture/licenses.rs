@@ -12,11 +12,13 @@ use super::{
     version_source,
 };
 
-/// The current evaluation of each piece of software; one of an earlier SBOM does not count.
+/// The evaluation of each piece of software from the source that counts; one of an earlier SBOM does not.
 const EVALUATED: &str = "FROM scope s \
      JOIN inventory.sboms b ON b.artifact_id = s.id AND b.status = 'done' \
      JOIN inventory.connections c ON c.id = s.connection_id \
-     LEFT JOIN license.evaluations e ON e.artifact_id = s.id AND e.sbom_digest = b.sbom_digest ";
+     JOIN license.current_sources r ON r.artifact_id = s.id \
+     LEFT JOIN license.evaluations e ON e.artifact_id = s.id AND e.source = r.source \
+     AND e.sbom_digest = b.sbom_digest ";
 
 #[derive(sqlx::FromRow)]
 struct Read {

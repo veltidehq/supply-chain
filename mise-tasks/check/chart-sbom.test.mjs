@@ -1,4 +1,4 @@
-// Stories 2.3 to 2.5 chart render tests: SBOM and scan workers, the Syft timeout and scratch volume, the
+// Stories 2.3 to 2.5 chart render tests: SBOM and scan workers, the Syft timeout and scratch volume, the upload limit, the
 // control-plane limits, the Grype DB volume, the re-enumeration interval and the Postgres probe timeout (DW-111).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -55,6 +55,18 @@ test('the Syft timeout is the binary default unless it is set', () => {
 	// 0 reaches the binary, which refuses it at start instead of taking the default.
 	const zero = render('--set', 'control-plane.sbom.timeout=0');
 	assert.equal(environment(zero.docs, supplyChainContainer(controlPlane(zero.docs))).get('SUPPLY_CHAIN_SBOM_TIMEOUT'), '0');
+});
+
+test('the limit of a filesystem upload is the binary default unless it is set (Story 7.2)', () => {
+	const name = 'SUPPLY_CHAIN_FILESYSTEM_UPLOAD_LIMIT';
+	const limit = (...args) => {
+		const { docs } = render(...args);
+		return environment(docs, supplyChainContainer(controlPlane(docs)));
+	};
+	assert.equal(limit().has(name), false);
+	assert.equal(limit('--set', 'control-plane.filesystemUploads.sizeLimit=500Mi').get(name), '500Mi');
+	// 0 reaches the binary, which refuses it at start instead of taking the default.
+	assert.equal(limit('--set', 'control-plane.filesystemUploads.sizeLimit=0').get(name), '0');
 });
 
 test('the Grype DB lives in the feeds emptyDir', () => {

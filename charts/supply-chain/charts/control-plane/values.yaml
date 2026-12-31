@@ -53,9 +53,17 @@ sbom:
   workers: ""
   # How long one Syft run may take (`30s`, `20m`). Empty: 20 minutes. Zero refuses the start.
   timeout: ""
-  # The `/tmp` emptyDir where Syft downloads image layers; the root file system stays read-only. A
-  # feed bundle import also uses it: about twice the bundle's size while it runs (Story 4.6).
+  # The `/tmp` emptyDir where Syft downloads image layers; the root file system
+  # stays read-only. A feed bundle import also uses it: about twice the bundle's
+  # size while it runs (Story 4.6), and a filesystem upload: up to 5 times
+  # `filesystemUploads.sizeLimit` (Story 7.2).
   scratchSizeLimit: 20Gi
+
+# Filesystem archives that people upload (Story 7.2).
+filesystemUploads:
+  # The largest archive (`2Gi`, `500Mi`); it may unpack to 4 times this.
+  # Empty: 2Gi. Zero refuses the start.
+  sizeLimit: ""
 
 # Vulnerability scanning with Grype (Story 2.4).
 scan:

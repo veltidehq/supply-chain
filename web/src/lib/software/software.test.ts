@@ -9,6 +9,7 @@ import {
 	rightColumn,
 	secondLine,
 	selectedId,
+	sourceHost,
 	sourceWords,
 	stepping,
 	tabOf,
@@ -70,6 +71,10 @@ test('the source and built words', () => {
 	expect(sourceWords({ kind: 'npm', connection_id: 'c', host: 'registry.npmjs.org' })).toBe(
 		'Package feed · npm'
 	);
+	const uploads = { kind: 'uploads', connection_id: 'c', host: 'uploads' } as const;
+	expect(sourceWords(uploads)).toBe('Uploaded archive');
+	expect(sourceHost(uploads)).toBe('Uploaded archive');
+	expect(sourceHost(row.source)).toBe('ghcr.io');
 	const now = Date.parse('2026-12-07T12:00:00Z');
 	expect(builtWords('2026-11-29T12:00:00Z', now)).toBe('8 days ago');
 	expect(builtWords(undefined, now)).toBe('Unknown');

@@ -6,7 +6,7 @@ use std::path::Path;
 use oci_client::secrets::RegistryAuth;
 
 use super::{syft::syft_call, *};
-use crate::inventory::registry::PullAccess;
+use crate::inventory::{Failure, connections::unreadable, registry::PullAccess};
 
 const DIGEST: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 

@@ -100,8 +100,9 @@ export function claim(posture: Posture): string | undefined {
 	return home.claimMixed(checked, syft, grype);
 }
 
-/** The host a person knows a connection by. */
+/** The host a person knows a connection by; `uploads` is the one of the uploaded archives. */
 export function host(url: string): string {
+	if (url === 'uploads') return home.uploadedArchives;
 	try {
 		return new URL(url).host;
 	} catch {

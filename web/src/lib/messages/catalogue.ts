@@ -15,6 +15,7 @@ export {
 	DISCOVERY_MODES,
 	FEED_PACKAGE_HINTS,
 	FEED_URL_HINTS,
+	LICENCE_SOURCES,
 	clusters,
 	connections,
 	disconnectedSince,

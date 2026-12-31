@@ -1,5 +1,5 @@
-//! The periodic re-enumeration: every interval, one enumeration job per connection, so a pushed
-//! digest is found and a removed one marked without a trigger (FR9).
+//! The periodic re-enumeration: every interval, one enumeration job per connection (not the uploads), so a pushed
+//! digest is found and a removed one marked without a trigger (FR9); it also queues each missing licence reading.
 
 use std::time::Duration;
 
@@ -72,9 +72,11 @@ impl Worker<Reenumerate> for Reenumerator {
     async fn work(&self, context: WorkContext, _: Job<Reenumerate>) -> Result<WorkOutcome, Error> {
         let queue = context.client().ok_or(Error::Detached)?;
         let pool = self.store.pool();
-        let ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM inventory.connections ORDER BY id")
-            .fetch_all(pool)
-            .await?;
+        let ids: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM inventory.connections WHERE kind <> 'uploads' ORDER BY id",
+        )
+        .fetch_all(pool)
+        .await?;
         if ids.is_empty() {
             return Ok(WorkOutcome::Complete);
         }
@@ -97,6 +99,9 @@ impl Worker<Reenumerate> for Reenumerator {
             skipped,
             "re-enumeration enqueued"
         );
+        crate::license::queue_missing(pool, queue)
+            .await
+            .map_err(Box::new)?;
         Ok(WorkOutcome::Complete)
     }
 }

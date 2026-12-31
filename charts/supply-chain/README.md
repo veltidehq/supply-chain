@@ -123,6 +123,7 @@ the control plane reports ready (`GET /api/v1/readyz`) only after it has finishe
 | `control-plane.scan.workers` | `""` | Concurrent Grype runs (scan jobs, re-evaluation rescans included); empty: the CPU limit of the Pod, at least 2. Zero or another value that is not a positive whole number refuses the start. See "Vulnerability scanning". |
 | `control-plane.sbom.timeout` | `""` | How long one Syft run may take (`30s`, `20m`) before it is killed and the SBOM job retries; empty: 20 minutes. Zero refuses the start. A value above 24 minutes has no effect: an SBOM job attempt ends then. |
 | `control-plane.sbom.scratchSizeLimit` | `20Gi` | Size limit of the `/tmp` emptyDir where Syft downloads image layers. |
+| `control-plane.filesystemUploads.sizeLimit` | `""` | The largest filesystem archive that a person can upload (`2Gi`, `500Mi`); empty: 2 GiB. It may unpack to 4 times this. Zero or an unreadable value refuses the start. See "Filesystem uploads". |
 | `control-plane.feeds.sizeLimit` | `14Gi` | Size limit of the `feeds` emptyDir (`/var/lib/supply-chain/feeds`) that holds the current and previous Grype vulnerability DBs and a staging import. See "Vulnerability scanning". |
 | `control-plane.feeds.updateInterval` | `6h` | How often a connected control plane checks the Grype DB listing for a newer DB (`30m`, `6h`); it also checks at start. Zero refuses the start. Air-gapped: never. |
 | `control-plane.enrichment.updateInterval` | `6h` | How often a connected control plane fetches the CISA KEV catalogue, the EPSS scores, the CVE List, OSV and the end-of-life data (`30m`, `6h`); it also fetches at start. Zero refuses the start. Air-gapped: never. |
@@ -458,7 +459,17 @@ elsewhere is accepted.
 ### Licences
 
 The control plane reads the licences of each stored SBOM with the pinned Grant of its image (0.8.1,
-checked against its published SHA-256), beside the scan. Grant needs no network and pulls no image.
+checked against its published SHA-256), beside the scan. By default Grant needs no network and pulls no image.
+
+An admin can choose the image as the source instead, for the fleet (Settings → Policy) or for one
+registry (its connection). Grant then downloads and reads each image itself, with the credentials of the
+connection in its environment only. It can find more licences, and it leaves some packages out (for
+example the modules in a Go binary), which then count as unknown. A result that the SBOM gave before stays beside it.
+
+- **Image source:** one Grant run at a time. In a cluster it took about 10 s for an image with 65 packages and
+  40 to 48 s for one with 450, so 3,000 images take 8 to 40 h; it used up to 490 MB of memory for five common images. The image layers go to `/tmp`. The egress rules of "SBOM generation" apply.
+- **Plain HTTP:** Grant reads over HTTPS only, except from `localhost`, private addresses and `*.local`
+  names. The evaluation of another HTTP registry fails with that reason: choose the stored SBOM for its connection.
 
 - **Backlog:** one Grant run at a time (about 1.6 s, and up to 250 MB of memory for an SBOM of up to about
   600 packages; 430 MB for 20,000). 3,000 stored SBOMs take about 80 min. At a start, each stored SBOM without an evaluation is queued behind new software; the
@@ -467,6 +478,24 @@ checked against its published SHA-256), beside the scan. Grant needs no network 
   licence"; it retries after 1 min, doubling to at most 1 h. The findings of that software stay.
 - **Size:** each evaluation stores Grant's output in the object store, about 0.9 MB for an image on average
   (at most 2.3 MB in 13 images), so about 2.6 GB for 3,000 images. Check again stores a new one.
+
+### Filesystem uploads
+
+An analyst or admin uploads a `.tar`, `.tar.gz` or `.zip` of a build output (Settings → Connections, or
+`POST /api/v1/filesystems?name=<name>&version=<version>` with `Content-Type: application/octet-stream`). It
+becomes software of the type `filesystem`. The control plane unpacks it, reads its packages and licences
+with Syft and Grant, and answers when both are done; the archive itself is not stored.
+
+A new archive with the same name and version replaces the one before it. Uploaded software cannot be removed in
+another way yet, so use the same name and version again for a corrected build.
+
+- **Limits:** the archive at most `control-plane.filesystemUploads.sizeLimit` (2 GiB), unpacked at most 4
+  times that, and at most 1,000,000 entries. One upload runs at a time. It uses `/tmp`
+  (`control-plane.sbom.scratchSizeLimit`), so raise that limit with this one.
+- **Refused as a whole:** a path or a link that leaves the archive, also an absolute link. Most root
+  filesystems have absolute links: push those as an image and choose the image as the source of licences.
+- **Ingress:** a proxy in front must allow the body size and the time of the evaluation, as for a feed
+  bundle (ingress-nginx: `nginx.ingress.kubernetes.io/proxy-body-size` and `proxy-read-timeout`).
 
 ### Offline feed bundles
 

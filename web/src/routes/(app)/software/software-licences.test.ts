@@ -109,6 +109,118 @@ describe('the Packages tab', () => {
 	});
 });
 
+describe('more than one result (Story 7.2, AC 3)', () => {
+	const mit = [{ value: 'MIT', spdx: true }];
+	const gpl = [{ value: 'GPL-3.0-only', spdx: true }];
+	const IMAGE: Licences = {
+		state: 'checked',
+		source: 'image',
+		unknown: 12,
+		not_in_sbom: {
+			count: 2,
+			items: [{ name: 'bundled', version: '1.0', type: 'npm', licenses: gpl }]
+		},
+		others: [
+			{
+				source: 'sbom',
+				unknown: 0,
+				grant_version: '0.8.1',
+				evaluated_at: '2026-12-07T11:00:00Z',
+				differing: 12
+			}
+		]
+	};
+	const item = (more: Partial<PackageList['items'][number]>): PackageList['items'][number] => ({
+		name: 'a',
+		version: '1.0',
+		type: 'npm',
+		end_of_life: { status: 'unknown' },
+		...more
+	});
+	const tab = (licenses: Licences, items: PackageList['items'] = [item({})]) => {
+		const packages: PackageList = { items, page: { total: items.length } };
+		const body = softwareView(auditor, {
+			tab: 'packages',
+			detail: { ...DETAIL, licenses },
+			parts: { packages }
+		});
+		return section(body, 'data-software-detail').split('</nav>').slice(1).join('');
+	};
+
+	test('the Packages cell names the source of its line', () => {
+		expect(line(IMAGE)).toBe('12 packages have no licence that we know. · From the image');
+		const sbom: Licences = { state: 'checked', source: 'sbom', unknown: 0 };
+		expect(line(sbom)).toBe('All licences are fine to use. · From the SBOM');
+		// The image can have packages when the SBOM has none.
+		const none = { package_count: 0, packages: { count: 0 } };
+		expect(line(IMAGE, none)).toContain('From the image');
+	});
+
+	test('the tab has a line for each result, how many packages differ, and what only the image has', () => {
+		const html = section(tab(IMAGE), 'data-licence-results');
+		const lines = [...html.matchAll(/<p[^>]*data-licences=""[^>]*>([\s\S]*?)<\/p>/g)];
+		expect(lines.map(([, inner]) => text(inner))).toEqual([
+			'12 packages have no licence that we know. · From the image',
+			'All licences are fine to use. · From the SBOM'
+		]);
+		expect(text(html)).toContain('12 packages have different licences in the two results.');
+		expect(text(html)).toContain('2 packages are not in the SBOM.');
+		expect(text(html)).toContain('The first 1:');
+		expect(text(html)).toMatch(/bundled 1\.0 · npm GPL-3\.0-only/);
+	});
+
+	test('a failed image reading keeps its reason beside the result of the SBOM', () => {
+		const failed: Licences = {
+			...FAILED,
+			reason: 'Grant could not read the image and gave no reason',
+			source: 'image',
+			others: IMAGE.others?.map((other) => ({ ...other, differing: undefined }))
+		};
+		const words = text(section(tab(failed), 'data-licence-results'));
+		expect(words).toContain(
+			'gave no reason. Tried 2 times; trying again in 2 min. · From the image'
+		);
+		expect(words).toContain('All licences are fine to use. · From the SBOM');
+		expect(words).not.toContain('different licences');
+	});
+
+	test('the result of the SBOM alone shows as before', () => {
+		const html = tab({ state: 'checked', source: 'sbom', unknown: 0 }, [item({ licenses: mit })]);
+		expect(html).not.toContain('data-licence-results');
+		expect(html).not.toContain('data-licence-source');
+	});
+
+	/** The licences of the one package as words. */
+	const shown = (more: Partial<PackageList['items'][number]>) => {
+		const html = tab(IMAGE, [item(more)]);
+		return text(html.split('data-package-licences')[1].split('data-pager')[0].split('</dl>')[0]);
+	};
+	const result = (source: 'image' | 'sbom', listed: boolean, licenses = mit) => ({
+		source,
+		listed,
+		licenses: listed ? licenses : []
+	});
+
+	test('a package with equal results shows its licences one time', () => {
+		const same = [result('image', true), result('sbom', true)];
+		const words = shown({ licenses: mit, license_results: same });
+		expect(words.match(/MIT/g)).toHaveLength(1);
+		expect(words).not.toContain('From the');
+	});
+
+	test('else one labelled line for each source, and "Not listed" is never "No licence found"', () => {
+		const differ = [result('image', true, gpl), result('sbom', true)];
+		expect(shown({ licenses: gpl, license_results: differ })).toMatch(
+			/From the image GPL-3\.0-only From the SBOM MIT/
+		);
+		const left = shown({ license_results: [result('image', false), result('sbom', true)] });
+		expect(left).toMatch(/From the image Not listed From the SBOM MIT/);
+		expect(left).not.toContain('No licence found');
+		// Before the image is read, the result of the SBOM shows with its label.
+		expect(shown({ license_results: [result('sbom', true)] })).toMatch(/From the SBOM MIT/);
+	});
+});
+
 test('the detail polls while its licences are read, not while a failure waits for its retry', () => {
 	const reading = (licenses: Licences) => readingLicences({ licenses });
 	expect(reading({ state: 'waiting' })).toBe(true);

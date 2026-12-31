@@ -156,7 +156,8 @@ test('the list shows each cluster with its state, to every role', () => {
 
 test('analysts and auditors see no cluster control; an admin adds a cluster and revokes one', () => {
 	for (const role of ['auditor', 'analyst'] as const) {
-		expect(buttons(page({ username: 'ada', role }))).toEqual([]);
+		// The one button of an analyst is the upload of a filesystem archive (Story 7.2).
+		expect(buttons(page({ username: 'ada', role }))).toEqual(role === 'analyst' ? ['Upload'] : []);
 	}
 	const controls = buttons(page({ username: 'ada', role: 'admin' }));
 	expect(controls.filter((label) => /cluster/i.test(label))).toHaveLength(1);

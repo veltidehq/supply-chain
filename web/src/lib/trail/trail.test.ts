@@ -55,6 +55,8 @@ test('the headline has the name of the subject, the policy its kind, and an unkn
 		subject_name: undefined
 	});
 	expect(headline(policy)).toBe('Signature policy changed · Signature policy');
+	const source = { entry_type: 'license.source.changed', subject_kind: 'license_source' } as const;
+	expect(headline({ ...policy, ...source })).toBe('Licence source changed · Licence source');
 	expect(headline(entry({ subject_name: undefined }))).toBe('Checked for findings');
 });
 

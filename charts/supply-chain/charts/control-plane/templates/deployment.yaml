@@ -119,6 +119,11 @@ spec:
             - name: SUPPLY_CHAIN_SBOM_TIMEOUT
               value: {{ $syftTimeout | toString | quote }}
             {{- end }}
+            {{- $uploadLimit := .Values.filesystemUploads.sizeLimit }}
+            {{- if and (not (kindIs "invalid" $uploadLimit)) (ne (toString $uploadLimit) "") }}
+            - name: SUPPLY_CHAIN_FILESYSTEM_UPLOAD_LIMIT
+              value: {{ $uploadLimit | toString | quote }}
+            {{- end }}
           ports:
             - name: http
               containerPort: 8080

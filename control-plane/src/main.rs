@@ -42,7 +42,7 @@ const DEFAULT_LISTEN_ADDR: &str = "0.0.0.0:8080";
 const DEFAULT_WEB_ROOT: &str = "/usr/share/supply-chain/web";
 /// Worker slots of the inventory queue (enumeration).
 const INVENTORY_WORKERS: usize = 2;
-/// NOTE: must stay above every job timeout (SBOM 25 min, signatures 20, enumeration 15, scan 12, license 4).
+/// NOTE: must stay above every job timeout (SBOM and license 25 min, signatures 20, enumeration 15, scan 12).
 const RESCUE_AFTER: Duration = Duration::from_secs(26 * 60);
 /// How long `supply-chain migrate` waits for the database to answer.
 const DEFAULT_MIGRATE_TIMEOUT: Duration = Duration::from_secs(600);
@@ -231,6 +231,8 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
         .map_err(anyhow::Error::msg)
         .context("SUPPLY_CHAIN_SBOM_TIMEOUT")?;
     tracing::info!(sbom_workers, syft = %syft.display(), ?syft_timeout, "SBOM generation configured");
+    let upload_limit = inventory::upload_limit_from_env().map_err(anyhow::Error::msg)?;
+    tracing::info!(limit = upload_limit, "filesystem uploads configured");
     let cosign = tools::program_from_env("cosign", "SUPPLY_CHAIN_TEST_COSIGN");
     let signatures = inventory::Signatures::from_env(inventory.clone(), cosign).await;
     let signatures = signatures.map_err(anyhow::Error::msg)?;
@@ -285,7 +287,7 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
     workers.add(inventory::Reenumerator::new(inventory.store.clone()))?;
     workers.add(inventory::Generator::new(
         inventory.clone(),
-        syft,
+        syft.clone(),
         syft_timeout,
     ))?;
     workers.add(inventory::SignatureChecker::new(signatures.clone()))?;
@@ -296,7 +298,7 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
         grype,
         osv_mode,
     ))?;
-    workers.add(license::Evaluator::new(pool.clone(), store.clone(), grant))?;
+    workers.add(license::Evaluator::new(inventory.clone(), grant.clone()))?;
     let queue = riverqueue::Client::builder(postgres::queue_database(pool.clone())?)
         .workers(workers)
         .queue(
@@ -321,6 +323,7 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
         .build()
         .context("job queue")?;
     inventory::sweep_run_folders(&std::env::temp_dir());
+    tools::sweep(&std::env::temp_dir(), inventory::UPLOAD_FOLDER);
     tools::sweep(&std::env::temp_dir(), scan::RUN_FOLDER);
     tools::sweep(&std::env::temp_dir(), license::RUN_FOLDER);
     inventory::sweep_signature_folders(&std::env::temp_dir());
@@ -369,6 +372,13 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
         software.clone(),
         latency.clone(),
     );
+    let uploads = inventory::Uploads::new(
+        inventory.clone(),
+        queue.clone(),
+        (syft, syft_timeout),
+        grant,
+        upload_limit,
+    );
     let typst = tools::program_from_env("typst", "SUPPLY_CHAIN_TEST_TYPST");
     let exports = exports::Exports::new(
         pool.clone(),
@@ -392,6 +402,7 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
         ledger: evidence::Ledger::new(pool.clone(), seal),
         bundles: feeds::bundle::Importer::from_env(feeds.clone(), enrichment)
             .map_err(anyhow::Error::msg)?,
+        uploads,
         blast_radius,
         exports,
         posture,

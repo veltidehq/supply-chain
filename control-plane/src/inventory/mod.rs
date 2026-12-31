@@ -6,6 +6,7 @@ mod connections;
 mod connector;
 mod discovery;
 mod enumerate;
+mod filesystem;
 mod packages;
 mod providers;
 mod reenumerate;
@@ -24,13 +25,19 @@ use std::fmt;
 use base64::Engine;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
-use supply_chain_httpapi::models::{AuthType, ConnectionKind, DiscoveryMode, FailureCode};
+pub(crate) use supply_chain_httpapi::models::FailureCode;
+use supply_chain_httpapi::models::{AuthType, ConnectionKind, DiscoveryMode, LicenseSource};
 
 pub use enumerate::{Enumerator, QUEUE, backoff};
+pub use filesystem::{
+    RUN_FOLDER as UPLOAD_FOLDER, Uploads, limit_from_env as upload_limit_from_env,
+    take_over as take_over_upload,
+};
 pub(crate) use packages::{encoded_path, purl, pypi_name};
 pub(crate) use providers::DOCKER_HUB_HOSTS;
 pub use providers::Endpoints;
 pub use reenumerate::{Reenumerator, interval_from_env, periodic_job};
+pub(crate) use registry::PullAccess;
 #[cfg(test)]
 pub(crate) use sbom::keys::package_keys;
 pub(crate) use sbom::keys::{cpe_product, match_key, match_keys};
@@ -54,6 +61,7 @@ use crate::{
     keyring::{self, MasterKeys},
     tools,
 };
+use connector::Connector;
 use providers::ProviderTarget;
 
 #[derive(Debug, thiserror::Error)]
@@ -76,6 +84,9 @@ pub enum Error {
     /// A signature check that could not run (Story 4.10): recorded as `failed`, then retried.
     #[error("the signature check could not run: {0}")]
     Unchecked(String),
+    /// Queueing the licence readings that a changed source needs.
+    #[error("{0}")]
+    License(#[from] Box<crate::license::Error>),
     #[error("Syft: {0}")]
     Tool(#[from] tools::Error),
     #[error("object store: {0}")]
@@ -194,7 +205,7 @@ impl Credentials {
 }
 
 /// The base64 `user:password` of a Basic `Authorization` header, which a registry may echo.
-fn basic_header_value(user: &str, password: &str) -> String {
+pub(crate) fn basic_header_value(user: &str, password: &str) -> String {
     base64::engine::general_purpose::STANDARD.encode(format!("{user}:{password}"))
 }
 
@@ -207,6 +218,8 @@ pub struct Target {
     pub mode: DiscoveryMode,
     pub provider: Option<ProviderTarget>,
     pub repositories: Vec<String>,
+    /// A registry's own source of licences; None: the fleet's setting.
+    pub license_source: Option<LicenseSource>,
 }
 
 /// The inventory dependencies that `main.rs` builds once: rows, keys, registry endpoints and the
@@ -228,6 +241,35 @@ impl Inventory {
             blob,
         }
     }
+
+    /// Opens the stored connection `id`, for a job that reads from it; None when it was deleted. An error holds
+    /// no secret.
+    pub(crate) async fn open(&self, id: uuid::Uuid) -> Result<Option<Opened>, Error> {
+        let Some((target, sealed)) = self.store.target(id).await? else {
+            return Ok(None);
+        };
+        let credentials = match sealed {
+            None => Credentials::default(),
+            Some(sealed) => self
+                .keys
+                .open(id, &sealed)
+                .ok()
+                .and_then(|plain| serde_json::from_slice(&plain).ok())
+                .ok_or_else(|| Error::Registry(connections::unreadable()))?,
+        };
+        let connector = Connector::open(&target, &credentials, &self.endpoints)
+            .await
+            .map_err(|failure| Error::Registry(failure.redacted(&credentials.secrets())))?;
+        let mut secrets = credentials.secrets();
+        secrets.extend(connector.secrets());
+        Ok(Some(Opened { connector, secrets }))
+    }
+}
+
+/// An opened connection and each secret that must stay out of a message about it.
+pub(crate) struct Opened {
+    pub connector: Connector,
+    pub secrets: Vec<String>,
 }
 
 #[cfg(test)]

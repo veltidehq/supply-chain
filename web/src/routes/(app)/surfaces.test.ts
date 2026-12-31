@@ -29,9 +29,11 @@ import Connections from './settings/connections/+page.svelte';
 import Sources from './settings/sources/+page.svelte';
 import Policy from './settings/policy/+page.svelte';
 import { policyKey } from './settings/policy/policy';
+import { licenceSourceKey } from './settings/policy/licence-source';
 import { connectionsPageKey } from './settings/connections/connections';
 import { PANELS } from './settings/panels';
 import type { AuthConfig } from './settings/access/config';
+import { AUTH_CONFIG } from './settings/access/config-fixtures';
 import { clock } from '$lib/software/deployment';
 import { artifactsKey, bandConnectionsKey } from '$lib/software/software';
 import { admin, answer, asPage, auditor, counts, NOTHING_CONNECTED, page } from './home-fixtures';
@@ -55,19 +57,6 @@ import { ENTRY_WORDS, KIND_WORDS } from '$lib/messages/trail';
 import { KINDS } from '$lib/trail/filters';
 import { entriesKey, entryKey, timeWords, verificationKey } from '$lib/trail/trail';
 import { PAYMENTS, entry, listOf } from '$lib/trail/trail-fixtures';
-
-const config: AuthConfig = {
-	bootstrap_admin: { username: 'admin' },
-	session: { idle_timeout_seconds: 3_600, max_lifetime_seconds: 43_200 },
-	sign_in_limits: {
-		username_failures: 5,
-		username_window_seconds: 900,
-		username_block_seconds: 900,
-		address_attempts: 20,
-		address_window_seconds: 900
-	},
-	oidc: null
-};
 
 type Case = {
 	name: string;
@@ -120,6 +109,8 @@ const EXPORT_ANSWER = [
 	'button:US Letter',
 	'button:Audit report for this answer'
 ];
+/** The upload form: the archive, its name and its version. */
+const UPLOAD = ['input:', 'input:', 'input:', 'button:Upload'];
 const SOFTWARE_ROWS = [
 	'a:payments-api 3.4.1 ghcr.io 2 findings',
 	'a:billing 2.0.0 Reading packages · step 1 of 2 Not checked yet',
@@ -394,8 +385,10 @@ const CASES: Case[] = [
 	{
 		// No signer yet: an admin gets both add forms, each saved at once.
 		...settings('Settings → Policy', Policy, 'policy', (user) => ({ user })),
-		seed: (client) =>
-			client.setQueryData(policyKey, { version: 0, source: 'settings', signers: [] }),
+		seed: (client) => {
+			client.setQueryData(policyKey, { version: 0, source: 'settings', signers: [] });
+			client.setQueryData(licenceSourceKey, { version: 0, source: 'sbom' });
+		},
 		adminControls: [
 			...PANEL_LINKS,
 			'button:Back',
@@ -403,7 +396,11 @@ const CASES: Case[] = [
 			'button:Add',
 			'input:',
 			'input:',
-			'button:Add'
+			'button:Add',
+			// Story 7.2: the two sources of the licences.
+			'input:',
+			'input:',
+			'button:Save'
 		]
 	},
 	...['signals'].map((slug) => {
@@ -419,17 +416,20 @@ const CASES: Case[] = [
 	settings('Settings → Access', Access, 'access'),
 	{
 		...settings('Settings → Connections', Connections, 'connections', (user) => ({ user })),
+		// Story 7.2: an analyst uploads a filesystem archive too.
+		analystControls: [...PANEL_LINKS, 'button:Back', ...UPLOAD],
 		adminControls: [
 			...PANEL_LINKS,
 			'button:Back',
 			'button:Add a connection',
+			...UPLOAD,
 			'button:Add a cluster'
 		]
 	}
 ];
 
 /** Server-renders one case for a user, with the preferences and auth configuration in the cache. */
-function renderCase(item: Case, user: User, authConfig: AuthConfig = config) {
+function renderCase(item: Case, user: User, authConfig: AuthConfig = AUTH_CONFIG) {
 	const client = new QueryClient();
 	client.setQueryData(preferencesKey(user.username), { theme: 'dark', single_key_shortcuts: true });
 	client.setQueryData(['auth-config'], authConfig);

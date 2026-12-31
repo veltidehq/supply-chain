@@ -1,4 +1,5 @@
-//! Package archives: the feed checksum, a safe unpack (tar.gz, zip) that creates no link, and lock files.
+//! Archives of packages and uploaded filesystems: the feed checksum, a safe unpack (tar, tar.gz, zip) that
+//! creates no link, and lock files.
 
 use std::{
     fs::File,
@@ -34,9 +35,33 @@ pub const NO_LOCK_FILE: &str = "no_lock_file";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
     TarGz,
+    Tar,
     Zip,
     Jar,
     Pom,
+}
+
+impl Format {
+    /// The format of an archive by its first bytes; None for another one.
+    pub fn detect(archive: &Path) -> std::io::Result<Option<Self>> {
+        // A tar has its magic at byte 257 of the first entry's header.
+        let mut head = Vec::new();
+        File::open(archive)?.take(262).read_to_end(&mut head)?;
+        Ok(match head.as_slice() {
+            [0x1f, 0x8b, ..] => Some(Self::TarGz),
+            [b'P', b'K', 3 | 5, 4 | 6, ..] => Some(Self::Zip),
+            head if head.get(257..) == Some(b"ustar") => Some(Self::Tar),
+            _ => None,
+        })
+    }
+}
+
+/// The tar in `file`, decompressed when `format` is a tar.gz.
+fn tarball(file: File, format: Format) -> tar::Archive<Box<dyn Read>> {
+    tar::Archive::new(match format {
+        Format::TarGz => Box::new(flate2::read::MultiGzDecoder::new(file)),
+        _ => Box::new(std::io::BufReader::new(file)),
+    })
 }
 
 /// A feed checksum (`sha512:`, `sha1:` or `sha256:` and hex) and the hash that checks it.
@@ -84,15 +109,15 @@ pub fn unpack(
         return refused(format);
     }
     let open = || File::open(archive).map_err(|error| format!("the archive did not open: {error}"));
-    if format == Format::TarGz {
-        declared(open()?, limits, stop)?;
+    if matches!(format, Format::TarGz | Format::Tar) {
+        declared(tarball(open()?, format), limits, stop)?;
     }
     std::fs::create_dir(into).map_err(|error| format!("the folder was not created: {error}"))?;
     let file = open()?;
     let mut budget = Budget::new(limits, stop);
     match format {
-        Format::TarGz => {
-            let mut tar = tar::Archive::new(flate2::read::MultiGzDecoder::new(file));
+        Format::TarGz | Format::Tar => {
+            let mut tar = tarball(file, format);
             let entries = tar.entries().map_err(unreadable)?;
             for entry in entries {
                 let mut entry = entry.map_err(unreadable)?;
@@ -236,7 +261,7 @@ fn write(
     }
     let mut out = File::create(&file).map_err(|error| written(path, &error))?;
     let left = budget.limits.unpacked.saturating_sub(budget.bytes);
-    let copied = std::io::copy(&mut content.take(left + 1), &mut out)
+    let copied = std::io::copy(&mut content.take(left.saturating_add(1)), &mut out)
         .map_err(|error| written(path, &error))?;
     out.flush().map_err(|error| written(path, &error))?;
     if copied > left {

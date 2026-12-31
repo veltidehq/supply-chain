@@ -2,7 +2,7 @@
 
 use supply_chain_httpapi::models::{self, ArtifactState};
 
-use super::{NO_AGENT, list, pieces, plural, software};
+use super::{NO_AGENT, list, pieces, plural, software, source};
 use crate::blastradius::{Question, question_in};
 
 pub fn is_digest(answer: &models::BlastRadiusQuery) -> bool {
@@ -187,7 +187,13 @@ fn of_fingerprint(answer: &models::BlastRadiusQuery) -> Vec<String> {
         .map(|one| format!("{} {}", one.package.name, one.package.version))
         .collect();
     let also: Vec<String> = (answer.software.items.iter().skip(1))
-        .map(|one| format!("{} ({})", software(&one.software), one.software.source.host))
+        .map(|one| {
+            format!(
+                "{} ({})",
+                software(&one.software),
+                source(&one.software.source)
+            )
+        })
         .collect();
     let mut sentences = vec![open, runs];
     if !from.is_empty() {

@@ -128,7 +128,8 @@ const withoutTags = (html: string) =>
 
 test('analysts and auditors see no add, edit or delete control', () => {
 	for (const role of ['auditor', 'analyst'] as const) {
-		expect(controls({ username: 'ada', role })).toEqual([]);
+		// Story 7.2: an analyst uploads a filesystem archive.
+		expect(controls({ username: 'ada', role })).toEqual(role === 'analyst' ? ['Upload'] : []);
 		expect(canManage(role)).toBe(false);
 	}
 	// Story 3.1: the cluster section adds its own control (clusters.test.ts covers its rows).
@@ -136,6 +137,7 @@ test('analysts and auditors see no add, edit or delete control', () => {
 		'Add a connection',
 		'Edit',
 		'Delete',
+		'Upload',
 		'Add a cluster'
 	]);
 });
@@ -195,7 +197,8 @@ const form: FormFields = {
 	password: 's3cr3t',
 	accessKeyId: '',
 	secretAccessKey: '',
-	serviceAccountKey: ''
+	serviceAccountKey: '',
+	licenceSource: ''
 };
 
 test('a feed body takes the repository-list mode and its package list', () => {
@@ -221,6 +224,13 @@ test('a registry body keeps its mode, and a list only in the repository-list mod
 		discovery_mode: 'repository_list',
 		repositories: ['left-pad', '@team/']
 	});
+});
+
+test("a registry's source of licences is sent only when it is not the fleet's, and never for a feed", () => {
+	const registry = { ...form, kind: 'registry' } as const;
+	expect(connectionBody(registry)).not.toHaveProperty('license_source');
+	expect(connectionBody({ ...registry, licenceSource: 'image' }).license_source).toBe('image');
+	expect(connectionBody({ ...form, licenceSource: 'image' })).not.toHaveProperty('license_source');
 });
 
 test("a kind change follows the instance's air_gapped value", () => {

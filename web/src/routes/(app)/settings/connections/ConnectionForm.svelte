@@ -1,4 +1,4 @@
-<!-- The add or edit form of one registry or package feed connection: kind, URL, sign-in, discovery mode or package list, credentials, Test connection and Save. -->
+<!-- The add or edit form of one registry or package feed connection: kind, URL, sign-in, discovery mode or package list, credentials, a registry's source of licences, Test connection and Save. -->
 <script lang="ts">
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import InlineError from '$lib/design/InlineError.svelte';
@@ -9,6 +9,7 @@
 		FEED_PACKAGE_HINTS,
 		FEED_URL_HINTS,
 		DISCOVERY_MODES,
+		LICENCE_SOURCES,
 		connections as words
 	} from '$lib/messages/catalogue';
 	import { postureKey } from '$lib/posture/posture';
@@ -51,6 +52,7 @@
 	let accessKeyId = $state('');
 	let secretAccessKey = $state('');
 	let serviceAccountKey = $state('');
+	let licenceSource = $state<keyof typeof LICENCE_SOURCES>(initial?.license_source ?? '');
 
 	const input = (): ConnectionInput =>
 		connectionBody({
@@ -63,7 +65,8 @@
 			password,
 			accessKeyId,
 			secretAccessKey,
-			serviceAccountKey
+			serviceAccountKey,
+			licenceSource
 		});
 
 	const test = createMutation(() => ({
@@ -199,6 +202,16 @@
 			<label for="connection-mode" class={label}>{words.discoveryMode}</label>
 			<select id="connection-mode" bind:value={mode} class={field}>
 				{#each Object.entries(DISCOVERY_MODES) as [value, text] (value)}
+					<option {value}>{text}</option>
+				{/each}
+			</select>
+		</div>
+	{/if}
+	{#if !feed}
+		<div class="flex flex-col gap-1">
+			<label for="connection-licence-source" class={label}>{words.licenceSource}</label>
+			<select id="connection-licence-source" bind:value={licenceSource} class={field}>
+				{#each Object.entries(LICENCE_SOURCES) as [value, text] (value)}
 					<option {value}>{text}</option>
 				{/each}
 			</select>

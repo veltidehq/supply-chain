@@ -161,6 +161,7 @@ mod tests {
             mode: supply_chain_httpapi::models::DiscoveryMode::RepositoryList,
             provider: None,
             repositories: vec!["example.com/app".to_owned()],
+            license_source: None,
         };
         let feed = Feed::new(&target, &Credentials::default(), reqwest::Client::new());
         let url = base.join("/a.zip").unwrap();

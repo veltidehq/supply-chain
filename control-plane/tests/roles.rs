@@ -148,6 +148,9 @@ async fn every_route_admits_its_role_and_above_and_refuses_every_other_caller(
         "importVexDocument",
         "listVexDocuments",
         "listVexStatements",
+        "getLicenseSource",
+        "updateLicenseSource",
+        "uploadFilesystem",
     ] {
         assert!(ids.contains(id), "the policy table has {id}: {ids:?}");
     }
@@ -177,6 +180,10 @@ async fn every_route_admits_its_role_and_above_and_refuses_every_other_caller(
         ("listExports", "auditor"),
         ("getExport", "auditor"),
         ("getExportFile", "auditor"),
+        // Story 7.2: every role reads the source of the licences; an analyst uploads a filesystem.
+        ("getLicenseSource", "auditor"),
+        ("updateLicenseSource", "admin"),
+        ("uploadFilesystem", "analyst"),
     ] {
         let declared: Vec<&str> = operations
             .iter()

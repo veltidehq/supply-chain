@@ -1,5 +1,5 @@
 //! The import's rules without a database: the key by its hint, the not-newer rule, the CVE List chain,
-//! the document versions, the stale marks and a stopped upload.
+//! the document versions and the stale marks.
 
 use super::{
     Imported, Mark, Refusal,
@@ -219,19 +219,5 @@ async fn cve_list_deltas_must_follow_their_base_day_by_day_to_the_manifest_versi
     assert_eq!(
         reason,
         "cve_list: its deltas end at 2026-12-15, not 2026-12-16"
-    );
-}
-
-#[tokio::test]
-async fn an_upload_that_stops_sending_is_cut() {
-    let folder =
-        crate::tools::RunFolder::create(&std::env::temp_dir(), "supply-chain-test-idle-").unwrap();
-    let stalled = futures::stream::pending::<Result<axum::body::Bytes, std::io::Error>>();
-    let body = axum::body::Body::from_stream(stalled);
-    let idle = std::time::Duration::from_millis(50);
-    let received = super::api::receive(body, &folder.path().join("bundle.tar"), idle).await;
-    assert!(
-        matches!(received, Err(super::api::Received::Cut(_))),
-        "{received:?}"
     );
 }

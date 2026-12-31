@@ -3,7 +3,7 @@
 //! repository. A run that reaches its last page marks the artifacts it did not see as removed.
 
 mod record;
-mod removal;
+pub(super) mod removal;
 
 use std::time::{Duration, Instant};
 

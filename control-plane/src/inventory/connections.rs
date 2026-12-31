@@ -143,7 +143,7 @@ impl Inventory {
     }
 }
 
-fn unreadable() -> Failure {
+pub(super) fn unreadable() -> Failure {
     Failure::new(
         FailureCode::CredentialsUnreadable,
         "the stored credentials do not open with the configured master key",

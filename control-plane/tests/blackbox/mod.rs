@@ -31,6 +31,7 @@ pub mod feed_archives;
 pub mod feed_stub;
 pub mod feeds;
 pub mod file_feed;
+pub mod filesystem;
 pub mod findings;
 pub mod form;
 pub mod github_ids;

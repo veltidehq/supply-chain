@@ -20,6 +20,7 @@ fn opened(base: Url) -> Maven {
         mode: DiscoveryMode::RepositoryList,
         provider: None,
         repositories: vec!["org.example".to_owned()],
+        license_source: None,
     };
     Maven::new(Feed::new(
         &target,

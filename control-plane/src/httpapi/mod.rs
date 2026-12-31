@@ -1,6 +1,7 @@
 //! HTTP entrypoint: mounts the generated API routes and serves the web app from the same origin.
 
 pub mod cursor;
+pub mod upload;
 
 use std::{path::Path, sync::Arc};
 
@@ -35,7 +36,7 @@ use crate::{
     exports::{self, Exports},
     feeds::bundle::{self, Importer},
     health::{Readiness, Storage},
-    inventory::{Inventory, Signatures, Software},
+    inventory::{self, Inventory, Signatures, Software, Uploads},
     posture::{Issues, Posture},
     preferences,
     triage::{self, Triage},
@@ -71,6 +72,8 @@ pub struct Api {
     pub queue: riverqueue::Client,
     /// The offline bundle import, which streams its body past the generated route.
     pub bundles: Importer,
+    /// The filesystem uploads, which stream their body past the generated route.
+    pub uploads: Uploads,
 }
 
 #[async_trait]
@@ -109,11 +112,16 @@ pub fn envelope(status: StatusCode, code: &str, message: &str) -> Response {
 pub fn router(web_root: &Path, api: Api, policies: Policies, settings: RoleSettings) -> Router {
     let auth = api.auth.clone();
     let bundles = api.bundles.clone();
+    let uploads = api.uploads.clone();
     let triage = api.triage.clone();
     let blast_radius = api.blast_radius.clone();
     let exports = api.exports.clone();
     let generated = supply_chain_httpapi::server::new(Arc::new(api))
         .route_layer(middleware::from_fn_with_state(bundles, bundle::take_over))
+        .route_layer(middleware::from_fn_with_state(
+            uploads,
+            inventory::take_over_upload,
+        ))
         .route_layer(middleware::from_fn_with_state(triage, triage::take_over))
         .route_layer(middleware::from_fn_with_state(
             blast_radius,

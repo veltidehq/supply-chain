@@ -47,7 +47,7 @@ pub async fn unlisted(
     .bind(digests)
     .fetch_all(&mut *transaction)
     .await?;
-    record(transaction, connection, removed).await
+    record(transaction, connection, removed, ACTOR).await
 }
 
 /// At the end of a run without failure: marks the present artifacts of every repository that the
@@ -63,8 +63,28 @@ pub async fn unvisited(transaction: &mut PgConnection, run: &Run<'_>) -> Result<
     .bind(run.id)
     .fetch_all(&mut *transaction)
     .await?;
-    record(transaction, run.connection, removed).await?;
+    record(transaction, run.connection, removed, ACTOR).await?;
     forget(transaction, run.connection).await
+}
+
+/// Marks the software under `connection` that `keep` replaces: the same name and version, by `actor`.
+pub async fn replaced(
+    transaction: &mut PgConnection,
+    connection: Uuid,
+    keep: Uuid,
+    actor: &str,
+) -> Result<(), Error> {
+    let removed: Vec<Removed> = sqlx::query_as(
+        "UPDATE inventory.artifacts a SET removed_at = now() FROM inventory.artifacts kept \
+         WHERE kept.id = $2 AND a.connection_id = $1 AND a.id <> kept.id AND a.removed_at IS NULL \
+         AND a.repository = kept.repository AND a.version IS NOT DISTINCT FROM kept.version \
+         RETURNING a.id, a.artifact_type, a.repository, a.digest, a.ecosystem, a.version",
+    )
+    .bind(connection)
+    .bind(keep)
+    .fetch_all(&mut *transaction)
+    .await?;
+    record(transaction, connection, removed, actor).await
 }
 
 /// Drops the visits of every run of the connection, once a run has ended.
@@ -80,6 +100,7 @@ async fn record(
     transaction: &mut PgConnection,
     connection: Uuid,
     removed: Vec<Removed>,
+    actor: &str,
 ) -> Result<(), Error> {
     for (id, artifact_type, repository, digest, ecosystem, version) in removed {
         let fact = evidence::Fact {
@@ -96,7 +117,7 @@ async fn record(
             }),
             payload_digest: None,
             tool_versions: json!({}),
-            actor: ACTOR,
+            actor,
         };
         evidence::append(transaction, &fact).await?;
     }

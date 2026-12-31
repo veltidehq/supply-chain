@@ -190,6 +190,21 @@ pub fn platform(manifest: &OciManifest) -> Option<String> {
     })
 }
 
+/// The digest of the image that Syft reads for the manifest `digest`: of an index, the child of `platform`'s
+/// choice, so another tool without a platform option reads the same one.
+pub fn image_digest(manifest: &OciManifest, digest: &str) -> String {
+    let OciManifest::ImageIndex(index) = manifest else {
+        return digest.to_owned();
+    };
+    let preferred = index.manifests.iter().find(|child| {
+        let platform = child.platform.as_ref();
+        platform.is_some_and(|each| format!("{}/{}", each.os, each.architecture) == PLATFORM)
+    });
+    preferred
+        .or_else(|| index.manifests.first())
+        .map_or_else(|| digest.to_owned(), |child| child.digest.clone())
+}
+
 /// The Syft version and packages of a `syft-json` document; a package without a name is skipped.
 pub fn parse(bytes: Vec<u8>) -> Result<Generated, Error> {
     let document: Document = serde_json::from_slice(&bytes).map_err(Error::Json)?;

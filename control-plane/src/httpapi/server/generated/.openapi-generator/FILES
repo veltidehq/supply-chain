@@ -10,9 +10,11 @@ src/apis/connections.rs
 src/apis/evidence.rs
 src/apis/exports.rs
 src/apis/feeds.rs
+src/apis/filesystems.rs
 src/apis/findings.rs
 src/apis/health.rs
 src/apis/instance.rs
+src/apis/licenses.rs
 src/apis/mod.rs
 src/apis/posture.rs
 src/apis/preferences.rs

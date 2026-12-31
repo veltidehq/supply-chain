@@ -1,7 +1,7 @@
 //! Unit tests of the held operations: how many and how long, the wait, the pages and the progress.
 
 use super::*;
-use models::{ArtifactSource, ArtifactState, ArtifactType, ConnectionKind};
+use models::{ArtifactSource, ArtifactState, ArtifactType, SourceKind};
 
 use crate::{
     blastradius::{
@@ -32,7 +32,7 @@ fn operation() -> Arc<Operation> {
 }
 
 fn software(id: Uuid) -> models::Artifact {
-    let source = ArtifactSource::new(ConnectionKind::Registry, id, "ghcr.io".to_owned());
+    let source = ArtifactSource::new(SourceKind::Registry, id, "ghcr.io".to_owned());
     let (kind, state) = (ArtifactType::Image, ArtifactState::Checked);
     models::Artifact::new(id, id.to_string(), kind, source, state)
 }

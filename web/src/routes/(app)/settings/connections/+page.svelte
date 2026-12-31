@@ -1,6 +1,7 @@
-<!-- Settings → Connections: the registries and package feeds with their status; an admin adds, edits and deletes them. -->
+<!-- Settings → Connections: the registries and package feeds with their status; an admin adds, edits and deletes them; an analyst or admin uploads a filesystem archive (Story 7.2). -->
 <script lang="ts">
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
+	import { permits } from '$lib/command/registry';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import InlineError from '$lib/design/InlineError.svelte';
 	import Loaded from '$lib/design/Loaded.svelte';
@@ -18,6 +19,7 @@
 	import Panel from '../Panel.svelte';
 	import Clusters from './Clusters.svelte';
 	import ConnectionForm from './ConnectionForm.svelte';
+	import FilesystemUpload from './FilesystemUpload.svelte';
 	import {
 		CONNECTIONS_PAGE,
 		canManage,
@@ -175,5 +177,8 @@
 			/>
 		{/snippet}
 	</Loaded>
+	{#if permits(data.user?.role, 'analyst')}
+		<FilesystemUpload />
+	{/if}
 	<Clusters {admin} />
 </Panel>

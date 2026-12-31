@@ -68,6 +68,8 @@ export const home = {
 	waitingTurn: (count: number): string =>
 		count === 1 ? '1 is waiting its turn' : `${number(count)} are waiting their turn`,
 	notCheckedYet: 'Not checked yet',
+	/** Where a gap is when its software is uploaded archives (Story 7.2): "all in uploaded archives". */
+	uploadedArchives: 'uploaded archives',
 	unknownNotAbsent: 'Their findings are unknown, not absent.',
 	gapWaiting: (count: number, where: string): string =>
 		`${plural(count, 'is waiting its turn', 'are waiting their turn')}, ${where}.`,

@@ -227,17 +227,20 @@ fn asked(report: &Report) -> (&str, bool) {
 fn a_fingerprint_names_its_packages_and_the_other_sources_that_have_it() {
     let findings = json!([at("CVE-1", "high", false, "accepted")]);
     let digest = format!("sha256:{}", "9f2c41ab".repeat(8));
-    let both = [
+    let mut both = [
         software("payments-api", &[4], &findings),
         software("mirror", &[4], &findings),
+        software("upload", &[4], &findings),
     ];
+    both[2]["software"]["source"] =
+        json!({ "kind": "uploads", "connection_id": ID, "host": "uploads" });
     let mut two = answer("digest", &digest, &both, &[issue("CVE-1", "high", false)]);
     two["packages"] = json!([{ "package": package(), "software": 2, "findings": 1 }]);
     let view = view(two);
     let said = words::answer(view.answer.as_ref().unwrap());
     assert!(
         said.ends_with(
-            " The findings come from 1 package: log4j-core 2.17.0. The same fingerprint is also in mirror 3.4.1 (ghcr.io)."
+            " The findings come from 1 package: log4j-core 2.17.0. The same fingerprint is also in mirror 3.4.1 (ghcr.io), upload 3.4.1 (Uploaded archive)."
         ),
         "{said}"
     );
@@ -247,9 +250,13 @@ fn a_fingerprint_names_its_packages_and_the_other_sources_that_have_it() {
     };
     assert_eq!(
         facts("Software"),
-        ["payments-api 3.4.1 (ghcr.io)", "mirror 3.4.1 (ghcr.io)"]
+        [
+            "payments-api 3.4.1 (ghcr.io)",
+            "mirror 3.4.1 (ghcr.io)",
+            "upload 3.4.1 (Uploaded archive)"
+        ]
     );
-    // The two are one image, so its containers count one time.
+    // They are one image, so its containers count one time.
     assert_eq!(
         facts("Runs in"),
         ["prod-eu-west/payments/Deployment/payments-api (4)"]

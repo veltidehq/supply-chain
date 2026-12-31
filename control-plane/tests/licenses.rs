@@ -56,7 +56,7 @@ async fn a_stored_sbom_gets_its_licences_while_grype_still_runs(superuser: PgPoo
     )
     .fetch_all(&mut sql)
     .await?;
-    let payload = json!({ "artifact_id": artifact, "sbom_digest": sbom_digest,
+    let payload = json!({ "artifact_id": artifact, "source": "sbom", "sbom_digest": sbom_digest,
         "package_count": 14, "unknown_count": 5, "output_key": key });
     assert_eq!(
         entries,
@@ -192,7 +192,10 @@ async fn an_sbom_from_before_is_evaluated_after_a_start(superuser: PgPool) -> Te
     );
     let path = format!("/api/v1/artifacts/{artifact}");
     let detail = get(&server, &path, &auditor)?;
-    assert_eq!(detail["licenses"], json!({ "state": "waiting" }));
+    assert_eq!(
+        detail["licenses"],
+        json!({ "state": "waiting", "source": "sbom" })
+    );
     assert_eq!(detail["state"], "checked");
     // The start can scan again on its DB; after that, licences alone are no step of a check.
     let no_step = becomes_true(std::time::Duration::from_secs(120), || {

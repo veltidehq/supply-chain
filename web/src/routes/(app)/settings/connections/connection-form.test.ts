@@ -62,7 +62,9 @@ test('a feed shows its URL, package list and two sign-in choices; a registry sho
 	expect(feed).toMatch(/<textarea id="connection-packages"[^>]*>left-pad\n@team\/<\/textarea>/);
 	expect(text(feed)).toContain('The npm registry, or a mirror of it');
 	expect(text(feed)).toContain('a scope such as @team/ to take every package in it.');
-	expect(feed).not.toMatch(/connection-mode|How to find repositories|Registry catalogue/);
+	expect(feed).not.toMatch(
+		/connection-licence-source|connection-mode|How to find repositories|Registry catalogue/
+	);
 
 	const registry = form();
 	expect(labels(registry)).toEqual([
@@ -71,7 +73,8 @@ test('a feed shows its URL, package list and two sign-in choices; a registry sho
 		'Sign-in',
 		'User name',
 		'Password or access token',
-		'How to find repositories'
+		'How to find repositories',
+		'Read licences from'
 	]);
 	expect(choices(registry, 'connection-mode').offered).toEqual([
 		'Registry catalogue',
@@ -80,6 +83,15 @@ test('a feed shows its URL, package list and two sign-in choices; a registry sho
 	]);
 	expect(choices(registry, 'connection-auth').offered).toHaveLength(4);
 	expect(registry).not.toContain('connection-packages');
+});
+
+test('a registry chooses its source of licences, and an edit shows the saved one (Story 7.2)', () => {
+	expect(choices(form(), 'connection-licence-source')).toEqual({
+		offered: ['Fleet setting', 'Stored SBOM', 'Image'],
+		selected: ['Fleet setting']
+	});
+	const saved = form({ ...FAILING, license_source: 'image' });
+	expect(choices(saved, 'connection-licence-source').selected).toEqual(['Image']);
 });
 
 test('a PyPI or Cargo feed asks for an index URL, and a basic sign-in for a user name and password', () => {

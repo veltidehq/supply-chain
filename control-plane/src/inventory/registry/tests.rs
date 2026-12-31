@@ -219,6 +219,7 @@ pub(super) fn target(
         mode,
         provider,
         repositories: repositories.iter().map(|name| (*name).to_owned()).collect(),
+        license_source: None,
     }
 }
 

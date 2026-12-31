@@ -145,6 +145,10 @@ test('each gap sentence names the count and where, and ends unknown, not absent,
 			'1 could not be read, all in r.example. Their findings are unknown, not absent.'
 		],
 		[
+			{ kind: 'waiting', count: 2, source: source('uploads', 2) },
+			'2 are waiting their turn, all in uploaded archives. Their findings are unknown, not absent.'
+		],
+		[
 			{ kind: 'unsupported', count: 2, source: source('https://r.example', 2) },
 			'2 are of a type we can’t check yet, all in r.example. Their findings are unknown, not absent.'
 		],
@@ -182,13 +186,14 @@ test('each gap sentence names the count and where, and ends unknown, not absent,
 	// DW-108: an unreachable connection's software shows what was known, not an unknown.
 	for (const [gap, sentence] of cases) expect(gapSentence(gap, AS_OF)).toBe(sentence);
 	expect(cases.map(([gap]) => gapHeading(gap))).toEqual([
-		...Array(4).fill('Not checked yet'),
+		...Array(5).fill('Not checked yet'),
 		'Licences not read',
 		'Licences not read',
 		'Can’t be updated right now',
 		'Can’t be updated right now'
 	]);
 	expect(cases.map(([gap]) => gapLink(gap))).toEqual([
+		'software',
 		'software',
 		'software',
 		'software',

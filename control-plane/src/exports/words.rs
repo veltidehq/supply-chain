@@ -137,6 +137,14 @@ pub fn software(item: &models::Artifact) -> String {
     }
 }
 
+/// Where a piece of software comes from: the host of its connection, or that people uploaded it (Story 7.2).
+pub fn source(from: &models::ArtifactSource) -> String {
+    match from.kind {
+        models::SourceKind::Uploads => "Uploaded archive".to_owned(),
+        _ => from.host.clone(),
+    }
+}
+
 /// "Not reviewed yet · High · “log4j”"
 pub fn filters(filters: &ExportFilters) -> String {
     let mut parts = Vec::new();

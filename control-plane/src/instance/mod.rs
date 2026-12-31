@@ -1,5 +1,5 @@
 //! Instance capability: the deployment configuration that the API reports read-only (air-gap mode,
-//! OIDC, the agent address of the install one-liner).
+//! OIDC, the agent address of the install one-liner, the limit of a filesystem upload).
 
 use async_trait::async_trait;
 use axum_extra::extract::CookieJar;
@@ -52,6 +52,7 @@ impl Instance for Api {
                 self.air_gapped,
                 self.auth.oidc_enabled(),
                 self.agent_address.clone(),
+                i64::try_from(self.uploads.limit).unwrap_or(i64::MAX),
             ),
         ))
     }

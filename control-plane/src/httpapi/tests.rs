@@ -128,7 +128,15 @@ pub(super) fn api(address_attempts: usize) -> Api {
         software.clone(),
         crate::print::Printer::new("typst".into()),
     );
+    let uploads = crate::inventory::Uploads::new(
+        inventory.clone(),
+        queue.clone(),
+        ("syft".into(), minutes),
+        "grant".into(),
+        1 << 20,
+    );
     Api {
+        uploads,
         readiness: Readiness::new(pool.clone(), store.clone(), "127.0.0.1:9".to_owned(), 1),
         air_gapped: false,
         agent_address: String::new(),

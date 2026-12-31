@@ -76,6 +76,7 @@ async fn zips_are_hashed_once_and_410_is_not_found() {
         mode: DiscoveryMode::RepositoryList,
         provider: None,
         repositories: vec!["example.com/App".to_owned()],
+        license_source: None,
     };
     let go = Go::new(Feed::new(
         &target,

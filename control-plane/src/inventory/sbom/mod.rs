@@ -4,7 +4,7 @@
 mod backfill;
 pub(crate) mod keys;
 mod published;
-mod store;
+pub(super) mod store;
 pub(super) mod syft;
 
 use std::{
@@ -20,11 +20,7 @@ use serde::{Deserialize, Serialize};
 use supply_chain_httpapi::models::FailureCode;
 use uuid::Uuid;
 
-use super::{
-    Credentials, Error, Failure, Inventory,
-    connector::{Connector, Subject},
-    enumerate::backoff,
-};
+use super::{Error, Inventory, Opened, connector::Subject, enumerate::backoff};
 use crate::{postgres::parse_timeout, tools};
 pub use backfill::index_missing_keys;
 use published::supply;
@@ -122,6 +118,10 @@ impl Generator {
         if (artifact.done && !recheck) || artifact.removed {
             return Ok(WorkOutcome::Complete);
         }
+        // The archive of an upload is not kept: its one SBOM comes with it.
+        if artifact.artifact_type == "filesystem" {
+            return Ok(WorkOutcome::Complete);
+        }
         // NOTE: an OCI artifact type that Syft cannot catalogue is a gap without a pull or a retry.
         if artifact.artifact_type == "oci_artifact" {
             let media_type = artifact.media_type.as_deref().unwrap_or_default();
@@ -131,28 +131,19 @@ impl Generator {
                 return Ok(WorkOutcome::Complete);
             }
         }
-        let found = match artifact.connection_id {
-            Some(connection) => self.inventory.store.target(connection).await?,
+        let opened = match artifact.connection_id {
+            Some(connection) => self.inventory.open(connection).await?,
             None => None,
         };
-        let (Some(connection), Some((target, sealed))) = (artifact.connection_id, found) else {
+        let Some(Opened {
+            connector,
+            mut secrets,
+        }) = opened
+        else {
             // Nothing can pull the image any more; the reason stays as the coverage gap.
             store::failed(pool, id, CONNECTION_DELETED).await?;
             return Ok(WorkOutcome::Complete);
         };
-        let credentials = match sealed {
-            None => Credentials::default(),
-            Some(sealed) => self
-                .inventory
-                .keys
-                .open(connection, &sealed)
-                .ok()
-                .and_then(|plain| serde_json::from_slice(&plain).ok())
-                .ok_or_else(|| Error::Registry(unreadable()))?,
-        };
-        let connector = Connector::open(&target, &credentials, &self.inventory.endpoints)
-            .await
-            .map_err(|failure| Error::Registry(failure.redacted(&credentials.secrets())))?;
         let workdir = tools::RunFolder::create(&std::env::temp_dir(), RUN_FOLDER)?;
         let subject = Subject {
             repository: &artifact.repository,
@@ -160,8 +151,6 @@ impl Generator {
             version: artifact.version.as_deref(),
             media_type: artifact.media_type.as_deref(),
         };
-        let mut secrets = credentials.secrets();
-        secrets.extend(connector.secrets());
         let input = connector
             .syft_input(&subject, workdir.path())
             .await
@@ -250,7 +239,7 @@ impl Worker<Sbom> for Generator {
 }
 
 /// What the artifact shows as the reason of its coverage gap, in plain words.
-fn reason(error: &Error) -> String {
+pub(super) fn reason(error: &Error) -> String {
     match error {
         Error::Registry(failure) if failure.code == FailureCode::CredentialsUnreadable => {
             failure.message.clone()
@@ -284,13 +273,6 @@ fn reason(error: &Error) -> String {
         _ => "Supply Chain could not read or record this SBOM in its database; it tries again"
             .to_owned(),
     }
-}
-
-fn unreadable() -> Failure {
-    Failure::new(
-        FailureCode::CredentialsUnreadable,
-        "the stored credentials do not open with the configured master key",
-    )
 }
 
 #[cfg(test)]

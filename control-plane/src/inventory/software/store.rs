@@ -23,7 +23,9 @@ pub fn listed(stale_after: Duration) -> String {
          sb.package_count, coalesce(e.status = 'failed', false) AS license_failed, {COLUMNS} FROM scope s JOIN inventory.artifacts a ON a.id = s.id \
          JOIN inventory.connections c ON c.id = s.connection_id \
          LEFT JOIN inventory.sboms sb ON sb.artifact_id = s.id AND sb.status = 'done' \
-         LEFT JOIN license.evaluations e ON e.artifact_id = s.id AND e.sbom_digest = sb.sbom_digest {}) ",
+         LEFT JOIN license.current_sources cs ON cs.artifact_id = s.id \
+         LEFT JOIN license.evaluations e ON e.artifact_id = s.id AND e.source = cs.source \
+         AND e.sbom_digest = sb.sbom_digest {}) ",
         runtime(stale_after),
         joined(),
     )
@@ -51,7 +53,7 @@ pub struct Row {
     pub url: String,
     pub state: String,
     pub package_count: Option<i32>,
-    /// The licences of its stored SBOM could not be read (Story 7.1).
+    /// Its licences could not be read from the source that counts (Stories 7.1 and 7.2).
     pub license_failed: bool,
     pub issues: i64,
     #[sqlx(flatten)]

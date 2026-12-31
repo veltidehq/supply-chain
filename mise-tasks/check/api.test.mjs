@@ -213,11 +213,15 @@ test('every answer-bearing operation declares the shared provenance block', () =
 });
 
 // Story 2.3 AC 1 and Story 2.4 AC 9: Syft and Grype run only in the control plane with one fleet
-// configuration, so no write operation takes an SBOM, a file upload or a scan setting.
+// configuration, so no write operation takes an SBOM or a scan setting, and only the named ones take a file.
 // NOTE: a story that adds an upload (Story 11.2) changes this rule on purpose, with its own guard.
 const PIPELINE_INPUT = /sbom|syft|grype|scan|cyclonedx|spdx/i;
 // Story 4.6: the signed offline feed bundle (feeds, never an SBOM or a scan setting), admin only.
-const UPLOADS = { importFeedBundle: { type: 'application/octet-stream', role: 'admin' } };
+// Story 7.2: a filesystem archive, which the control plane reads itself (never an SBOM), analyst and admin.
+const UPLOADS = {
+	importFeedBundle: { type: 'application/octet-stream', role: 'admin' },
+	uploadFilesystem: { type: 'application/octet-stream', role: 'analyst' }
+};
 
 function pipelineInputProblems(spec) {
 	const deref = (node) => {
@@ -245,7 +249,7 @@ function pipelineInputProblems(spec) {
 	return problems;
 }
 
-test('no write operation takes an SBOM, a scan setting or an upload other than the feed bundle', () => {
+test('no write operation takes an SBOM, a scan setting or an upload other than the feed bundle and a filesystem', () => {
 	const spec = contract();
 	assert.deepEqual(pipelineInputProblems(spec), []);
 
@@ -263,13 +267,18 @@ test('no write operation takes an SBOM, a scan setting or an upload other than t
 	const octets = { content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } };
 	assert.deepEqual(withCheck((check) => (check.requestBody = octets)), ['checkArtifact: request body application/octet-stream']);
 
-	// The bundle upload stays octet-stream only and admin only.
-	const withImport = (change) => {
+	// Each upload stays octet-stream only and keeps its role.
+	const withUpload = (path) => (change) => {
 		const copy = structuredClone(spec);
-		change(copy.paths['/api/v1/feed-bundles'].post);
+		change(copy.paths[path].post);
 		return pipelineInputProblems(copy);
 	};
+	const withImport = withUpload('/api/v1/feed-bundles');
 	assert.deepEqual(withImport((upload) => (upload['x-supply-chain-role'] = 'analyst')), ['importFeedBundle: request body application/octet-stream']);
 	assert.deepEqual(withImport((upload) => (upload.requestBody = { content: { 'multipart/form-data': { schema: { type: 'object' } } } })), ['importFeedBundle: request body multipart/form-data']);
+	const withFilesystem = withUpload('/api/v1/filesystems');
+	assert.deepEqual(withFilesystem((upload) => (upload['x-supply-chain-role'] = 'auditor')), ['uploadFilesystem: request body application/octet-stream']);
+	assert.deepEqual(withFilesystem((upload) => (upload.requestBody = { content: { 'multipart/form-data': { schema: { type: 'object' } } } })), ['uploadFilesystem: request body multipart/form-data']);
+	assert.deepEqual(withFilesystem((upload) => upload.parameters.push({ name: 'sbom', in: 'query' })), ['uploadFilesystem: input sbom']);
 });
 

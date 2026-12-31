@@ -1,9 +1,11 @@
-// Licence words of Software detail (Story 7.1): the one line of the Packages cell and tab, and how many markers a package shows.
+// Licence words of Software detail (Story 7.1): the line of the Packages cell and tab with its source, the other results beside it (Story 7.2), and how many markers a package shows.
 import type { components } from '$lib/api/schema';
-import { licences as words } from '$lib/messages/software';
-import { retryWords, type ArtifactDetail } from './software';
+import { LICENCE_FROM, licences as words } from '$lib/messages/software';
+import { retryWords, type ArtifactDetail, type PackageList } from './software';
 
 export type PackageLicense = components['schemas']['PackageLicense'];
+export type PackageLicenseResult = components['schemas']['PackageLicenseResult'];
+export type PackagesNotInSbom = components['schemas']['PackagesNotInSbom'];
 
 /** A package with more licences shows the rest on a click. */
 const SHOWN = 3;
@@ -20,8 +22,51 @@ export function licencesGap(detail: ArtifactDetail, now: number): string | undef
 export function licencesLine(detail: ArtifactDetail, now: number): string | undefined {
 	const { state, unknown } = detail.licenses;
 	if (state !== 'checked') return licencesGap(detail, now);
-	if (detail.packages.count === 0 || unknown === undefined) return undefined;
-	return unknown === 0 ? words.fine : words.unknown(unknown);
+	const extra = detail.licenses.not_in_sbom?.count ?? 0;
+	if (detail.packages.count + extra === 0 || unknown === undefined) return undefined;
+	return readLine(unknown);
+}
+
+const readLine = (unknown: number): string => (unknown === 0 ? words.fine : words.unknown(unknown));
+
+/** "From the image": what the result that counts was read from; none before an SBOM is stored. */
+export const licencesFrom = ({ licenses }: Pick<ArtifactDetail, 'licenses'>): string | undefined =>
+	licenses.source && LICENCE_FROM[licenses.source];
+
+/** One result of the tab: its line, its source, and the packages that only it found. */
+export type ResultLine = { text: string; from: string; extra?: PackagesNotInSbom };
+
+/** A line for each result, the one that counts first; none while the stored SBOM's is the only one. */
+export function resultLines(detail: ArtifactDetail, now: number): ResultLine[] {
+	const { licenses } = detail;
+	const others = licenses.others ?? [];
+	if (others.length === 0 && (licenses.source ?? 'sbom') === 'sbom') return [];
+	const current = licencesLine(detail, now);
+	const from = licencesFrom(detail);
+	return [
+		...(current && from ? [{ text: current, from, extra: licenses.not_in_sbom }] : []),
+		...others.map((other) => ({
+			text: readLine(other.unknown),
+			from: LICENCE_FROM[other.source],
+			extra: other.not_in_sbom
+		}))
+	];
+}
+
+/** "12 packages have different licences in the two results."; none when all are the same. */
+export function differingLine({ licenses }: ArtifactDetail): string | undefined {
+	const count = Math.max(0, ...(licenses.others ?? []).map((other) => other.differing ?? 0));
+	return count > 0 ? words.differing(count) : undefined;
+}
+
+const said = ({ listed, licenses }: PackageLicenseResult) => JSON.stringify([listed, licenses]);
+
+/** What each result says about a package, when that is not the same or only one result knows it; else none, and its licences show one time. */
+export function apart(item: PackageList['items'][number]): PackageLicenseResult[] {
+	const results = item.license_results ?? [];
+	const same =
+		item.licenses !== undefined && results.every((one) => said(one) === said(results[0]));
+	return same ? [] : results;
 }
 
 /** A package's markers: the first three, and the rest. */

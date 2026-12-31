@@ -194,7 +194,10 @@ fn centre(one: &models::BlastRadiusSoftware) -> Section {
             text(words::software(&one.software)),
         ),
         (Label::new("Fingerprint", "digest"), mono(&one.digest)),
-        (Label::new("Source", ""), text(&one.software.source.host)),
+        (
+            Label::new("Source", ""),
+            text(words::source(&one.software.source)),
+        ),
     ];
     section("The software", "", Block::Facts(facts))
 }

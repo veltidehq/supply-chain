@@ -156,6 +156,7 @@ async fn the_filters_apply_together_and_an_odd_request_is_refused(superuser: PgP
         ("enrichment_snapshot:4", "enrichment.kev.activated"),
         ("feed_bundle:sha256:ab", "feed.bundle.imported"),
         ("signature-policy", "signature.policy.changed"),
+        ("license-source", "license.source.changed"),
         ("finding:0f", "triage.decision_recorded"),
         ("größe:✓", "fixture.fact"),
     ] {
@@ -176,6 +177,7 @@ async fn the_filters_apply_together_and_an_odd_request_is_refused(superuser: PgP
         ("subject_kind=cluster".to_owned(), 1),
         ("subject_kind=vulnerability_data".to_owned(), 3),
         ("subject_kind=signature_policy".to_owned(), 1),
+        ("subject_kind=license_source".to_owned(), 1),
         // The key and the first checkpoint of the start.
         ("subject_kind=audit_trail".to_owned(), 2),
         ("subject_kind=other".to_owned(), 1),

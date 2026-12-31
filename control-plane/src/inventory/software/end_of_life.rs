@@ -77,11 +77,12 @@ impl Joined {
     }
 
     /// One row of the Packages tab with its end of life.
-    pub fn item(&self, row: packages::Package) -> Result<models::ArtifactPackage, Error> {
+    pub fn item(&self, row: &packages::Package) -> Result<models::ArtifactPackage, Error> {
         let end_of_life = self.package(&row.purl, &row.version)?;
+        let (name, version) = (row.name.clone(), row.version.clone());
         let mut package =
-            models::ArtifactPackage::new(row.name, row.version, row.package_type, end_of_life);
-        package.purl = Some(row.purl).filter(|purl| !purl.is_empty());
+            models::ArtifactPackage::new(name, version, row.package_type.clone(), end_of_life);
+        package.purl = Some(row.purl.clone()).filter(|purl| !purl.is_empty());
         Ok(package)
     }
 

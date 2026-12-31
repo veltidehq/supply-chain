@@ -306,3 +306,27 @@ fn go_entries_follow_their_rules() {
     catalog.repositories = Some(vec!["golang.org/x/text".to_owned()]);
     assert!(target(&catalog).is_err(), "repository-list mode only");
 }
+
+#[test]
+fn only_a_registry_takes_a_source_of_licences() {
+    let mut registry = input(
+        "https://registry.example",
+        AuthType::Anonymous,
+        DiscoveryMode::Catalog,
+    );
+    assert_eq!(target(&registry).unwrap().license_source, None);
+    registry.license_source = Some(models::LicenseSource::Image);
+    let kept = target(&registry).unwrap().license_source;
+    assert_eq!(kept, Some(models::LicenseSource::Image));
+    let mut feed = input(
+        "https://registry.npmjs.org",
+        AuthType::Anonymous,
+        DiscoveryMode::RepositoryList,
+    );
+    feed.kind = Some(ConnectionKind::Npm);
+    feed.repositories = Some(vec!["left-pad".to_owned()]);
+    assert!(target(&feed).is_ok());
+    feed.license_source = Some(models::LicenseSource::Sbom);
+    let refused = target(&feed).unwrap_err();
+    assert!(refused.contains("only a registry"), "{refused}");
+}

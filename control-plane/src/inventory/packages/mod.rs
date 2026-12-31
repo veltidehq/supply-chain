@@ -264,23 +264,31 @@ pub async fn fetch(
             let caveats = archive::caveats(&source);
             return Ok((folder(&source), caveats));
         }
-        Format::TarGz | Format::Zip => {}
+        Format::TarGz | Format::Tar | Format::Zip => {}
     }
     feed.download(located.url, digest, &archive, limits.download)
         .await?;
-    let stop = Arc::new(AtomicBool::new(false));
-    let _stop_on_drop = StopOnDrop(Arc::clone(&stop));
-    let (from, into) = (archive.clone(), source.clone());
-    tokio::task::spawn_blocking(move || {
-        archive::unpack(&from, located.format, &into, &limits, &stop)
-    })
-    .await
-    .map_err(|error| refused(format!("unpacking stopped: {error}")))?
-    .map_err(refused)?;
-    // The archive is not part of the package; Syft reads only the source folder.
-    let _ = std::fs::remove_file(&archive);
+    unpack(&archive, located.format, &source, limits).await?;
     let caveats = archive::caveats(&source);
     Ok((folder(&source), caveats))
+}
+
+/// Unpacks `archive` into the new folder `source` off the async workers, then removes it: only the folder is read.
+pub async fn unpack(
+    archive: &Path,
+    format: Format,
+    source: &Path,
+    limits: Limits,
+) -> Result<(), Error> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let _stop_on_drop = StopOnDrop(Arc::clone(&stop));
+    let (from, into) = (archive.to_owned(), source.to_owned());
+    tokio::task::spawn_blocking(move || archive::unpack(&from, format, &into, &limits, &stop))
+        .await
+        .map_err(|error| refused(format!("unpacking stopped: {error}")))?
+        .map_err(refused)?;
+    let _ = std::fs::remove_file(archive);
+    Ok(())
 }
 
 /// The JAR's own file name from its URL (Syft reads it when the JAR has no `pom.properties`).

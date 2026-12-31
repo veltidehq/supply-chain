@@ -12,6 +12,7 @@ use super::{Error, Target, enumerate::Enumerate};
 use crate::{
     evidence::{self, Person},
     keyring::Sealed,
+    license,
 };
 use row::{Row, fetch};
 
@@ -51,9 +52,11 @@ impl Store {
         .bind(limit)
         .fetch_all(&self.pool)
         .await?;
-        let total: i64 = sqlx::query_scalar("SELECT count(*) FROM inventory.connections")
-            .fetch_one(&self.pool)
-            .await?;
+        let total: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM inventory.connections WHERE kind <> 'uploads'",
+        )
+        .fetch_one(&self.pool)
+        .await?;
         let items = rows
             .into_iter()
             .map(row::connection)
@@ -73,6 +76,7 @@ impl Store {
         let input = models::ConnectionInput {
             kind: Some(connection.kind),
             repositories: Some(connection.repositories),
+            license_source: connection.license_source,
             ..models::ConnectionInput::new(
                 connection.url,
                 connection.auth_type,
@@ -113,7 +117,7 @@ impl Store {
         let mut transaction = begin_postgres(&self.pool).await?;
         sqlx::query(
             "INSERT INTO inventory.connections (id, kind, url, auth_type, discovery_mode, provider, \
-             repositories, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+             repositories, created_by, license_source) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
         )
         .bind(id)
         .bind(target.kind.to_string())
@@ -123,6 +127,7 @@ impl Store {
         .bind(provider(target))
         .bind(&target.repositories)
         .bind(&person.actor)
+        .bind(license_source(target))
         .execute(&mut *transaction)
         .await?;
         write_credential(&mut transaction, id, credential).await?;
@@ -145,7 +150,7 @@ impl Store {
     }
 
     /// Replaces the row (status `pending`, progress cleared; never its kind) and enqueues a fresh
-    /// job; None when absent.
+    /// job, and the licence readings that a changed source needs; None when absent.
     pub async fn update(
         &self,
         queue: &Client,
@@ -155,10 +160,21 @@ impl Store {
         person: &Person,
     ) -> Result<Option<models::Connection>, Error> {
         let mut transaction = begin_postgres(&self.pool).await?;
-        let updated = sqlx::query(
+        // Its lock keeps the source as read until the update.
+        let source: Option<Option<String>> = sqlx::query_scalar(
+            "SELECT license_source FROM inventory.connections WHERE id = $1 AND kind <> 'uploads' FOR UPDATE",
+        )
+        .bind(id)
+        .fetch_optional(&mut *transaction)
+        .await?;
+        let Some(source) = source else {
+            return Ok(None);
+        };
+        sqlx::query(
             "UPDATE inventory.connections SET url = $2, auth_type = $3, discovery_mode = $4, \
              provider = $5, repositories = $6, status = 'pending', last_error_code = NULL, \
-             last_error_message = NULL, last_error_at = NULL, next_retry_at = NULL WHERE id = $1",
+             last_error_message = NULL, last_error_at = NULL, next_retry_at = NULL, \
+             license_source = $7 WHERE id = $1",
         )
         .bind(id)
         .bind(target.url.as_str())
@@ -166,11 +182,9 @@ impl Store {
         .bind(target.mode.to_string())
         .bind(provider(target))
         .bind(&target.repositories)
+        .bind(license_source(target))
         .execute(&mut *transaction)
         .await?;
-        if updated.rows_affected() == 0 {
-            return Ok(None);
-        }
         let replaced = !matches!(credential, CredentialChange::Keep);
         write_credential(&mut transaction, id, credential).await?;
         sqlx::query("DELETE FROM inventory.enumeration_progress WHERE connection_id = $1")
@@ -186,6 +200,11 @@ impl Store {
             person,
         )
         .await?;
+        if source != license_source(target) {
+            license::enqueue_changed(&mut transaction, queue, Some(id))
+                .await
+                .map_err(Box::new)?;
+        }
         let job = queue
             .insert(Enumerate { connection_id: id })
             .tx(&mut transaction)
@@ -207,11 +226,12 @@ impl Store {
     /// Deletes the row (its credential and progress with it); artifacts stay without a connection.
     pub async fn delete(&self, id: Uuid, person: &Person) -> Result<bool, Error> {
         let mut transaction = self.pool.begin().await?;
-        let url: Option<String> =
-            sqlx::query_scalar("DELETE FROM inventory.connections WHERE id = $1 RETURNING url")
-                .bind(id)
-                .fetch_optional(&mut *transaction)
-                .await?;
+        let url: Option<String> = sqlx::query_scalar(
+            "DELETE FROM inventory.connections WHERE id = $1 AND kind <> 'uploads' RETURNING url",
+        )
+        .bind(id)
+        .fetch_optional(&mut *transaction)
+        .await?;
         let Some(url) = url else {
             return Ok(false);
         };
@@ -234,6 +254,10 @@ fn provider(target: &Target) -> Option<String> {
         .provider
         .as_ref()
         .map(|provider| provider.provider().to_string())
+}
+
+fn license_source(target: &Target) -> Option<String> {
+    target.license_source.map(|source| source.to_string())
 }
 
 async fn write_credential(
@@ -287,6 +311,7 @@ async fn record(
             "discovery_mode": target.mode.to_string(),
             "provider": provider(target),
             "repositories": target.repositories,
+            "license_source": license_source(target),
             "credentials_changed": credentials_changed,
             "user_name": person.name,
         }),

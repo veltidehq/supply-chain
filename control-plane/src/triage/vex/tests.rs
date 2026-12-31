@@ -417,3 +417,21 @@ fn the_schemas_refuse_a_wrong_document() {
     cyclonedx["vulnerabilities"][0]["analysis"]["state"] = json!("accepted");
     assert!(schema::cyclonedx(&cyclonedx).is_err());
 }
+
+#[test]
+fn an_uploaded_archive_is_no_image_of_a_registry() {
+    let archive = |version: Option<&str>| Artifact {
+        artifact_type: "filesystem".to_owned(),
+        repository: "team/web-build".to_owned(),
+        version: version.map(str::to_owned),
+        url: "uploads".to_owned(),
+        ..image()
+    };
+    let of = |version| Software::try_from(archive(version)).unwrap().purl;
+    assert_eq!(of(Some("1.4")), "pkg:generic/team/web-build@1.4");
+    let digest = "9f".repeat(32);
+    assert_eq!(
+        of(None),
+        format!("pkg:generic/team/web-build@sha256%3A{digest}")
+    );
+}

@@ -14,7 +14,7 @@ use supply_chain_httpapi::{
 
 use crate::{auth::Claims, blob, httpapi::Api, postgres};
 
-pub use storage::{Capacity, Storage, StorageConfig};
+pub use storage::{Capacity, Storage, StorageConfig, parse_quantity};
 
 /// How long `readyz` waits for the database; the chart's probe timeout (10 s) also covers S3.
 const DATABASE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);

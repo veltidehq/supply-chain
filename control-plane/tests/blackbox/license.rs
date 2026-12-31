@@ -3,7 +3,7 @@
 
 use std::{os::unix::fs::PermissionsExt, path::PathBuf, time::Duration};
 
-use sqlx::{PgConnection, query, query_as};
+use sqlx::{PgConnection, query, query_as, query_scalar};
 
 use super::{
     TestResult, nanos,
@@ -113,6 +113,60 @@ pub async fn evaluation_becomes(
             .fetch_optional(&mut *sql)
             .await?;
         if found == Some(true) {
+            return Ok(true);
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    Ok(false)
+}
+
+/// The setting of the fleet's source of licences (Story 7.2).
+pub const LICENSE_SOURCE: &str = "/api/v1/license-source";
+
+/// Polls until the evaluation of `source`, of the SBOM that is stored now, has `status`.
+pub async fn result_becomes(
+    sql: &mut PgConnection,
+    artifact: &str,
+    source: &str,
+    status: &str,
+) -> TestResult<bool> {
+    let statement = "SELECT EXISTS (SELECT 1 FROM license.evaluations e JOIN inventory.sboms s \
+         ON s.artifact_id = e.artifact_id AND s.sbom_digest = e.sbom_digest \
+         WHERE e.artifact_id = $1::uuid AND e.source = $2 AND e.status = $3)";
+    let started = std::time::Instant::now();
+    while started.elapsed() < EVALUATES_WITHIN {
+        let found: bool = sqlx::query_scalar(statement)
+            .bind(artifact)
+            .bind(source)
+            .bind(status)
+            .fetch_one(&mut *sql)
+            .await?;
+        if found {
+            return Ok(true);
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    Ok(false)
+}
+
+/// Polls until the ledger has `count` readings of the artifact from `source`; false after `EVALUATES_WITHIN`.
+pub async fn evaluations_become(
+    sql: &mut PgConnection,
+    artifact: &str,
+    source: &str,
+    count: i64,
+) -> TestResult<bool> {
+    let started = std::time::Instant::now();
+    while started.elapsed() < EVALUATES_WITHIN {
+        let found: i64 = query_scalar(
+            "SELECT count(*) FROM evidence.ledger WHERE entry_type = 'license.evaluated' \
+             AND subject = 'artifact:' || $1 AND payload->>'source' = $2",
+        )
+        .bind(artifact)
+        .bind(source)
+        .fetch_one(&mut *sql)
+        .await?;
+        if found == count {
             return Ok(true);
         }
         tokio::time::sleep(Duration::from_millis(250)).await;

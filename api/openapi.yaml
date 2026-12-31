@@ -1928,6 +1928,172 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/license-source:
+    get:
+      operationId: getLicenseSource
+      x-supply-chain-role: auditor
+      tags:
+        - licenses
+      summary: >-
+        The fleet-wide source of the licences, the stored SBOM or the image
+      responses:
+        '200':
+          description: >-
+            The current setting; version 0 with `sbom` until one is saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LicenseSourceSetting'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      operationId: updateLicenseSource
+      x-supply-chain-role: admin
+      tags:
+        - licenses
+      summary: >-
+        Choose the source of the licences; a change is the next version and
+        queues the missing readings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LicenseSourceInput'
+      responses:
+        '200':
+          description: >-
+            The current setting. The same source writes nothing; a change is the
+            next version, a `license.source.changed` entry, and a reading of
+            each image that has none from the new source.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LicenseSourceSetting'
+        '400':
+          description: >-
+            The body is not valid, for example another source (code
+            `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            `version` is not the current one (code `license_source_changed`).
+            Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/filesystems:
+    post:
+      operationId: uploadFilesystem
+      x-supply-chain-role: analyst
+      tags:
+        - filesystems
+      summary: >-
+        Upload a filesystem archive, which becomes software of the type
+        `filesystem`
+      description: >-
+        The body is a `.tar`, `.tar.gz` or `.zip` archive, streamed, at most
+        `Instance.filesystem_upload_limit_bytes`. Supply Chain unpacks it, reads
+        its packages and licences, and answers when both are stored; the archive
+        itself is not stored. A new archive with the same name and version
+        replaces the one before it; the same archive with the same name is the
+        same software, also with another version, which it then has. One upload
+        runs at a time.
+      parameters:
+        - name: name
+          in: query
+          required: true
+          description: >-
+            1 to 200 characters: letters, digits and `. _ / @ + -`, the first a
+            letter or digit, with no empty, `.` or `..` part between slashes.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - name: version
+          in: query
+          required: false
+          description: 1 to 100 of the same characters.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: >-
+            The software is stored; its check for vulnerabilities is queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FilesystemUpload'
+        '400':
+          description: >-
+            The name or version is not valid or the upload stopped early (code
+            `invalid_request`), or the archive is refused (code
+            `archive_refused`; the message names the entry or the limit):
+            another format, a path or link that leaves the archive, or too much
+            data. Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Another upload is running (code `upload_running`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: >-
+            The archive is larger than the limit (code `payload_too_large`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: >-
+            The body is not `application/octet-stream` (code
+            `unsupported_media_type`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: >-
+            Syft or Grant could not read the unpacked archive (code
+            `evaluation_failed`, with the reason), or another server error (code
+            `internal`). Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/clusters:
     get:
       operationId: listClusters
@@ -2111,7 +2277,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '415':
-          description: The body is not `application/octet-stream` (code `unsupported_media_type`).
+          description: >-
+            The body is not `application/octet-stream` (code
+            `unsupported_media_type`).
           content:
             application/json:
               schema:
@@ -2456,6 +2624,7 @@ components:
         - air_gapped
         - oidc_sign_in
         - agent_address
+        - filesystem_upload_limit_bytes
       properties:
         air_gapped:
           description: True when the deployment allows no outbound connections (Helm value `airGapped`).
@@ -2469,6 +2638,12 @@ components:
             `control-plane.agentPort.address`, else `<host>:443` of the agent Ingress, else the in-cluster
             Service address).
           type: string
+        filesystem_upload_limit_bytes:
+          description: >-
+            The largest filesystem archive that an upload takes (Helm value
+            `control-plane.filesystemUploads.sizeLimit`).
+          type: integer
+          format: int64
     AuthConfig:
       description: The resolved auth configuration from the Helm values; it never holds a secret value.
       type: object
@@ -2617,6 +2792,83 @@ components:
         - maven
         - cargo
         - go
+    SourceKind:
+      description: >-
+        Where software comes from: a connection of a `ConnectionKind`, or
+        `uploads`, the archives that people uploaded.
+      type: string
+      enum:
+        - registry
+        - npm
+        - pypi
+        - maven
+        - cargo
+        - go
+        - uploads
+    LicenseSource:
+      description: >-
+        What Grant reads the licences of an image from: its stored `sbom` (no
+        image download), or the `image` itself, which it downloads. Other
+        software always has `sbom`.
+      type: string
+      enum:
+        - sbom
+        - image
+    LicenseSourceSetting:
+      description: >-
+        The fleet-wide setting; a connection can have its own. Version 0 is the
+        default, `sbom`.
+      type: object
+      required:
+        - version
+        - source
+      properties:
+        version:
+          type: integer
+          format: int64
+        source:
+          $ref: '#/components/schemas/LicenseSource'
+        changed_at:
+          type: string
+          format: date-time
+        changed_by:
+          description: The user name of the admin who saved it.
+          type: string
+    LicenseSourceInput:
+      description: >-
+        The source that replaces the setting `version`, the current one.
+      type: object
+      required:
+        - version
+        - source
+      properties:
+        version:
+          type: integer
+          format: int64
+        source:
+          $ref: '#/components/schemas/LicenseSource'
+    FilesystemUpload:
+      description: The software that an uploaded archive became.
+      type: object
+      required:
+        - artifact_id
+        - name
+        - digest
+        - package_count
+      properties:
+        artifact_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        version:
+          type: string
+        digest:
+          description: The SHA-256 of the archive.
+          type: string
+        package_count:
+          type: integer
+          format: int64
     DiscoveryMode:
       description: >-
         How enumeration finds repositories; `provider` needs an ECR, Artifact Registry or Docker Hub
@@ -2708,6 +2960,12 @@ components:
             maxLength: 255
         credentials:
           $ref: '#/components/schemas/Credentials'
+        license_source:
+          description: >-
+            A `registry` only, the source of the licences of its images; the
+            fleet's setting when omitted.
+          allOf:
+            - $ref: '#/components/schemas/LicenseSource'
     Connection:
       description: A registry or package feed connection; it never holds a credential.
       type: object
@@ -2756,6 +3014,11 @@ components:
             its present package versions.
           type: integer
           format: int64
+        license_source:
+          description: >-
+            Its own source of licences; absent when the fleet's setting applies.
+          allOf:
+            - $ref: '#/components/schemas/LicenseSource'
         created_at:
           type: string
           format: date-time
@@ -2847,7 +3110,9 @@ components:
           type: string
           format: date-time
         connections:
-          description: Registry and package feed connections.
+          description: >-
+            Registry and package feed connections, and one for all uploaded
+            archives after the first upload.
           type: integer
           format: int64
         last_checked_at:
@@ -4463,12 +4728,13 @@ components:
         - host
       properties:
         kind:
-          $ref: '#/components/schemas/ConnectionKind'
+          $ref: '#/components/schemas/SourceKind'
         connection_id:
           type: string
           format: uuid
         host:
-          description: The host of the connection URL.
+          description: >-
+            The host of the connection URL; `uploads` for an uploaded archive.
           type: string
     Artifact:
       description: One piece of software in scope (present under a connection).
@@ -5306,7 +5572,9 @@ components:
           type: integer
           format: int64
         digest:
-          description: The manifest digest, or a package archive's checksum.
+          description: >-
+            The manifest digest, or the checksum of a package or filesystem
+            archive.
           type: string
         tags:
           type: array
@@ -5345,9 +5613,11 @@ components:
           $ref: '#/components/schemas/ArtifactLicenses'
     ArtifactLicenses:
       description: >-
-        Whether Grant read the licences of the stored SBOM. `checked`; `waiting`: not yet for this SBOM;
-        `failed`: it could not (`reason`), so its licences are unknown, not absent; `not_checked`: no
-        stored SBOM. It never changes the state of the software.
+        Whether Grant read the licences, from the `source` that counts for this
+        software. `checked`; `waiting`: not yet for the stored SBOM; `failed`:
+        it could not (`reason`), so its licences are unknown, not absent;
+        `not_checked`: no stored SBOM. The results that other sources gave for
+        this SBOM stay beside it in `others`. It never changes the state of the software.
       type: object
       required:
         - state
@@ -5359,12 +5629,26 @@ components:
             - waiting
             - failed
             - not_checked
+        source:
+          description: Absent with `not_checked`.
+          allOf:
+            - $ref: '#/components/schemas/LicenseResultSource'
         unknown:
           description: >-
-            With `checked`, the distinct packages (as the packages list) without a licence or with one
-            that is not in the SPDX list.
+            With `checked`, the distinct packages without a licence, with one
+            that is not in the SPDX list, or that Grant left out: those of the
+            packages list and `not_in_sbom`.
           type: integer
           format: int64
+        not_in_sbom:
+          $ref: '#/components/schemas/PackagesNotInSbom'
+        others:
+          description: >-
+            The finished results of the other sources for the stored SBOM;
+            absent when there is none.
+          type: array
+          items:
+            $ref: '#/components/schemas/OtherLicenses'
         grant_version:
           type: string
         evaluated_at:
@@ -5383,6 +5667,80 @@ components:
         next_attempt_at:
           type: string
           format: date-time
+    LicenseResultSource:
+      description: >-
+        What Grant read: the stored `sbom`, the `image` in its registry, or the
+        files of an uploaded `filesystem`.
+      type: string
+      enum:
+        - sbom
+        - image
+        - filesystem
+    OtherLicenses:
+      description: >-
+        A finished result that does not count, beside the one that does.
+      type: object
+      required:
+        - source
+        - unknown
+        - grant_version
+        - evaluated_at
+      properties:
+        source:
+          $ref: '#/components/schemas/LicenseResultSource'
+        unknown:
+          description: As `ArtifactLicenses.unknown`, for this result.
+          type: integer
+          format: int64
+        grant_version:
+          type: string
+        evaluated_at:
+          type: string
+          format: date-time
+        not_in_sbom:
+          $ref: '#/components/schemas/PackagesNotInSbom'
+        differing:
+          description: >-
+            The packages of the packages list whose licences are not the same in
+            this result and in the one that counts; absent while that one is not
+            `checked`.
+          type: integer
+          format: int64
+    PackagesNotInSbom:
+      description: >-
+        The packages that only this result found; absent when there is none.
+      type: object
+      required:
+        - count
+        - items
+      properties:
+        count:
+          type: integer
+          format: int64
+        items:
+          description: The first 100 by name.
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/LicensedPackage'
+    LicensedPackage:
+      type: object
+      required:
+        - name
+        - version
+        - type
+        - licenses
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+        type:
+          type: string
+        licenses:
+          type: array
+          items:
+            $ref: '#/components/schemas/PackageLicense'
     ArtifactSignature:
       description: >-
         The signature check of this software under the current signature policy (FR32). `verified`:
@@ -5506,13 +5864,40 @@ components:
           $ref: '#/components/schemas/PackageEndOfLife'
         licenses:
           description: >-
-            Sorted. Absent until Grant has read the stored SBOM (`ArtifactDetail.licenses`); empty when
-            the package has no licence.
+            Of the result that counts, sorted. Absent until Grant has read it
+            (`ArtifactDetail.licenses`), and when that result leaves this
+            package out; empty when the package has no licence.
+          type: array
+          items:
+            $ref: '#/components/schemas/PackageLicense'
+        license_results:
+          description: >-
+            The licences of each finished result, the one that counts first;
+            absent when the only result is the SBOM's and it counts.
+          type: array
+          items:
+            $ref: '#/components/schemas/PackageLicenseResult'
+    PackageLicenseResult:
+      description: What one result says about a package.
+      type: object
+      required:
+        - source
+        - listed
+        - licenses
+      properties:
+        source:
+          $ref: '#/components/schemas/LicenseResultSource'
+        listed:
+          description: >-
+            False when Grant left the package out, so its licences are unknown,
+            not absent.
+          type: boolean
+        licenses:
           type: array
           items:
             $ref: '#/components/schemas/PackageLicense'
     PackageLicense:
-      description: A licence of a package as its SBOM declares it.
+      description: A licence of a package as its SBOM or its files declare it.
       type: object
       required:
         - value
@@ -5569,6 +5954,7 @@ components:
       description: >-
         What an entry is about. `vulnerability_data`: a Grype DB, an enrichment
         snapshot or a feed bundle; `vendor_vex`: an imported vendor VEX document;
+        `license_source`: the fleet-wide source of the licences;
         `export`: a stored export; `audit_trail`: a checkpoint or a signing key;
         `other`: a subject of no known kind.
       type: string
@@ -5580,6 +5966,7 @@ components:
         - vulnerability_data
         - vendor_vex
         - signature_policy
+        - license_source
         - export
         - audit_trail
         - other

@@ -10,6 +10,8 @@ use super::store::{LICENSE_JOB, SBOM_JOB, SCAN_JOB, in_scope};
 use crate::{
     evidence,
     inventory::{Error, enumerate::Enumerate, sbom::Sbom, signatures},
+    license::License,
+    scan::Scan,
 };
 
 /// Who asks: the actor `user:<id>` and the name the audit trail shows.
@@ -18,7 +20,8 @@ pub struct Requester<'a> {
     pub name: &'a str,
 }
 
-/// A recheck SBOM job (Syft runs on a `done` SBOM too; its scan and licences follow), the artifact's
+/// A recheck SBOM job (Syft runs on a `done` SBOM too; its scan and licences follow; an uploaded filesystem has
+/// only these two), the artifact's
 /// waiting SBOM, scan and license jobs due now and `artifact.check_requested`, in one transaction; false outside scope.
 pub async fn check(
     pool: &PgPool,
@@ -30,13 +33,31 @@ pub async fn check(
     if !in_scope(&mut transaction, id).await? {
         return Ok(false);
     }
-    queue
-        .insert(Sbom {
-            artifact_id: id,
-            recheck: true,
-        })
-        .tx(&mut transaction)
-        .await?;
+    let (artifact_type, media_type): (String, Option<String>) =
+        sqlx::query_as("SELECT artifact_type, media_type FROM inventory.artifacts WHERE id = $1")
+            .bind(id)
+            .fetch_one(&mut *transaction)
+            .await?;
+    if artifact_type == "filesystem" {
+        // The archive of an upload is not kept, so its stored SBOM is checked.
+        let artifact_id = id;
+        queue
+            .insert(Scan { artifact_id })
+            .tx(&mut transaction)
+            .await?;
+        queue
+            .insert(License { artifact_id })
+            .tx(&mut transaction)
+            .await?;
+    } else {
+        queue
+            .insert(Sbom {
+                artifact_id: id,
+                recheck: true,
+            })
+            .tx(&mut transaction)
+            .await?;
+    }
     let waiting: Vec<i64> = sqlx::query_scalar(
         "SELECT id FROM river.river_job WHERE kind = ANY ($1) AND args->>'artifact_id' = $2 \
          AND state IN ('retryable', 'scheduled') ORDER BY id",
@@ -48,11 +69,6 @@ pub async fn check(
     for job in waiting {
         queue.jobs().retry(job).tx(&mut transaction).await?;
     }
-    let (artifact_type, media_type): (String, Option<String>) =
-        sqlx::query_as("SELECT artifact_type, media_type FROM inventory.artifacts WHERE id = $1")
-            .bind(id)
-            .fetch_one(&mut *transaction)
-            .await?;
     // DW-184: a digest signed after its check is checked again here.
     let media_type = media_type.as_deref();
     signatures::enqueue(&mut transaction, queue, id, &artifact_type, media_type).await?;
@@ -73,11 +89,12 @@ pub async fn check(
 /// The connection's enumeration: a new job, or its waiting one due now; false for no connection.
 pub async fn retry(pool: &PgPool, queue: &Client, id: Uuid) -> Result<bool, Error> {
     let mut transaction = begin_postgres(pool).await?;
-    let exists: bool =
-        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM inventory.connections WHERE id = $1)")
-            .bind(id)
-            .fetch_one(&mut *transaction)
-            .await?;
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM inventory.connections WHERE id = $1 AND kind <> 'uploads')",
+    )
+    .bind(id)
+    .fetch_one(&mut *transaction)
+    .await?;
     if !exists {
         return Ok(false);
     }

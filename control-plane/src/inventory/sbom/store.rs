@@ -4,7 +4,7 @@
 use jiff::Timestamp;
 use riverqueue::{Client, database::begin_postgres};
 use serde_json::json;
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use super::{ACTOR, syft::Package};
@@ -52,19 +52,31 @@ pub struct Done<'a> {
     pub direct_count: Option<i32>,
 }
 
-/// The SBOM `done` (a failure reason cleared), its packages and match keys replaced,
-/// `sbom.generated` and the artifact's scan and license jobs, side by side (unique while not finalised).
 pub async fn done(
     pool: &PgPool,
     queue: &Client,
     artifact: &Artifact,
     sbom: &Done<'_>,
 ) -> Result<(), Error> {
+    let mut transaction = begin_postgres(pool).await?;
+    write(&mut transaction, queue, artifact.id, &artifact.digest, sbom).await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+/// The SBOM `done` (a failure reason cleared), its packages and match keys replaced,
+/// `sbom.generated` and the artifact's scan and license jobs, side by side (unique while not finalised).
+pub async fn write(
+    transaction: &mut Transaction<'static, Postgres>,
+    queue: &Client,
+    id: Uuid,
+    artifact_digest: &str,
+    sbom: &Done<'_>,
+) -> Result<(), Error> {
     let (key, syft_version, packages, caveats) =
         (sbom.key, sbom.syft_version, sbom.packages, sbom.caveats);
     let digest = key.replacen("sha256/", "sha256:", 1);
     let count = i32::try_from(packages.len()).unwrap_or(i32::MAX);
-    let mut transaction = begin_postgres(pool).await?;
     sqlx::query(
         "INSERT INTO inventory.sboms (artifact_id, status, object_key, sbom_digest, syft_version, \
          package_count, caveats, generated_at, built_at, direct_count) \
@@ -75,7 +87,7 @@ pub async fn done(
          generated_at = EXCLUDED.generated_at, built_at = EXCLUDED.built_at, \
          direct_count = EXCLUDED.direct_count, failure_reason = NULL, failed_at = NULL",
     )
-    .bind(artifact.id)
+    .bind(id)
     .bind(key)
     .bind(&digest)
     .bind(syft_version)
@@ -83,11 +95,11 @@ pub async fn done(
     .bind(caveats)
     .bind(sbom.built_at.map(|at| at.to_string()))
     .bind(sbom.direct_count)
-    .execute(&mut *transaction)
+    .execute(&mut **transaction)
     .await?;
     sqlx::query("DELETE FROM inventory.sbom_packages WHERE artifact_id = $1")
-        .bind(artifact.id)
-        .execute(&mut *transaction)
+        .bind(id)
+        .execute(&mut **transaction)
         .await?;
     let column = |field: fn(&Package) -> Option<&str>| -> Vec<Option<&str>> {
         packages.iter().map(field).collect()
@@ -96,20 +108,20 @@ pub async fn done(
         "INSERT INTO inventory.sbom_packages (artifact_id, name, version, package_type, purl) \
          SELECT $1, * FROM unnest($2::text[], $3::text[], $4::text[], $5::text[])",
     )
-    .bind(artifact.id)
+    .bind(id)
     .bind(column(|package| Some(&package.name)))
     .bind(column(|package| Some(&package.version)))
     .bind(column(|package| Some(&package.package_type)))
     .bind(column(|package| package.purl.as_deref()))
-    .execute(&mut *transaction)
+    .execute(&mut **transaction)
     .await?;
-    write_keys(&mut transaction, artifact.id, sbom.keys).await?;
+    write_keys(&mut *transaction, id, sbom.keys).await?;
     let fact = evidence::Fact {
         entry_type: "sbom.generated",
-        subject: format!("artifact:{}", artifact.id),
+        subject: format!("artifact:{}", id),
         payload: json!({
-            "artifact_id": artifact.id,
-            "digest": artifact.digest,
+            "artifact_id": id,
+            "digest": artifact_digest,
             "object_key": key,
             "package_count": count,
             "caveats": caveats,
@@ -118,25 +130,20 @@ pub async fn done(
         tool_versions: json!({ "syft": syft_version }),
         actor: ACTOR,
     };
-    evidence::append(&mut transaction, &fact).await?;
+    evidence::append(&mut *transaction, &fact).await?;
     queue
-        .insert(Scan {
-            artifact_id: artifact.id,
-        })
-        .tx(&mut transaction)
+        .insert(Scan { artifact_id: id })
+        .tx(&mut *transaction)
         .await?;
     let license = queue
-        .insert(License {
-            artifact_id: artifact.id,
-        })
-        .tx(&mut transaction)
+        .insert(License { artifact_id: id })
+        .tx(&mut *transaction)
         .await?;
     // A job that waits its backoff after a failure on the SBOM before must not hold up this one.
     if license.unique_skipped_as_duplicate {
         let waiting = license.id();
-        queue.jobs().retry(waiting).tx(&mut transaction).await?;
+        queue.jobs().retry(waiting).tx(&mut *transaction).await?;
     }
-    transaction.commit().await?;
     Ok(())
 }
 

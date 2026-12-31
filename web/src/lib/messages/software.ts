@@ -6,6 +6,7 @@ type Schemas = components['schemas'];
 type ArtifactState = Schemas['ArtifactState'];
 type ArtifactStep = Schemas['ArtifactStep'];
 type ArtifactType = Schemas['ArtifactType'];
+type LicenceResult = Schemas['LicenseResultSource'];
 type SignatureState = Schemas['ArtifactSignature']['state'];
 
 const plural = (count: number, one: string, many: string) =>
@@ -100,6 +101,7 @@ export const software = {
 	never: 'Not yet',
 	registry: 'Registry',
 	packageFeed: 'Package feed',
+	uploadedArchive: 'Uploaded archive',
 	howWeKnow: (syft: string, db: string, checked?: string): string =>
 		`How we know: Syft ${syft} · Grype DB ${db}${checked ? ` · checked ${checked}` : ''}`,
 	checkAgain: 'Check again',
@@ -162,6 +164,13 @@ export const endOfLife = {
 	source: 'endoflife.date'
 } as const;
 
+/** What a licence result was read from (Story 7.2). */
+export const LICENCE_FROM: Record<LicenceResult, string> = {
+	sbom: 'From the SBOM',
+	image: 'From the image',
+	filesystem: 'From the uploaded files'
+};
+
 /** Licence words (Story 7.1): "fine" says nothing of a licence that is not known. */
 export const licences = {
 	label: 'Licences',
@@ -173,6 +182,13 @@ export const licences = {
 	notRead: 'Licences not read',
 	failed: (reason: string): string => `Couldn’t read the licences: ${reason}.`,
 	none: 'No licence found',
+	/** Grant left the package out: its licences are unknown, not absent. */
+	notListed: 'Not listed',
+	differing: (count: number): string =>
+		`${plural(count, 'package has', 'packages have')} different licences in the two results.`,
+	notInSbom: (count: number): string =>
+		`${plural(count, 'package is', 'packages are')} not in the SBOM.`,
+	first: (count: number): string => `The first ${number(count)}:`,
 	more: (count: number): string => plural(count, 'more licence', 'more licences')
 } as const;
 

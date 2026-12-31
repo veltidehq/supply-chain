@@ -1,4 +1,4 @@
-// The message catalogue, Settings → Policy part (UX-DR33): the signature policy panel (Story 4.10, D3).
+// The message catalogue, Settings → Policy part (UX-DR33): the signature policy (Story 4.10, D3) and the licence source (Story 7.2).
 
 export const policy = {
 	title: 'Signature policy',
@@ -23,4 +23,17 @@ export const policy = {
 	subjectField: 'Subject',
 	add: 'Add',
 	saving: 'Saving…'
+} as const;
+
+/** The fleet's source of licences (Story 7.2). */
+export const licenceSource = {
+	title: 'Licence source',
+	summary:
+		'What Supply Chain reads the licences of your images from. A registry connection can have its own choice.',
+	sbom: 'Stored SBOM: no image download.',
+	image:
+		'Image: Grant downloads and reads each image. It can find more licences, but it takes longer.',
+	save: 'Save',
+	saving: 'Saving…',
+	readOnly: 'An admin changes the licence source.'
 } as const;

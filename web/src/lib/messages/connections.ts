@@ -32,6 +32,7 @@ export const connections = {
 	accessKeyId: 'Access key ID',
 	secretAccessKey: 'Secret access key',
 	serviceAccountKey: 'Service-account key (JSON)',
+	licenceSource: 'Read licences from',
 	keepCredentials: 'Leave the credentials empty to keep the stored ones.',
 	testPassed: 'The test passed.',
 	status: 'Status',
@@ -45,6 +46,34 @@ export const connections = {
 	never: 'Never',
 	saveFailed: 'The connection test failed, so nothing was saved.',
 	connectRegistry: 'Connect a registry'
+} as const;
+
+/** The choices of a registry's source of licences (Story 7.2); the empty one is the fleet's. */
+export const LICENCE_SOURCES: Record<'' | Schemas['LicenseSource'], string> = {
+	'': 'Fleet setting',
+	sbom: 'Stored SBOM',
+	image: 'Image'
+};
+
+/** Settings → Connections, the upload of a filesystem archive (Story 7.2). */
+export const uploads = {
+	title: 'Upload a build output',
+	summary:
+		'Supply Chain reads the packages and licences of an archive that is in no registry, and lists it as software. The archive itself is not kept.',
+	file: 'Archive',
+	hint: (limit?: string): string =>
+		`A .tar, .tar.gz or .zip file${limit ? `, at most ${limit}` : ''}. A new archive with the same name and version replaces the one before it.`,
+	name: 'Name',
+	version: 'Version (optional)',
+	allowed: 'Letters, digits and . _ / @ + -',
+	upload: 'Upload',
+	checking: 'Checking the archive…',
+	done: (software: string, packages: number): string =>
+		`${software}: ${packages === 1 ? '1 package' : `${packages.toLocaleString('en-GB')} packages`} found.`,
+	open: 'Open it in Software',
+	tooLarge: (limit: string): string => `The archive is larger than ${limit}.`,
+	lostAnswer:
+		'Supply Chain did not answer. The upload can still finish: look in Software before you try again.'
 } as const;
 
 /** Settings → Connections, the cluster agents (Story 3.1). */

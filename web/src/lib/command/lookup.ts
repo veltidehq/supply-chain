@@ -10,7 +10,13 @@ import { settled, type FindingGroup, type FindingList } from '$lib/issues/issues
 import { exposure } from '$lib/messages/exposure';
 import { GROUP_WORDS } from '$lib/messages/issues';
 import { deploymentWords } from '$lib/software/deployment';
-import { loadArtifacts, title, type Artifact, type ArtifactList } from '$lib/software/software';
+import {
+	loadArtifacts,
+	sourceHost,
+	title,
+	type Artifact,
+	type ArtifactList
+} from '$lib/software/software';
 import type { Found } from './registry';
 import { BEST, FOUND } from './search';
 
@@ -86,7 +92,9 @@ const ofSoftware = (item: Artifact, now: number, go: Go): Found => ({
 	label: title(item),
 	group: 'software',
 	score: FOUND,
-	aside: { words: item.deployment ? deploymentWords(item.deployment, now) : item.source.host },
+	aside: {
+		words: item.deployment ? deploymentWords(item.deployment, now) : sourceHost(item.source)
+	},
 	run: () => go('/software', `?software=${encodeURIComponent(item.id)}`)
 });
 

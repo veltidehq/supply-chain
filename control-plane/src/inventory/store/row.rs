@@ -7,16 +7,17 @@ use uuid::Uuid;
 
 use crate::inventory::Error;
 
-/// Columns of `Row`, read with the images found and the times in Unix microseconds.
+/// Columns of `Row`, read with the images found and the times in Unix microseconds. The built-in connection of
+/// the uploaded filesystems is none that a person or a job can open.
 pub const SELECT: &str = "SELECT c.id, c.kind, c.url, c.auth_type, c.discovery_mode, c.provider, c.repositories, \
-     c.status, c.last_error_code, c.last_error_message, \
+     c.license_source, c.status, c.last_error_code, c.last_error_message, \
      floor(extract(epoch FROM c.last_success_at) * 1000000)::bigint AS last_success_us, \
      floor(extract(epoch FROM c.last_error_at) * 1000000)::bigint AS last_error_us, \
      floor(extract(epoch FROM c.next_retry_at) * 1000000)::bigint AS next_retry_us, \
      floor(extract(epoch FROM c.created_at) * 1000000)::bigint AS created_us, \
      (SELECT count(*) FROM inventory.artifacts a WHERE a.connection_id = c.id \
      AND a.removed_at IS NULL) AS images_found \
-     FROM inventory.connections c";
+     FROM (SELECT * FROM inventory.connections WHERE kind <> 'uploads') c";
 
 #[derive(sqlx::FromRow)]
 pub struct Row {
@@ -27,6 +28,7 @@ pub struct Row {
     discovery_mode: String,
     provider: Option<String>,
     repositories: Vec<String>,
+    license_source: Option<String>,
     status: String,
     last_error_code: Option<String>,
     last_error_message: Option<String>,
@@ -78,6 +80,10 @@ pub fn connection(row: Row) -> Result<models::Connection, Error> {
     connection.provider = row
         .provider
         .map(|value| parse("provider", value))
+        .transpose()?;
+    connection.license_source = row
+        .license_source
+        .map(|value| parse("license_source", value))
         .transpose()?;
     connection.last_success_at = row
         .last_success_us

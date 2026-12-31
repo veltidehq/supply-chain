@@ -220,7 +220,10 @@ async fn a_new_sbom_waits_for_its_own_answer(superuser: PgPool) -> TestResult {
     );
     let path = format!("/api/v1/artifacts/{artifact}");
     let detail = get(&server, &path, &analyst)?;
-    assert_eq!(detail["licenses"], json!({ "state": "waiting" }));
+    assert_eq!(
+        detail["licenses"],
+        json!({ "state": "waiting", "source": "sbom" })
+    );
     let list = get(&server, &format!("{path}/packages"), &analyst)?;
     assert!(!list.to_string().contains("licenses"), "{list}");
 

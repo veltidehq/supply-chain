@@ -19,6 +19,7 @@ fn opened(base: Url, entries: &[&str]) -> (Target, Npm) {
         mode: DiscoveryMode::RepositoryList,
         provider: None,
         repositories: entries.iter().map(|entry| (*entry).to_owned()).collect(),
+        license_source: None,
     };
     let npm = Npm::new(Feed::new(
         &target,

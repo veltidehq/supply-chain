@@ -104,6 +104,20 @@ impl Image {
         Self::document(index, INDEX_TYPE, BTreeMap::new())
     }
 
+    /// A multi-platform index: each child with its Linux architecture.
+    pub fn index(children: &[(&str, &Self)]) -> Self {
+        let manifests: Vec<Value> = children
+            .iter()
+            .map(|(architecture, child)| {
+                json!({ "mediaType": MANIFEST_TYPE, "digest": child.digest,
+                    "size": child.manifest.len(),
+                    "platform": { "os": "linux", "architecture": architecture } })
+            })
+            .collect();
+        let index = json!({ "schemaVersion": 2, "mediaType": INDEX_TYPE, "manifests": manifests });
+        Self::document(index, INDEX_TYPE, BTreeMap::new())
+    }
+
     /// A Docker AI model: its config and a GGUF v3 weight layer whose header names `MODEL`.
     pub fn model() -> Self {
         let (name, version) = MODEL;

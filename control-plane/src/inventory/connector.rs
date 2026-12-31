@@ -10,7 +10,8 @@ use super::{
     discovery::{Cursor, Page, Session},
     packages::{self, Cargo, Feed, Go, Known, Maven, Npm, Published, Pypi},
     providers::Endpoints,
-    sbom::syft::{artifact_source, package_call, platform, syft_call},
+    registry::PullAccess,
+    sbom::syft::{artifact_source, image_digest, package_call, platform, syft_call},
 };
 
 /// One artifact of a listed name: a registry digest with its tags and media type, or a package
@@ -96,6 +97,24 @@ impl Connector {
             Self::Registry(session) => Some(session),
             _ => None,
         }
+    }
+
+    /// The access to an image and the digest that Syft reads of it (an index's child), for another tool; its
+    /// manifest is read first, so a refusal has the registry's own reason.
+    pub async fn image(
+        &self,
+        repository: &str,
+        digest: &str,
+    ) -> Result<(PullAccess, String), Failure> {
+        let session = self.registry().ok_or_else(|| {
+            Failure::new(
+                FailureCode::InvalidResponse,
+                "its connection is no registry",
+            )
+        })?;
+        let manifest = session.manifest(repository, digest).await;
+        let manifest = manifest.map_err(|failure| failure.redacted(&self.secrets()))?;
+        Ok((session.pull_access(), image_digest(&manifest, digest)))
     }
 
     pub fn artifact_kind(&self) -> ArtifactKind {

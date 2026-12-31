@@ -2,11 +2,14 @@
 
 use std::path::Path;
 
-use super::*;
+use super::{
+    grant::{CONFIG, grant_call},
+    *,
+};
 
 #[test]
 fn grant_gets_one_fixed_call() {
-    let (args, env) = grant_call(Path::new("/tmp/supply-chain-grant-run"));
+    let (args, env) = grant_call("sbom.json", Path::new("/tmp/supply-chain-grant-run"));
     assert_eq!(
         args.join(" "),
         "check sbom.json -c grant.yaml -o json --dry-run -v"
@@ -100,11 +103,11 @@ fn failures_read_plainly() {
     assert_eq!(exit("no SBOM"), "Grant exited with status 1: no SBOM");
     assert_eq!(exit(""), "Grant exited with status 1");
     assert_eq!(
-        reason(&Error::Tool(tools::Error::TimedOut(GRANT_TIMEOUT))),
+        reason(&Error::Tool(tools::Error::TimedOut(SBOM_TIMEOUT))),
         "Grant timed out after 2 min and was killed"
     );
     assert_eq!(
-        reason(&Error::Late(DEADLINE)),
+        reason(&Error::Late(SBOM_DEADLINE)),
         "the licence evaluation did not finish within 3 min and was stopped"
     );
     assert_eq!(

@@ -1,9 +1,9 @@
-//! Grant's licences on the packages of the SBOM that it read, named as the package index names them, with the
-//! declared expressions that Grant splits (`expression`).
+//! Grant's licences on the packages of the stored SBOM, named as the package index names them, with the
+//! declared expressions that Grant splits (`expression`); of a direct reading also what only one of both has.
 
 mod expression;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -21,7 +21,7 @@ pub struct PackageLicense {
     pub spdx: bool,
 }
 
-/// One distinct package, as the packages list has it, with its licences, sorted.
+/// One distinct package with its licences, sorted: as the packages list has it, or found only by a direct reading.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Row {
     pub name: String,
@@ -30,10 +30,13 @@ pub struct Row {
     /// `""` when the package has none.
     pub purl: String,
     pub licenses: Vec<PackageLicense>,
+    /// False: Grant left it out, so its licences are unknown.
+    pub listed: bool,
+    pub in_sbom: bool,
 }
 
 impl Row {
-    /// No licence, or one that is not in the SPDX list.
+    /// No licence (also of a package that Grant left out), or one that is not in the SPDX list.
     pub fn unknown(&self) -> bool {
         self.licenses.is_empty() || self.licenses.iter().any(|license| !license.spdx)
     }
@@ -79,6 +82,37 @@ type Key<'a> = (&'a str, &'a str, &'a str);
 
 /// The packages of the SBOM with their licences; Err when Grant left one out, which is never "no licence".
 pub fn rows(sbom: &[u8], findings: &[Finding]) -> Result<Vec<Row>, Error> {
+    let joined = join(sbom, findings)?;
+    if joined.missing > 0 {
+        return Err(Error::LeftOut {
+            missing: joined.missing,
+            total: joined.total,
+        });
+    }
+    Ok(joined.rows)
+}
+
+/// As `rows`, for a reading of the image or the files themselves: a package that Grant left out stays, not
+/// `listed`, and one that only Grant found is there, not `in_sbom`.
+pub fn direct_rows(sbom: &[u8], findings: &[Finding]) -> Result<Vec<Row>, Error> {
+    let joined = join(sbom, findings)?;
+    Ok(joined.rows.into_iter().chain(joined.extra).collect())
+}
+
+struct Join {
+    /// One for each distinct package of the SBOM.
+    rows: Vec<Row>,
+    /// One for each package that only Grant found.
+    extra: Vec<Row>,
+    /// The entries of the SBOM, and those that Grant left out.
+    total: usize,
+    missing: usize,
+}
+
+/// Name, version, type and purl: one distinct package.
+type Distinct = (String, String, String, String);
+
+fn join(sbom: &[u8], findings: &[Finding]) -> Result<Join, Error> {
     let document: Document = serde_json::from_slice(sbom).map_err(Error::Sbom)?;
     let mut found: HashMap<Key<'_>, Vec<&Finding>> = HashMap::new();
     for finding in findings {
@@ -91,6 +125,7 @@ pub fn rows(sbom: &[u8], findings: &[Finding]) -> Result<Vec<Row>, Error> {
     }
     let mut same: HashMap<Key<'_>, Vec<(&Listed, SbomPackage)>> = HashMap::new();
     let (mut total, mut missing) = (0, 0);
+    let mut rows: BTreeMap<Distinct, (bool, BTreeMap<String, bool>)> = BTreeMap::new();
     for listed in &document.artifacts {
         let Some(package) = storable(&listed.package) else {
             continue;
@@ -101,42 +136,70 @@ pub fn rows(sbom: &[u8], findings: &[Finding]) -> Result<Vec<Row>, Error> {
             same.entry(key).or_default().push((listed, package));
         } else {
             missing += 1;
+            rows.entry(distinct(package)).or_default();
         }
     }
-    if missing > 0 {
-        return Err(Error::LeftOut { missing, total });
-    }
-    let mut rows: BTreeMap<(String, String, String, String), BTreeMap<String, bool>> =
-        BTreeMap::new();
+    let known: HashSet<Key<'_>> = same.keys().copied().collect();
     for (key, entries) in same {
         let findings = found.get(&key).map(Vec::as_slice).unwrap_or_default();
         for (package, licenses) in of_one_key(entries, findings) {
-            let row = rows
-                .entry((
-                    package.name,
-                    package.version,
-                    package.package_type,
-                    package.purl.unwrap_or_default(),
-                ))
-                .or_default();
-            for license in licenses {
-                *row.entry(license.value).or_insert(true) &= license.spdx;
-            }
+            let (listed, row) = rows.entry(distinct(package)).or_default();
+            *listed = true;
+            merge(row, licenses);
         }
     }
-    Ok(rows
-        .into_iter()
-        .map(|((name, version, package_type, purl), licenses)| Row {
-            name,
-            version,
-            package_type,
-            purl,
-            licenses: licenses
-                .into_iter()
-                .map(|(value, spdx)| PackageLicense { value, spdx })
-                .collect(),
-        })
-        .collect())
+    let mut extra: BTreeMap<Distinct, (bool, BTreeMap<String, bool>)> = BTreeMap::new();
+    for (key, findings) in found.iter().filter(|(key, _)| !known.contains(*key)) {
+        let (package_type, name, version) = *key;
+        let package = storable(&SbomPackage {
+            name: name.to_owned(),
+            version: version.to_owned(),
+            package_type: package_type.to_owned(),
+            purl: None,
+        });
+        let Some(package) = package else { continue };
+        let detected: Vec<&Detected> = findings.iter().flat_map(|one| &one.licenses).collect();
+        let (listed, row) = extra.entry(distinct(package)).or_default();
+        *listed = true;
+        merge(row, licenses(&detected, &[]));
+    }
+    Ok(Join {
+        rows: rows.into_iter().map(|row| shown(row, true)).collect(),
+        extra: extra.into_iter().map(|row| shown(row, false)).collect(),
+        total,
+        missing,
+    })
+}
+
+fn distinct(package: SbomPackage) -> Distinct {
+    (
+        package.name,
+        package.version,
+        package.package_type,
+        package.purl.unwrap_or_default(),
+    )
+}
+
+fn merge(row: &mut BTreeMap<String, bool>, licenses: Vec<PackageLicense>) {
+    for license in licenses {
+        *row.entry(license.value).or_insert(true) &= license.spdx;
+    }
+}
+
+fn shown(row: (Distinct, (bool, BTreeMap<String, bool>)), in_sbom: bool) -> Row {
+    let ((name, version, package_type, purl), (listed, licenses)) = row;
+    Row {
+        name,
+        version,
+        package_type,
+        purl,
+        licenses: licenses
+            .into_iter()
+            .map(|(value, spdx)| PackageLicense { value, spdx })
+            .collect(),
+        listed,
+        in_sbom,
+    }
 }
 
 fn key(package: &SbomPackage) -> Key<'_> {

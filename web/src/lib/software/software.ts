@@ -191,7 +191,7 @@ function whereLine(
 			? { text: software.asOf(clock(quiet, timeZone), where), asOf: true }
 			: { text: where, asOf: false };
 	}
-	return { text: row.source.host, asOf: false };
+	return { text: sourceHost(row.source), asOf: false };
 }
 
 /** The right column: the issue count of checked software (no packages is a gap), else its state in words. */
@@ -205,11 +205,17 @@ export function rightColumn(row: Pick<Artifact, 'state' | 'issues' | 'package_co
 export const title = (row: Pick<Artifact, 'name' | 'version'>): string =>
 	row.version ? `${row.name} ${row.version}` : row.name;
 
-/** "Registry · ghcr.io", "Package feed · npm". */
-export const sourceWords = (source: Artifact['source']): string =>
-	source.kind === 'registry'
+/** "Registry · ghcr.io", "Package feed · npm", "Uploaded archive". */
+export function sourceWords(source: Artifact['source']): string {
+	if (source.kind === 'uploads') return software.uploadedArchive;
+	return source.kind === 'registry'
 		? `${software.registry} · ${source.host}`
 		: `${software.packageFeed} · ${source.kind}`;
+}
+
+/** Where a row says it is from: the host, or that people uploaded it. */
+export const sourceHost = (source: Artifact['source']): string =>
+	source.kind === 'uploads' ? software.uploadedArchive : source.host;
 
 /** Seconds from `at` to `now`, never below 0. */
 const since = (at: string, now: number) => Math.max(0, (now - Date.parse(at)) / 1_000);

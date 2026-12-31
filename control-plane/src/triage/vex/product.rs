@@ -18,7 +18,7 @@ pub enum Algorithm {
 #[derive(Clone, Debug, sqlx::FromRow)]
 pub struct Artifact {
     pub artifact_id: Uuid,
-    /// `image`, `oci_artifact` or `package`.
+    /// `image`, `oci_artifact`, `package` or `filesystem`.
     pub artifact_type: String,
     /// The repository, or the name of a package.
     pub repository: String,
@@ -71,6 +71,12 @@ impl TryFrom<Artifact> for Software {
             (Some(ecosystem), Some(version)) => {
                 feed_purl(ecosystem, &artifact.repository, version).ok_or_else(unknown)?
             }
+            // An uploaded archive is in no registry.
+            (None, version) if artifact.artifact_type == "filesystem" => purl(
+                "generic",
+                &artifact.repository,
+                version.as_ref().unwrap_or(&artifact.digest),
+            ),
             _ => oci_purl(&artifact.url, &artifact.repository, &artifact.digest),
         };
         let hash = hash.to_owned();

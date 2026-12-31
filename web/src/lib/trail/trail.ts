@@ -88,7 +88,9 @@ export const typeWords = (type: string): string =>
 /** The subject in words: its name, else its kind where the technical ID beside it would say no more. */
 export const subjectWords = (entry: AuditEntry): string | undefined =>
 	entry.subject_name ??
-	(entry.subject_kind === 'signature_policy' ? KIND_WORDS.signature_policy : undefined);
+	(entry.subject_kind === 'signature_policy' || entry.subject_kind === 'license_source'
+		? KIND_WORDS[entry.subject_kind]
+		: undefined);
 
 /** "Checked for findings · payments-api 3.4.1". */
 export const headline = (entry: AuditEntry): string =>

@@ -1,7 +1,7 @@
 //! Archive tests: a path or link out refuses the archive and creates nothing, a wrong checksum is
 //! refused, a lock file in the package root drops the caveat, and the limits refuse in time.
 
-use std::io::Write;
+use std::io::{Read, Write};
 
 use axum::{Router, routing::get};
 use supply_chain_httpapi::models::{AuthType, ConnectionKind, DiscoveryMode};
@@ -118,6 +118,61 @@ fn traversal_is_refused() {
     }
 }
 
+/// The tar in a tar.gz.
+fn plain_tar(gz: &[u8]) -> Vec<u8> {
+    let mut tar = Vec::new();
+    flate2::read::GzDecoder::new(gz)
+        .read_to_end(&mut tar)
+        .unwrap();
+    tar
+}
+
+#[test]
+fn a_plain_tar_is_unpacked_by_the_same_rules() {
+    let good = plain_tar(&tar_gz(&[("app/a.js", "1")], &[("app/link", "a.js")]));
+    let (result, folder) = unpacked(&good, Format::Tar);
+    assert_eq!(result, Ok(()));
+    let file = folder.path().join("source/app/a.js");
+    assert_eq!(std::fs::read_to_string(file).unwrap(), "1");
+    assert!(links_under(folder.path()).is_empty());
+    let out = plain_tar(&tar_gz(&[("../evil", "x")], &[]));
+    let refusal = unpacked(&out, Format::Tar).0.unwrap_err();
+    assert_eq!(refusal, "the entry ../evil leaves the folder");
+    let link = plain_tar(&tar_gz(&[], &[("bin/sh", "/bin/busybox")]));
+    let refusal = unpacked(&link, Format::Tar).0.unwrap_err();
+    assert_eq!(refusal, "the link bin/sh -> /bin/busybox leaves the folder");
+    let limits = Limits {
+        unpacked: 3,
+        ..Limits::PRODUCTION
+    };
+    let large = plain_tar(&tar_gz(&[("a", "1234")], &[]));
+    let (result, folder) = unpacked_within(&large, Format::Tar, &limits);
+    assert_eq!(
+        result.unwrap_err(),
+        "the archive unpacks to more than 3 bytes"
+    );
+    assert!(!folder.path().join("source").exists(), "nothing is written");
+}
+
+#[test]
+fn a_format_is_known_by_its_first_bytes() {
+    let folder = folder();
+    let gz = tar_gz(&[("a", "1")], &[]);
+    for (bytes, format) in [
+        (plain_tar(&gz), Some(Format::Tar)),
+        (gz, Some(Format::TarGz)),
+        (zip_of(&[("a", "1")], &[]), Some(Format::Zip)),
+        (zip_of(&[], &[]), Some(Format::Zip)),
+        (b"7z\xbc\xaf".to_vec(), None),
+        (vec![0; 1024], None),
+        (Vec::new(), None),
+    ] {
+        let path = folder.path().join("archive");
+        std::fs::write(&path, bytes).unwrap();
+        assert_eq!(Format::detect(&path).unwrap(), format);
+    }
+}
+
 #[test]
 fn a_link_out_is_refused_and_none_is_created() {
     for target in ["../../outside", "/etc/passwd"] {
@@ -215,6 +270,7 @@ fn feed_at(base: &reqwest::Url) -> Feed {
         mode: DiscoveryMode::RepositoryList,
         provider: None,
         repositories: vec!["a".to_owned()],
+        license_source: None,
     };
     Feed::new(&target, &Credentials::default(), reqwest::Client::new())
 }

@@ -77,6 +77,8 @@ export type FormFields = {
 	accessKeyId: string;
 	secretAccessKey: string;
 	serviceAccountKey: string;
+	/** A registry only; empty: the fleet's setting. */
+	licenceSource: '' | Schemas['LicenseSource'];
 };
 
 /** The request body of the form; empty credential fields are left out, so an edit keeps the stored ones. */
@@ -103,6 +105,7 @@ export function connectionBody(form: FormFields): ConnectionInput {
 		auth_type: form.authType,
 		discovery_mode: feed ? 'repository_list' : form.mode,
 		...(listMode ? { repositories: listed } : {}),
+		...(!feed && form.licenceSource ? { license_source: form.licenceSource } : {}),
 		...(Object.keys(credentials).length > 0 ? { credentials } : {})
 	};
 }

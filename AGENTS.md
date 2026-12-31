@@ -34,7 +34,8 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            registry/media.rs: OCI artifacts by manifest media type (Story 2.8);
                            software/: `/api/v1/artifacts` list, detail, packages and audit trail, Check
                            again and the connection retry (Story 2.11); licenses.rs: the licences of each package (Story 7.1); deployment.rs: the digest match of
-                           running rows, Deployed first, copies and locations at query time (Story 3.5)
+                           running rows, Deployed first, copies and locations at query time (Story 3.5); filesystem/:
+                           `POST /api/v1/filesystems`, an uploaded archive read by Syft and Grant and stored as software (Story 7.2)
   grype/                   the patch of the Grype that the image builds from source (Story 4.15)
   src/feeds/               the Grype DB in `<feeds-dir>/grype/<version>/`, recorded once per version; the
                            current DB (Story 2.4); listing.rs, update.rs, schedule.rs: the listing on a
@@ -50,9 +51,11 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            their aliases, `scan.completed` (Story 2.4); on a new DB, resolved findings and
                            `scan.reevaluated` (Story 4.2); grype/cvss.rs: each finding's CVSS from the Grype
                            record (Story 4.3)
-  src/license/             the license job beside the scan (Story 7.1): grant.rs: Grant's one fixed call on a stored
-                           SBOM; declared.rs: its licences on each package of the SBOM; declared/expression.rs:
-                           the declared expressions that Grant splits; store.rs: the evaluation, `license.evaluated`, the backfill
+  src/license/             the license job beside the scan (Story 7.1): grant.rs: Grant's one fixed call; reading.rs: its run and
+                           a direct reading; declared.rs: its licences on each package of the SBOM; declared/expression.rs:
+                           the declared expressions that Grant splits; store.rs: the evaluation of each source,
+                           `license.evaluated`, the missing ones; image.rs: the image itself, with the credentials only in the
+                           environment; source.rs, api.rs: `/api/v1/license-source`, the fleet's source (Story 7.2)
   src/enrichment/          KEV and EPSS (Story 4.3): kev.rs and epss.rs fetch and validate each document,
                            update.rs and store.rs activate it as a snapshot with its ledger entry,
                            schedule.rs: the interval (connected mode); issues join it on any alias at read time;
@@ -122,14 +125,15 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            `inventory.sbom_match_keys`, `scan.resolved_findings` and the
                            `scan.evaluations` view, Story 4.2), `enrichment` (KEV and EPSS snapshots;
                            with `scan.findings.cvss`, Story 4.3; CVE List and OSV records, Story 4.4),
-                           `license` (evaluations and the licences per package, Story 7.1),
+                           `license` (evaluations and the licences per package, Story 7.1; one for each source, the
+                           fleet's source and `license.current_sources`, the one rule of the result that counts, Story 7.2),
                            `exports` (the insert-only record of each export, Story 6.5),
                            `graph` (the outbox and the state of the AGE graph `supply_chain`, whose labels only
                            a migration can add, Story 6.1)
   src/commands.rs          `supply-chain bundle`, `supply-chain ledger` and `supply-chain graph`, with the settings and the signing key that
                            `main.rs` loads the same way
   src/main.rs              wiring only
-  src/httpapi/             router mount; cursor.rs: the opaque list cursor; server/generated/ is gen:api output (never edit)
+  src/httpapi/             router mount; cursor.rs: the opaque list cursor; upload.rs: a body streamed to a file; server/generated/ is gen:api output (never edit)
 agent/                     `supply-chain-agent` binary: read-only cluster watcher; src/identity/: its own key,
                            enrolment, the identity Secret and renewal at half the lifetime (Story 3.1);
                            src/watch/: reflectors on pods and their owners, a new pod list for each stream

@@ -30,6 +30,12 @@ pub fn target(input: &models::ConnectionInput) -> Result<Target, String> {
         return Err("the URL must not have a query or a fragment".to_owned());
     }
     let kind = input.kind.unwrap_or(ConnectionKind::Registry);
+    if kind != ConnectionKind::Registry && input.license_source.is_some() {
+        return Err(
+            "only a registry takes a source of licences; a package has only its stored SBOM"
+                .to_owned(),
+        );
+    }
     let repositories = input.repositories.clone().unwrap_or_default();
     if kind != ConnectionKind::Registry {
         if repositories.is_empty() || repositories.len() > MAX_REPOSITORIES {
@@ -47,6 +53,7 @@ pub fn target(input: &models::ConnectionInput) -> Result<Target, String> {
             mode: input.discovery_mode,
             provider: None,
             repositories,
+            license_source: None,
         });
     }
     let provider = ProviderTarget::detect(&url);
@@ -98,6 +105,7 @@ pub fn target(input: &models::ConnectionInput) -> Result<Target, String> {
         mode: input.discovery_mode,
         provider,
         repositories,
+        license_source: input.license_source,
     })
 }
 
