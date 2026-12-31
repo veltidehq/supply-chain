@@ -70,13 +70,16 @@ test.afterAll(async () => {
 const form = (title: string) => page.locator('form', { hasText: title });
 const empty = () => page.locator('[data-policy-empty]');
 const signers = () => page.getByRole('list', { name: 'Trusted signers' }).getByRole('listitem');
+// The licence source on this page has its own version line (Story 7.2).
+const version = (text: RegExp) =>
+	page.getByRole('region', { name: 'Signature policy' }).getByText(text);
 
 test('each add is saved at once with the version that it replaces', async () => {
 	await expect(empty()).toContainText('No trusted signers.');
 	await form('Add a public key').getByLabel('Public key (PEM)').fill(PEM);
 	await form('Add a public key').getByRole('button', { name: 'Add' }).click();
 	await expect(signers()).toHaveText([new RegExp(FINGERPRINT)]);
-	await expect(page.getByText(/Version 1\b/)).toBeVisible();
+	await expect(version(/Version 1\b/)).toBeVisible();
 	expect(saves).toEqual([{ version: 0, signers: [{ kind: 'key', public_key: PEM }] }]);
 
 	// The second save replaces version 1, the answer of the first: the stored list, then the new signer.
@@ -84,7 +87,7 @@ test('each add is saved at once with the version that it replaces', async () => 
 	await form('Add a keyless signer').getByLabel('Subject').fill(SUBJECT);
 	await form('Add a keyless signer').getByRole('button', { name: 'Add' }).click();
 	await expect(signers()).toHaveCount(2);
-	await expect(page.getByText(/Version 2\b/)).toBeVisible();
+	await expect(version(/Version 2\b/)).toBeVisible();
 	expect(saves[1]).toEqual({
 		version: 1,
 		signers: [{ kind: 'key', public_key: PEM }, keyless(SUBJECT)]
@@ -104,12 +107,12 @@ test('a refused save shows its reason and reads the policy again', async () => {
 	// The clicked signer, and only it, leaves the list that this save replaces.
 	expect(saves[2]).toEqual({ version: 2, signers: [keyless(SUBJECT)] });
 	await expect(signers()).toHaveText([new RegExp(escaped(OTHER)), new RegExp(escaped(THIRD))]);
-	await expect(page.getByText(/Version 3\b/)).toBeVisible();
+	await expect(version(/Version 3\b/)).toBeVisible();
 
 	// The next save replaces the version that was read again; the last signer, not the first, leaves.
 	await page.getByRole('button', { name: `Remove ${THIRD} (${ISSUER})`, exact: true }).click();
 	await expect(signers()).toHaveText([new RegExp(escaped(OTHER))]);
-	await expect(page.getByText(/Version 4\b/)).toBeVisible();
+	await expect(version(/Version 4\b/)).toBeVisible();
 	await expect(page.getByRole('alert')).toHaveCount(0);
 	expect(saves[3]).toEqual({ version: 3, signers: [keyless(OTHER)] });
 
