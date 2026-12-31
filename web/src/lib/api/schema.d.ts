@@ -660,7 +660,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Check one piece of software again through the same SBOM and scan jobs */
+        /** Check one piece of software again through the same SBOM, scan and license jobs */
         post: operations["checkArtifact"];
         delete?: never;
         options?: never;
@@ -1145,7 +1145,7 @@ export interface components {
              */
             last_checked_at?: string;
             checking: components["schemas"]["Checking"];
-            /** @description One per kind with a count above 0, one `feed_missing` per never-loaded feed and one `unreachable` per failing connection, in the order waiting, failed, unsupported, no_database, feed_missing, unreachable. */
+            /** @description One per kind with a count above 0, one `feed_missing` per never-loaded feed and one `unreachable` per failing connection, in the order waiting, failed, unsupported, no_database, license_failed, feed_missing, unreachable. */
             gaps: components["schemas"]["PostureGap"][];
             /** @description Open finding groups once a day from `as_of` minus 30 days to `as_of`, oldest first, counted from the findings and their history on the software in scope at each point. Points before the first recorded finding are left out; the last point is `as_of`. */
             issues_trend: components["schemas"]["TrendPoint"][];
@@ -1153,7 +1153,7 @@ export interface components {
         };
         /** @description The pipeline's work while artifacts wait their turn, or while a re-evaluation against a new vulnerability database waits for its rescans. */
         Checking: {
-            /** @description True while any artifact in scope is waiting (`provenance.coverage.waiting` above 0) or a re-evaluation run waits (`reevaluating` present). */
+            /** @description True while any artifact in scope is waiting (`provenance.coverage.waiting` above 0), a re-evaluation run waits (`reevaluating` present) or licences wait (`licensing` present). */
             active: boolean;
             /**
              * Format: int64
@@ -1165,12 +1165,17 @@ export interface components {
              * @description While a re-evaluation run waits: the software it selected that is not yet checked against its database (0 while the run finishes). Absent when no run waits.
              */
             reevaluating?: number;
+            /**
+             * Format: int64
+             * @description The software whose stored SBOM waits for its license evaluation (`provenance.coverage.licenses.waiting`). Absent when none waits.
+             */
+            licensing?: number;
         };
         /**
-         * @description Why software is not checked: `waiting` its turn, `failed` (SBOM or scan), `unsupported` (a type Syft cannot catalogue), `no_database` (no vulnerability DB), `unreachable` (a failing connection). `feed_missing`: a feed that was never loaded (`feed` names it; `count` is 0); no `vulnerability_db` one while `no_database` is present, and air-gapped before the first bundle import only `bundle`. After any cluster agent has reported: `not_reporting` (an enrolled cluster that is `stale` or `disconnected`) and `unmatched` (running image digests that match no image in scope).
+         * @description Why software is not checked: `waiting` its turn, `failed` (SBOM or scan), `unsupported` (a type Syft cannot catalogue), `no_database` (no vulnerability DB), `unreachable` (a failing connection). `license_failed`: the licences of its stored SBOM could not be read; it is no state, so this software can also be checked or in another gap. `feed_missing`: a feed that was never loaded (`feed` names it; `count` is 0); no `vulnerability_db` one while `no_database` is present, and air-gapped before the first bundle import only `bundle`. After any cluster agent has reported: `not_reporting` (an enrolled cluster that is `stale` or `disconnected`) and `unmatched` (running image digests that match no image in scope).
          * @enum {string}
          */
-        GapKind: "waiting" | "failed" | "unsupported" | "no_database" | "feed_missing" | "unreachable" | "not_reporting" | "unmatched";
+        GapKind: "waiting" | "failed" | "unsupported" | "no_database" | "license_failed" | "feed_missing" | "unreachable" | "not_reporting" | "unmatched";
         /** @description A coverage gap; its software is counted but its finding groups are unknown, not absent. */
         PostureGap: {
             kind: components["schemas"]["GapKind"];
@@ -1215,10 +1220,10 @@ export interface components {
             /** @description Plain technical sentences on what the answer does not cover. */
             caveats: string[];
         };
-        /** @description One tool or feed version behind the checked artifacts. `at` is the latest SBOM (syft) or scan (grype) with it, or when the DB (grype_db) or the newest enrichment snapshot (kev, epss, cve_list, osv, end_of_life) was retrieved. In the posture answer, the enrichment sources are listed for every checked artifact, whose finding groups join their snapshots and records at read time. `end_of_life` (endoflife.date) is listed only by Software detail, whose packages join it at read time; its `count` is 1 when the artifact has a stored SBOM. `live_inventory` is listed only by a blast-radius answer: `version` is the protocol of the cluster agents' reports, `count` the clusters that have reported and `at` the newest heartbeat. */
+        /** @description One tool or feed version behind the checked artifacts. `at` is the latest SBOM (syft) or scan (grype) with it, or when the DB (grype_db) or the newest enrichment snapshot (kev, epss, cve_list, osv, end_of_life) was retrieved. In the posture answer, the enrichment sources are listed for every checked artifact, whose finding groups join their snapshots and records at read time. `grant` (the licences) is listed by the posture answer and Software detail: `count` is the software whose current license evaluation it made, and `at` its latest one. `end_of_life` (endoflife.date) is listed only by Software detail, whose packages join it at read time; its `count` is 1 when the artifact has a stored SBOM. `live_inventory` is listed only by a blast-radius answer: `version` is the protocol of the cluster agents' reports, `count` the clusters that have reported and `at` the newest heartbeat. */
         ProvenanceSource: {
             /** @enum {string} */
-            name: "syft" | "grype" | "grype_db" | "kev" | "epss" | "cve_list" | "osv" | "end_of_life" | "live_inventory";
+            name: "syft" | "grype" | "grype_db" | "grant" | "kev" | "epss" | "cve_list" | "osv" | "end_of_life" | "live_inventory";
             version: string;
             /**
              * Format: int64
@@ -1230,7 +1235,7 @@ export interface components {
             /** @description `grype_db` only: true for the DB that new scans use. */
             current?: boolean;
         };
-        /** @description The artifacts in scope by state; `sbomd` counts those with a stored SBOM. `runtime` is present after any cluster agent has reported. */
+        /** @description The artifacts in scope by state; `sbomd` counts those with a stored SBOM. `runtime` is present after any cluster agent has reported. `licenses` is present only in the posture answer. */
         Coverage: {
             /** Format: int64 */
             in_scope: number;
@@ -1247,6 +1252,16 @@ export interface components {
             /** Format: int64 */
             waiting: number;
             runtime?: components["schemas"]["RuntimeCoverage"];
+            licenses?: components["schemas"]["LicenseCoverage"];
+        };
+        /** @description The license evaluation of the artifacts in scope with a stored SBOM (`sbomd` = `evaluated` + `failed` + `waiting`). An evaluation counts only for the SBOM that is stored now. */
+        LicenseCoverage: {
+            /** Format: int64 */
+            evaluated: number;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            waiting: number;
         };
         /** @description How complete the running inventory is. `reporting`, `stale` and `disconnected` count the enrolled clusters by connection (pending and revoked ones are not counted). `running`, `matched` and `unmatched` count distinct running image digests (`running` = `matched` + `unmatched`) among the running containers of clusters that are not revoked; `unresolved` counts those running containers without a digest. */
         RuntimeCoverage: {
@@ -1958,6 +1973,8 @@ export interface components {
              * @description The packages in its stored SBOM; absent before one is stored.
              */
             package_count?: number;
+            /** @description True when Grant could not read the licences of its stored SBOM (the gap `license_failed`); else absent. The software list and its export have it, a blast-radius answer does not. */
+            license_failed?: boolean;
             deployment?: components["schemas"]["ArtifactDeployment"];
         };
         /** @description Where an image runs, linked by digest (never by tag); only an `image` can run. Present after any cluster agent has reported. A copy is a running container in a cluster that is not revoked; stale and disconnected clusters still count. */
@@ -2367,6 +2384,33 @@ export interface components {
             /** @description With `deployment`: where it runs, then where it ran by the latest end; at most 100. */
             locations?: components["schemas"]["RunningLocation"][];
             signature: components["schemas"]["ArtifactSignature"];
+            licenses: components["schemas"]["ArtifactLicenses"];
+        };
+        /** @description Whether Grant read the licences of the stored SBOM. `checked`; `waiting`: not yet for this SBOM; `failed`: it could not (`reason`), so its licences are unknown, not absent; `not_checked`: no stored SBOM. It never changes the state of the software. */
+        ArtifactLicenses: {
+            /** @enum {string} */
+            state: "checked" | "waiting" | "failed" | "not_checked";
+            /**
+             * Format: int64
+             * @description With `checked`, the distinct packages (as the packages list) without a licence or with one that is not in the SPDX list.
+             */
+            unknown?: number;
+            grant_version?: string;
+            /** Format: date-time */
+            evaluated_at?: string;
+            reason?: string;
+            /**
+             * Format: date-time
+             * @description When this reason first showed.
+             */
+            failed_at?: string;
+            /**
+             * Format: int64
+             * @description With `failed`, the attempts so far, while the job retries.
+             */
+            attempt?: number;
+            /** Format: date-time */
+            next_attempt_at?: string;
         };
         /** @description The signature check of this software under the current signature policy (FR32). `verified`: a trusted signer's signature verifies; `not_signed`: no signature; `untrusted`: signed, but by no trusted signer or not for this digest; `failed`: the check could not run (`reason`); `not_checked`: a type that is not checked; `no_policy`: no trusted signer is set; `pending`: no result for the current policy version yet. The other fields come with a check (`verified`, `not_signed`, `untrusted`, `failed`). Shown only: never a finding group or a Needs attention count. */
         ArtifactSignature: {
@@ -2409,7 +2453,7 @@ export interface components {
             issuer?: string;
             subject?: string;
         };
-        /** @description One package of a stored SBOM, with its end-of-life status at read time. */
+        /** @description One package of a stored SBOM, with its end-of-life status at read time and its licences. */
         ArtifactPackage: {
             name: string;
             version: string;
@@ -2417,6 +2461,15 @@ export interface components {
             type: string;
             purl?: string;
             end_of_life: components["schemas"]["PackageEndOfLife"];
+            /** @description Sorted. Absent until Grant has read the stored SBOM (`ArtifactDetail.licenses`); empty when the package has no licence. */
+            licenses?: components["schemas"]["PackageLicense"][];
+        };
+        /** @description A licence of a package as its SBOM declares it. */
+        PackageLicense: {
+            /** @description An SPDX ID or expression, or the declared text as it is. */
+            value: string;
+            /** @description True when each licence in it is in the SPDX list, by Grant. */
+            spdx: boolean;
         };
         /** @description A package's end of life by the current endoflife.date snapshot, matched on its exact purl (type, namespace and name) and the longest release cycle that its version starts with. `past`: the cycle's end of life is on or before today (UTC). `supported`: any other matched cycle. `unknown`: no purl, no product with that purl, no matching cycle, or no snapshot; never `supported`. `date` is the cycle's end of life when announced; `release` is `<product> <cycle>` when matched; `version` and `retrieved_at` are the snapshot's, absent without one. Shown only: it makes no finding group and no Needs attention count. */
         PackageEndOfLife: {
@@ -4474,7 +4527,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Queued. A new SBOM run is queued, its waiting SBOM and scan jobs are due now, and `artifact.check_requested` names who asked. */
+            /** @description Queued. A new SBOM run is queued, its waiting SBOM, scan and license jobs are due now, and `artifact.check_requested` names who asked. */
             202: {
                 headers: {
                     [name: string]: unknown;

@@ -158,7 +158,7 @@ spec:
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
       volumes:
-        # Syft's and Grype's working folders and layer downloads, one per run, removed after it.
+        # Syft's, Grype's and Grant's working folders and layer downloads, one per run, removed after it.
         - name: scratch
           emptyDir:
             sizeLimit: {{ .Values.sbom.scratchSizeLimit | quote }}

@@ -25,8 +25,8 @@
 	import { review } from '$lib/messages/review';
 	import {
 		age,
+		checkingBand,
 		enrichmentLoaded,
-		estimate,
 		freshnessItems,
 		hasBundle,
 		loadPosture,
@@ -147,14 +147,7 @@
 					</div>
 				{/if}
 				{#if loaded.checking.active}
-					<CheckingBand
-						checked={coverage.scanned}
-						total={coverage.in_scope}
-						waiting={coverage.waiting}
-						percent={percent(coverage.scanned, coverage.in_scope)}
-						estimate={estimate(loaded.checking.estimate_seconds)}
-						rechecking={loaded.checking.reevaluating}
-					/>
+					<CheckingBand {...checkingBand(loaded)} />
 				{/if}
 				<!-- Before anything is checked, zero issues would claim what is unknown. -->
 				{#if coverage.scanned > 0}

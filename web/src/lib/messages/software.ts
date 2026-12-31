@@ -162,6 +162,20 @@ export const endOfLife = {
 	source: 'endoflife.date'
 } as const;
 
+/** Licence words (Story 7.1): "fine" says nothing of a licence that is not known. */
+export const licences = {
+	label: 'Licences',
+	fine: 'All licences are fine to use.',
+	unknown: (count: number): string =>
+		`${plural(count, 'package has', 'packages have')} no licence that we know.`,
+	waiting: 'Licences not read yet.',
+	/** Line 2 of a software row. */
+	notRead: 'Licences not read',
+	failed: (reason: string): string => `Couldn’t read the licences: ${reason}.`,
+	none: 'No licence found',
+	more: (count: number): string => plural(count, 'more licence', 'more licences')
+} as const;
+
 /** The shared list pager (DESIGN.md pager). */
 export const pager = {
 	label: 'Pages',

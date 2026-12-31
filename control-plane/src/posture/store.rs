@@ -3,7 +3,7 @@
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use uuid::Uuid;
 
-use super::{Error, runtime, trend};
+use super::{Error, licenses, runtime, trend};
 use crate::{graph, reeval::NOT_OLDER};
 
 /// In scope: present (`removed_at` NULL) under a connection (DW-92); one state each, first match wins.
@@ -23,7 +23,7 @@ pub(crate) const SCOPE: &str = "WITH scope AS (SELECT a.id, a.connection_id, a.m
      LEFT JOIN scan.evaluations ev ON ev.artifact_id = a.id \
      WHERE a.removed_at IS NULL AND a.connection_id IS NOT NULL) ";
 
-const MICROS: &str = "* 1000000)::bigint";
+pub(super) const MICROS: &str = "* 1000000)::bigint";
 
 /// The fleet counts, by state, with the times the answer needs.
 #[derive(Debug, Default, sqlx::FromRow)]
@@ -97,6 +97,8 @@ pub struct Facts {
     /// Absent before any cluster agent has reported.
     pub runtime: Option<runtime::Facts>,
     pub graph: graph::Health,
+    /// Only for the posture answer (Story 7.1).
+    pub licenses: Option<licenses::Facts>,
 }
 
 /// Reads the facts of the posture in one repeatable-read, read-only transaction, so the parts agree.
@@ -107,11 +109,12 @@ pub async fn read(pool: &PgPool, current_db: Option<&str>) -> Result<Facts, Erro
         .await?;
     let mut facts = facts(&mut transaction, current_db).await?;
     facts.trend = trend::read(&mut transaction, None).await?;
+    facts.licenses = Some(licenses::read(&mut transaction).await?);
     transaction.commit().await?;
     Ok(facts)
 }
 
-/// The facts without the trend, in the snapshot of the caller's transaction.
+/// The facts without the trend and the licences, in the snapshot of the caller's transaction.
 pub async fn facts(sql: &mut PgConnection, current_db: Option<&str>) -> Result<Facts, Error> {
     Ok(Facts {
         counts: counts(&mut *sql).await?,
@@ -153,6 +156,7 @@ pub async fn facts(sql: &mut PgConnection, current_db: Option<&str>) -> Result<F
         .await?,
         runtime: runtime::read(&mut *sql).await?,
         graph: graph::read_health(&mut *sql).await?,
+        licenses: None,
     })
 }
 

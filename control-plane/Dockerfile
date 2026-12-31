@@ -94,6 +94,26 @@ RUN set -eu; \
   chmod 0755 /usr/local/bin/cosign; \
   /usr/local/bin/cosign version
 
+# Grant for the licences of each SBOM (Story 7.1): the release archive of the target architecture, checked
+# against the SHA-256 of `grant_<version>_checksums.txt`. mise.toml pins the same version for the tests.
+FROM docker.io/library/rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea AS grant
+ARG TARGETARCH
+ARG GRANT_VERSION=0.8.1
+ARG GRANT_SHA256_AMD64=8e0818234b7cb37a17ff5a06a1582527c2582869a5fb831ef500dc7e5b318fc1
+ARG GRANT_SHA256_ARM64=92c51bdc339d6b9c51215296bc1a365dd981a5af87d6c28c61ec1ea34ccfcf42
+RUN set -eu; \
+  case "$TARGETARCH" in \
+    amd64) sum="$GRANT_SHA256_AMD64" ;; \
+    arm64) sum="$GRANT_SHA256_ARM64" ;; \
+    *) echo "no pinned Grant for $TARGETARCH" >&2; exit 1 ;; \
+  esac; \
+  archive="grant_${GRANT_VERSION}_linux_${TARGETARCH}.tar.gz"; \
+  curl -fsSLo "/tmp/$archive" "https://github.com/anchore/grant/releases/download/v${GRANT_VERSION}/$archive"; \
+  echo "$sum  /tmp/$archive" >/tmp/grant.sha256; \
+  sha256sum -c /tmp/grant.sha256; \
+  tar -xzf "/tmp/$archive" -C /usr/local/bin grant; \
+  /usr/local/bin/grant version
+
 # Typst for the printed reports (Story 6.5): the static release binary of the target architecture, checked
 # against its published SHA-256. mise.toml pins the same version, and mise.lock holds the same sums.
 FROM docker.io/library/rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea AS typst
@@ -120,6 +140,7 @@ COPY --from=web-build /src/web/build /usr/share/supply-chain/web
 COPY --from=syft /usr/local/bin/syft /usr/local/bin/syft
 COPY --from=grype /usr/local/bin/grype /usr/local/bin/grype
 COPY --from=cosign /usr/local/bin/cosign /usr/local/bin/cosign
+COPY --from=grant /usr/local/bin/grant /usr/local/bin/grant
 COPY --from=typst /usr/local/bin/typst /usr/local/bin/typst
 ENV CARGO_TARGET_DIR=/var/cache/supply-chain/target
 WORKDIR /usr/src/supply-chain
@@ -131,6 +152,7 @@ COPY --from=rust-build /supply-chain /usr/local/bin/supply-chain
 COPY --from=syft /usr/local/bin/syft /usr/local/bin/syft
 COPY --from=grype /usr/local/bin/grype /usr/local/bin/grype
 COPY --from=cosign /usr/local/bin/cosign /usr/local/bin/cosign
+COPY --from=grant /usr/local/bin/grant /usr/local/bin/grant
 COPY --from=typst /usr/local/bin/typst /usr/local/bin/typst
 COPY --from=web-build /src/web/build /usr/share/supply-chain/web
 EXPOSE 8080

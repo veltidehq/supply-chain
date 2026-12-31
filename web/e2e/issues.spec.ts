@@ -352,7 +352,7 @@ test('/ focuses the search, which asks the server and starts at page 1; the type
 	await page.getByRole('button', { name: 'Licences 0' }).click();
 	await expect(page).toHaveURL(/\/findings\?review=all&type=licences$/);
 	await expect(page.locator('[data-empty]')).toContainText(
-		'Supply Chain does not check licences yet.'
+		'Supply Chain reads licences, but does not list licence findings yet.'
 	);
 	await page.goBack();
 	await expect(rows()).toHaveCount(25);
@@ -448,18 +448,16 @@ test('a Software finding row opens that finding with its pill, KEV tag and techn
 	await page.route('**/api/v1/artifacts?*', (route) =>
 		route.fulfill({ json: { items: [software], page: { total: 1 } } })
 	);
-	await page.route(`**/api/v1/artifacts/${SOFTWARE}`, (route) =>
-		route.fulfill({
-			json: {
-				...software,
-				digest: `sha256:${'a'.repeat(64)}`,
-				tags: ['3.4.1'],
-				issues_trend: [],
-				provenance: PROVENANCE,
-				signature: { state: 'pending' }
-			}
-		})
-	);
+	const json = {
+		...software,
+		digest: `sha256:${'a'.repeat(64)}`,
+		tags: ['3.4.1'],
+		issues_trend: [],
+		provenance: PROVENANCE,
+		signature: { state: 'pending' },
+		licenses: { state: 'waiting' }
+	};
+	await page.route(`**/api/v1/artifacts/${SOFTWARE}`, (route) => route.fulfill({ json }));
 	await open(`/software?software=${SOFTWARE}&tab=issues`);
 	await rows().first().click();
 	await expect(page).toHaveURL(new RegExp(`/findings\\?review=all&issue=i1&software=${SOFTWARE}$`));

@@ -77,7 +77,8 @@ async function stub(theme: 'light' | 'dark') {
 			packages: { count: 3 },
 			issues_trend: [],
 			provenance,
-			signature: { state: 'pending' }
+			signature: { state: 'pending' },
+			licenses: { state: 'waiting' }
 		})
 	);
 	const none = answer({ items: [], page: { total: 0 } });

@@ -1,6 +1,6 @@
 //! Software (Story 2.11): the read-only list and detail of the artifacts in scope, their packages
 //! and audit trail, and the Check again and Try again writes; where each runs (Story 3.5); each
-//! package's end of life (Story 4.9); its signature result (Story 4.10).
+//! package's end of life (Story 4.9) and licences (Story 7.1); its signature result (Story 4.10).
 
 mod api;
 mod check;
@@ -8,6 +8,7 @@ pub(crate) mod deployment;
 mod detail;
 mod end_of_life;
 mod given;
+mod licenses;
 mod packages;
 mod row;
 mod signature;
@@ -184,6 +185,7 @@ impl Software {
         let trend = trend::read(&mut transaction, Some(id)).await?;
         let end_of_life = end_of_life::detail(self, &mut transaction, id, &found).await?;
         let signature = signature::read(&mut transaction, id).await?;
+        let licenses = licenses::read(&mut transaction, id).await?;
         transaction.commit().await?;
         let open: Vec<&Job> = jobs.iter().collect();
         let facts = detail::Facts {
@@ -195,6 +197,7 @@ impl Software {
             end_of_life,
             signature: signature
                 .unwrap_or_else(|| models::ArtifactSignature::new("pending".into())),
+            licenses,
         };
         let answer = detail::answer(found, &open, &trend, locations, &facts)?;
         Ok(Read::Found(answer))
@@ -231,6 +234,7 @@ impl Software {
             packages::packages(&mut transaction, id, after.as_ref(), i64::from(limit)).await?;
         let joined =
             end_of_life::join(&mut transaction, rows.iter().map(|row| row.purl.as_str())).await?;
+        let licenses = licenses::join(&mut transaction, id, &rows).await?;
         transaction.commit().await?;
         let mut page = models::Page::new(total);
         if rows.len() == limit as usize {
@@ -245,7 +249,12 @@ impl Software {
         }
         let items = rows
             .into_iter()
-            .map(|row| joined.item(row))
+            .map(|row| {
+                let licenses = licenses.of(&row);
+                let mut package = joined.item(row)?;
+                package.licenses = licenses;
+                Ok(package)
+            })
             .collect::<Result<_, Error>>()?;
         Ok(Read::Found(models::ArtifactPackageList::new(items, page)))
     }

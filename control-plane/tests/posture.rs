@@ -6,6 +6,7 @@
 use crate::blackbox::{
     Server, TestResult, checkpoints,
     database::Store,
+    license::evaluated,
     onboarding::reenumerated_at_start,
     posture::{artifact, assert_ago, connection, jobs, sbom, scan, timestamp},
 };
@@ -88,6 +89,15 @@ async fn fleet(owner: &mut PgConnection, db: &str) -> TestResult {
     {
         sbom(owner, n, status).await?;
     }
+    // Licences: 1 read, 1 failed, 1 of an earlier SBOM and 2 without an evaluation; the last two are not in scope.
+    let licenses = [
+        (1, "done", 1),
+        (2, "failed", 2),
+        (4, "done", 99),
+        (8, "failed", 8),
+        (30, "failed", 30),
+    ];
+    evaluated(owner, &licenses).await?;
     for (n, status) in [
         (1, "done"),
         (2, "done"),
@@ -177,6 +187,7 @@ async fn the_posture_counts_states_gaps_and_sources(superuser: PgPool) -> TestRe
         ("inventory.sbom", "completed", 3),
         ("scan.artifact", "available", 1),
         ("scan.artifact", "completed", 3),
+        ("license.artifact", "completed", 3),
     ] {
         jobs(&mut sql, kind, state, count).await?;
     }
@@ -211,13 +222,15 @@ async fn the_posture_counts_states_gaps_and_sources(superuser: PgPool) -> TestRe
     assert_eq!(
         answer["provenance"]["coverage"],
         json!({ "in_scope": 18, "sbomd": 5, "scanned": 2, "failed": 2, "unsupported": 7,
-                "no_database": 0, "waiting": 7 })
+                "no_database": 0, "waiting": 7,
+                "licenses": { "evaluated": 1, "failed": 1, "waiting": 3 } })
     );
     let estimate = answer["checking"]["estimate_seconds"]
         .as_i64()
         .ok_or("no estimate")?;
     assert!((899..=901).contains(&estimate), "{}", answer["checking"]);
     assert_eq!(answer["checking"]["active"], true);
+    assert_eq!(answer["checking"]["licensing"], 3);
     let (gaps, since) = gaps_and_since(&answer);
     let mut unsupported = gap("unsupported", 7, "https://registry-a.example", 7);
     unsupported["media_types"] = json!([COSIGN, HELM, NOTARY]);
@@ -227,6 +240,7 @@ async fn the_posture_counts_states_gaps_and_sources(superuser: PgPool) -> TestRe
             gap("waiting", 7, "https://registry-b.example", 4),
             gap("failed", 2, "https://registry-a.example", 2),
             unsupported,
+            gap("license_failed", 1, "https://registry-a.example", 1),
             bundle_missing(),
             gap("unreachable", 4, "https://registry-b.example", 4),
         ])
@@ -250,6 +264,7 @@ async fn the_posture_counts_states_gaps_and_sources(superuser: PgPool) -> TestRe
             ("grype", "0.122.1", 2, None),
             ("grype_db", db.as_str(), 2, Some(true)),
             ("syft", "1.57.2", 2, None),
+            ("grant", "0.8.1", 1, None),
         ]
     );
 
@@ -266,6 +281,7 @@ async fn the_posture_counts_states_gaps_and_sources(superuser: PgPool) -> TestRe
     let source_at = |index: usize| &answer["provenance"]["sources"][index]["at"];
     assert_ago(as_of, source_at(0), minutes(5), "grype")?;
     assert_ago(as_of, source_at(2), minutes(6), "syft")?;
+    assert_ago(as_of, source_at(3), minutes(4), "grant")?;
     let activated: i64 = query_scalar(
         "SELECT floor(extract(epoch FROM activated_at) * 1000000)::bigint \
          FROM feeds.grype_databases WHERE version = $1",
@@ -285,7 +301,7 @@ async fn the_posture_counts_states_gaps_and_sources(superuser: PgPool) -> TestRe
         .ok_or("no caveats")?;
     assert_eq!(
         caveats.len(),
-        6,
+        7,
         "one per gap (the bundle's for the missing feeds) and the stale packages: {caveats:?}"
     );
     Ok(())

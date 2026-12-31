@@ -47,6 +47,28 @@ export const estimate = (seconds: number | undefined): string | undefined =>
 export const percent = (checked: number, total: number): number =>
 	total === 0 ? 0 : Math.floor((checked * 100) / total);
 
+/** What the Checking band shows of a posture answer: its work, the estimate and the licences to read. */
+export function checkingBand({ checking, provenance }: Posture) {
+	const { coverage } = provenance;
+	const licences = coverage.licenses;
+	// Licences alone get their own words and progress: every check is done.
+	const onlyLicences =
+		coverage.waiting === 0 && checking.reevaluating === undefined && checking.licensing;
+	const [checked, total] =
+		onlyLicences && licences
+			? [licences.evaluated, licences.evaluated + licences.failed + licences.waiting]
+			: [coverage.scanned, coverage.in_scope];
+	return {
+		checked,
+		total,
+		waiting: coverage.waiting,
+		percent: percent(checked, total),
+		estimate: estimate(checking.estimate_seconds),
+		rechecking: checking.reevaluating,
+		licensing: onlyLicences || undefined
+	};
+}
+
 /** Each stale feed's one caveat, as the control plane wrote it (Story 4.7). */
 export const staleCaveats = (posture: Posture): string[] =>
 	posture.provenance.freshness.flatMap((feed) => (feed.caveat ? [feed.caveat] : []));
@@ -96,6 +118,7 @@ const GAP_LINKS: Record<PostureGap['kind'], GapLink> = {
 	failed: 'software',
 	unsupported: 'software',
 	no_database: 'sources',
+	license_failed: 'software',
 	feed_missing: 'sources',
 	unreachable: 'connections',
 	not_reporting: 'connections',
@@ -133,6 +156,7 @@ export function gapSentence(gap: PostureGap, asOf: string): string {
 		failed: () => home.gapFailed(gap.count, where),
 		unsupported: () => home.gapUnsupported(gap.count, where),
 		no_database: () => home.gapNoDatabase(gap.count, where),
+		license_failed: () => home.gapLicences(gap.count, where),
 		unreachable: () =>
 			home.gapUnreachable(
 				host(source?.url ?? ''),
@@ -141,6 +165,7 @@ export function gapSentence(gap: PostureGap, asOf: string): string {
 			),
 		unmatched: () => home.gapUnmatched(gap.count)
 	}[gap.kind]();
+	if (gap.kind === 'license_failed') return `${body} ${home.licencesUnknown}`;
 	const known = gap.kind === 'unreachable' && gap.count > 0;
 	const ending = known ? home.knewWhenReached(host(source?.url ?? '')) : home.unknownNotAbsent;
 	return `${body} ${ending}`;
@@ -151,6 +176,7 @@ const GAP_HEADINGS: Partial<Record<PostureGap['kind'], string>> = {
 	unreachable: home.cantBeUpdated,
 	not_reporting: home.cantBeUpdated,
 	unmatched: home.runningNotMatched,
+	license_failed: home.licencesNotRead,
 	feed_missing: home.notHereYetHeading
 };
 

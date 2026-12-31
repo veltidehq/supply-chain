@@ -52,6 +52,12 @@ export const home = {
 		count === 0
 			? 'Finishing the check against new vulnerability data…'
 			: `Checking ${pieces(count)} again against new vulnerability data…`,
+	/** Story 7.1: everything is checked, and the licences of some software are still to be read. */
+	readingLicences: (waiting: number): string =>
+		`Reading the licences of ${number(waiting)} more ${waiting === 1 ? 'piece' : 'pieces'} of software…`,
+	licencesProgress: (read: number, total: number, percent: number): string =>
+		`${number(read)} of ${number(total)} read (${percent}%)`,
+	licencesProgressLabel: 'Licences progress',
 	progress: (checked: number, total: number, percent: number): string =>
 		`${number(checked)} of ${number(total)} checked (${percent}%)`,
 	keepWorking: 'You can keep working: numbers update as each one finishes.',
@@ -71,6 +77,11 @@ export const home = {
 		`${plural(count, 'is of a type we can’t check yet', 'are of a type we can’t check yet')}, ${where}.`,
 	gapNoDatabase: (count: number, where: string): string =>
 		`${plural(count, 'waits', 'wait')} for vulnerability data, which is not here yet, ${where}.`,
+	/** Story 7.1: the software can be checked for findings, so the row speaks only of licences. */
+	licencesNotRead: 'Licences not read',
+	gapLicences: (count: number, where: string): string =>
+		`${pieces(count)} ${count === 1 ? 'has' : 'have'} licences that could not be read, ${where}.`,
+	licencesUnknown: 'Their licences are unknown, not absent.',
 	gapUnreachable: (host: string, lastTried: string | undefined, count: number): string =>
 		count === 0
 			? `Supply Chain cannot read from ${host} yet, so what it holds is not known.`

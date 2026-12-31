@@ -88,6 +88,7 @@ async fn every_table_has_history_or_a_not_evidence_marker(superuser: PgPool) -> 
         "supply_chain._ag_label_edge",
         "supply_chain.\"Cve\"",
         "supply_chain.\"CONTAINS\"",
+        "license.package_licenses",
         "graph.changes",
         "graph.state",
     ] {

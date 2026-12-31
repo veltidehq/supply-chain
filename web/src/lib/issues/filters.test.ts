@@ -172,9 +172,12 @@ test.each<[Partial<Filters>, string]>([
 	[{ review: 'all', group: 'low' }, 'No findings in Low.'],
 	[{ kind: 'vulnerability' }, 'No vulnerabilities are waiting for review.'],
 	[{ q: 'left-pad' }, 'No findings match “left-pad” with these filters.'],
-	[{ kind: 'licence' }, 'Supply Chain does not check licences yet.'],
-	[{ kind: 'licence', q: 'GPL' }, 'Supply Chain does not check licences yet.'],
-	[{ group: 'licence' }, 'Supply Chain does not check licences yet.']
+	[{ kind: 'licence' }, 'Supply Chain reads licences, but does not list licence findings yet.'],
+	[
+		{ kind: 'licence', q: 'GPL' },
+		'Supply Chain reads licences, but does not list licence findings yet.'
+	],
+	[{ group: 'licence' }, 'Supply Chain reads licences, but does not list licence findings yet.']
 ])('an empty list with %j reads "%s"', (more, words) => {
 	expect(emptyWords({ ...DEFAULTS, ...more })).toBe(words);
 });

@@ -10,6 +10,7 @@ use super::{
     Server, TestResult,
     connections::body,
     database::Store,
+    license::SCHEMA_URL,
     registry_image::Image,
     registry_stub::RegistryStub,
     sbom::FakeSyft,
@@ -37,7 +38,8 @@ pub struct Fleet {
 pub fn sbom(package: (&str, &str), findings: bool) -> String {
     let source = if findings { "app" } else { CLEAN_MARKER };
     json!({ "descriptor": { "name": "syft", "version": "1.57.2" }, "source": { "name": source },
-        "artifacts": [{ "id": "p1", "name": package.0, "version": "1", "type": "deb", "purl": package.1 }] })
+        "artifacts": [{ "id": "p1", "name": package.0, "version": "1", "type": "deb", "purl": package.1 }],
+        "schema": { "version": "16.1.0", "url": SCHEMA_URL } })
     .to_string()
 }
 

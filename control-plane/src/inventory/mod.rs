@@ -34,6 +34,7 @@ pub use reenumerate::{Reenumerator, interval_from_env, periodic_job};
 #[cfg(test)]
 pub(crate) use sbom::keys::package_keys;
 pub(crate) use sbom::keys::{cpe_product, match_key, match_keys};
+pub(crate) use sbom::syft::{Package as SbomPackage, storable};
 pub use sbom::{
     Generator, SBOM_QUEUE, index_missing_keys, sweep_run_folders, syft_timeout,
     workers as sbom_workers,

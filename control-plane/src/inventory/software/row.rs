@@ -87,6 +87,7 @@ pub fn item(
     item.step = step(jobs, state == ArtifactState::Checked);
     item.issues = (state == ArtifactState::Checked).then_some(row.issues);
     item.package_count = row.package_count.map(i64::from);
+    item.license_failed = row.license_failed.then_some(true);
     item.deployment = deployment;
     Ok(item)
 }

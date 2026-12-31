@@ -144,7 +144,8 @@ test('See the map in Software opens Exposure with that software as the centre', 
 		packages: { count: 214 },
 		issues_trend: [],
 		provenance: { sources: [], coverage: {}, freshness: [], caveats: [] },
-		signature: { status: 'not_checked' }
+		signature: { status: 'not_checked' },
+		licenses: { state: 'waiting' }
 	};
 	await page.route('**/api/v1/artifacts?*', (route) =>
 		route.fulfill({ json: { items: [listed], page: { total: 1 } } })

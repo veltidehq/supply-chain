@@ -16,6 +16,7 @@ export const ENTRY_WORDS: Record<string, string> = {
 	'artifact.signature_checked': 'Signature checked',
 	'sbom.generated': 'Packages read',
 	'scan.completed': 'Checked for findings',
+	'license.evaluated': 'Licences read',
 	'scan.reevaluated': 'Findings changed with new vulnerability data',
 	/** Story 4.13: OSV advisories added or removed findings that Grype does not find. */
 	'scan.osv_evaluated': 'Findings changed with open source advisories',
@@ -68,7 +69,8 @@ export const VERSION_TERMS: Record<string, string> = {
 	cve_list: home.cveRecordsTerm,
 	osv: home.openSourceAdvisoriesTerm,
 	end_of_life: home.endOfLifeTerm,
-	cosign: 'cosign'
+	cosign: 'cosign',
+	grant: 'Grant'
 };
 
 /** Reports, and the trail of one item (Software → Audit trail, Findings → History). */

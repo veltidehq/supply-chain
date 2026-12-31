@@ -347,6 +347,8 @@ async fn a_failed_artifact_shows_its_reason_and_retry(superuser: sqlx::PgPool) -
         "no retry is open"
     );
     assert_eq!(sbom_failed["packages"], json!({ "count": 0 }));
+    // Without a stored SBOM there is nothing that waits for Grant.
+    assert_eq!(sbom_failed["licenses"], json!({ "state": "not_checked" }));
 
     let empty = get(&server, &format!("/api/v1/artifacts/{}", id(5)), &auditor)?;
     assert_eq!(

@@ -12,6 +12,7 @@ use crate::{
     inventory::{
         Error, connector::Item, enumerate::ACTOR, registry::media, sbom::Sbom, signatures,
     },
+    license::License,
     scan::Scan,
 };
 
@@ -94,6 +95,10 @@ pub async fn record(
             // A re-evaluation leaves removed software out (Story 4.15); without a stored SBOM the job ends.
             queue
                 .insert(Scan { artifact_id: id })
+                .tx(&mut *transaction)
+                .await?;
+            queue
+                .insert(License { artifact_id: id })
                 .tx(&mut *transaction)
                 .await?;
         }

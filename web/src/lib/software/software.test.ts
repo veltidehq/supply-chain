@@ -46,6 +46,13 @@ test('line 2: the step, else the amber "As of" of a failing connection, else the
 	expect(secondLine(row, [])).toEqual({ text: 'ghcr.io', asOf: false });
 });
 
+test('line 2 names a failed license evaluation, which the gap row leads to (Story 7.1)', () => {
+	const failed = { ...row, license_failed: true };
+	expect(secondLine(failed, [])).toEqual({ text: 'ghcr.io · Licences not read', asOf: false });
+	expect(secondLine(failed, [down], 'UTC').text).toBe('As of 14:02 · ghcr.io · Licences not read');
+	expect(secondLine({ ...failed, step: 'waiting' }, []).text).toBe('Waiting its turn');
+});
+
 test('the right column: findings of checked software, else its state, and no packages first', () => {
 	expect(rightColumn(row)).toBe('2 findings');
 	expect(rightColumn({ ...row, issues: 1 })).toBe('1 finding');

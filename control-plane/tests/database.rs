@@ -98,6 +98,8 @@ mod ledger_checkpoint_secrecy;
 mod ledger_checkpoint_tamper;
 mod ledger_checkpoint_trust;
 mod ledger_checkpoints;
+mod license_failures;
+mod licenses;
 mod maintenance;
 mod migrate;
 mod oci_artifacts;

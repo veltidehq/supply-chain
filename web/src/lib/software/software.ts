@@ -4,7 +4,7 @@ import type { components, paths } from '$lib/api/schema';
 import { permits } from '$lib/command/registry';
 import { ApiError, apiError } from '$lib/envelope';
 import { ageWords, shortDuration } from '$lib/messages/home';
-import { STATE_WORDS, STEP_WORDS, software } from '$lib/messages/software';
+import { licences, STATE_WORDS, STEP_WORDS, software } from '$lib/messages/software';
 import { dbWords, type AuditEntryList } from '$lib/trail/trail';
 import { clock, deploymentWords, type Line } from './deployment';
 
@@ -157,9 +157,17 @@ export const pendingFor = (
 export const stepping = (rows: { step?: Artifact['step'] }[]): boolean =>
 	rows.some((row) => row.step !== undefined);
 
-/** Line 2 of a row: its step, else the amber "As of" of a failing connection or a quiet cluster, else where it runs, else the source host. */
+/** Line 2 of a row: `whereLine`, and "Licences not read" of a failed license evaluation, which the gap row leads to. */
+export function secondLine(...of: Parameters<typeof whereLine>): Line {
+	const [row] = of;
+	const line = whereLine(...of);
+	return row.license_failed && !row.step
+		? { ...line, text: `${line.text} · ${licences.notRead}` }
+		: line;
+}
 
-export function secondLine(
+/** The step of a row, else the amber "As of" of a failing connection or a quiet cluster, else where it runs, else the source host. */
+function whereLine(
 	row: Artifact,
 	failing: Connection[],
 	timeZone?: string,
@@ -228,10 +236,7 @@ export function issuesGap(detail: ArtifactDetail, now: number): string | undefin
 	if (detail.failure) {
 		const failure = detail.failure;
 		const what = failure.stage === 'sbom' ? software.failedSbom : software.failedScan;
-		const retry =
-			failure.attempt && failure.next_attempt_at
-				? software.retrying(failure.attempt, inWords(failure.next_attempt_at, now))
-				: software.retryingSoon;
+		const retry = retryWords(failure.attempt, failure.next_attempt_at, now);
 		return `${what} ${failure.reason}. ${retry}`;
 	}
 	if (detail.package_count === 0) return software.zeroPackages;
@@ -240,6 +245,14 @@ export function issuesGap(detail: ArtifactDetail, now: number): string | undefin
 	if (detail.state === 'no_database') return software.noDatabaseSentence;
 	return undefined;
 }
+
+/** "Tried 2 times; trying again in 12 min.", or soon while the job is not waiting. */
+export const retryWords = (
+	attempt: number | undefined,
+	nextAt: string | undefined,
+	now: number
+): string =>
+	attempt && nextAt ? software.retrying(attempt, inWords(nextAt, now)) : software.retryingSoon;
 
 /** "in 12 min", or "now" once it is due. */
 function inWords(at: string, now: number): string {

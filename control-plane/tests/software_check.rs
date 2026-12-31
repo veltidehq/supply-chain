@@ -8,6 +8,7 @@ use crate::blackbox::{
     TestResult, closed_port,
     database::Store,
     findings::{get, served},
+    license::SCHEMA_URL,
     posture::connection,
     sbom::FakeSyft,
     scan::{FakeGrype, completed_becomes, scan_becomes, served_with_sbom},
@@ -28,6 +29,7 @@ fn counting_syft() -> TestResult<FakeSyft> {
             "source": { "type": "image", "metadata": { "config": config } },
             "artifacts": artifacts,
             "artifactRelationships": relationships,
+            "schema": { "version": "16.1.0", "url": SCHEMA_URL },
         })
     };
     let first = sbom(BUILT, json!([]), json!([]));
@@ -88,23 +90,26 @@ async fn check_again_requeues_and_records_who(superuser: sqlx::PgPool) -> TestRe
     let unknown = "/api/v1/artifacts/00000000-0000-7000-8000-999999999999/checks";
     assert_eq!(server.with_session("POST", unknown, &analyst)?.status, 404);
 
-    // A scan that waits its backoff (on a queue the server does not work) is due now after the check.
+    // A scan and an evaluation that wait their backoff (on a queue the server does not work) are due now after the check.
     query(
         "INSERT INTO river.river_job (args, kind, max_attempts, queue, state, attempt, \
-         attempted_at, scheduled_at) VALUES (jsonb_build_object('artifact_id', $1::text), \
-         'scan.artifact', 32767, 'test', 'retryable', 2, now(), now() + interval '1 hour')",
+         attempted_at, scheduled_at) SELECT jsonb_build_object('artifact_id', $1::text), \
+         kind, 32767, 'test', 'retryable', 2, now(), now() + interval '1 hour' \
+         FROM unnest(ARRAY['scan.artifact', 'license.artifact']) AS kind",
     )
     .bind(&artifact)
     .execute(&mut sql)
     .await?;
     let accepted = server.with_session("POST", &checks, &analyst)?;
     assert_eq!(accepted.status, 202, "{}", accepted.body);
-    let (state, due): (String, bool) = query_as(
-        "SELECT state::text, scheduled_at <= now() FROM river.river_job WHERE queue = 'test'",
+    let due: Vec<(String, String, bool)> = query_as(
+        "SELECT kind, state::text, scheduled_at <= now() FROM river.river_job \
+         WHERE queue = 'test' ORDER BY kind",
     )
-    .fetch_one(&mut sql)
+    .fetch_all(&mut sql)
     .await?;
-    assert_eq!((state.as_str(), due), ("available", true));
+    let now = |kind: &str| (kind.to_owned(), "available".to_owned(), true);
+    assert_eq!(due, [now("license.artifact"), now("scan.artifact")]);
 
     assert!(completed_becomes(&mut sql, 2).await?, "{}", server.log());
     assert_eq!(runs(&syft), 2, "Syft ran again on the done SBOM");

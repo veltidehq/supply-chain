@@ -310,10 +310,13 @@ async fn the_lists_export_every_page_with_their_filters(superuser: PgPool) -> Te
         file["provenance"]["caveats"],
         screen["provenance"]["caveats"]
     );
-    assert_eq!(
-        file["provenance"]["coverage"],
-        screen["provenance"]["coverage"]
-    );
+    // The licences that the screen's posture also counts do not change what the findings say (Story 7.1).
+    let mut coverage = screen["provenance"]["coverage"].clone();
+    let licenses = coverage
+        .as_object_mut()
+        .and_then(|all| all.remove("licenses"));
+    assert!(licenses.is_some(), "{coverage}");
+    assert_eq!(file["provenance"]["coverage"], coverage);
 
     // Each other filter keeps what it keeps on the screen, and not everything.
     let whole = all_pages(&server, &auditor, "/api/v1/findings?")?.len();

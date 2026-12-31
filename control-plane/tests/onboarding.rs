@@ -236,6 +236,17 @@ async fn a_returned_digest_is_present_again(superuser: PgPool) -> TestResult {
         "present, then removed"
     );
     assert_eq!(server.connection(&admin, &id)?["images_found"], 2);
+    // Its scan and its licences side by side; without a stored SBOM both jobs end.
+    for statement in [
+        "SELECT count(*) FROM river.river_job WHERE kind = 'scan.artifact' AND args->>'artifact_id' = $1",
+        "SELECT count(*) FROM river.river_job WHERE kind = 'license.artifact' AND args->>'artifact_id' = $1",
+    ] {
+        assert_eq!(
+            count(&mut sql, statement, &artifact).await?,
+            1,
+            "{statement}"
+        );
+    }
     Ok(())
 }
 

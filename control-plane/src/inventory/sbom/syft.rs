@@ -270,7 +270,7 @@ fn direct_count(ids: &[&str], relationships: &[Relationship]) -> Option<i32> {
 
 /// The package as the database stores it: no NUL byte (Postgres text refuses it), no purl too
 /// long for its index, and no package at all when its name is too long for its index.
-fn storable(package: &Package) -> Option<Package> {
+pub fn storable(package: &Package) -> Option<Package> {
     let clean = |value: &str| value.replace('\0', "");
     let name = clean(&package.name);
     if name.is_empty() || name.len() > INDEXED_LIMIT {

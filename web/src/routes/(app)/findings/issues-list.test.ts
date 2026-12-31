@@ -198,7 +198,11 @@ describe('an empty list', () => {
 			`No findings match “left-pad” with these filters. ${COVERED} Clear search`,
 			'/findings?review=mitigated'
 		],
-		['type=licences', 'Supply Chain does not check licences yet. Show all types', '/findings']
+		[
+			'type=licences',
+			'Supply Chain reads licences, but does not list licence findings yet. Show all types',
+			'/findings'
+		]
 	])('?%s says what was checked and gives a way out', (query, words, href) => {
 		const empty = part(view(query, NONE), 'data-empty', '</div>');
 		expect(text(empty)).toBe(words);

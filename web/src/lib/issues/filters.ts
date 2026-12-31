@@ -152,7 +152,7 @@ export function reviewCount(
 /** The active scope above the list: "312 issues · Not reviewed yet · High". */
 export function scopeWords(total: number, filters: Filters): string {
 	const parts = [reviewWords(filters.review)];
-	// "0 issues" would say that licences were checked.
+	// "0 issues" would say that licences have no findings.
 	if (total > 0 || !onlyLicences(filters)) parts.unshift(issueList.count(total));
 	if (filters.kind) parts.push(issueList.types[filters.kind]);
 	if (filters.group) parts.push(GROUP_WORDS[filters.group]);
@@ -160,13 +160,13 @@ export function scopeWords(total: number, filters: Filters): string {
 	return parts.join(' · ');
 }
 
-/** Whether the filters show only licences, which nothing checks before Epic 7. */
+/** Whether the filters show only licences, which has no findings before Story 7.4. */
 export const onlyLicences = (filters: Filters): boolean =>
 	filters.kind === 'licence' || filters.group === 'licence';
 
-/** The first sentence of an empty list; a zero for licences would claim a check that did not run. */
+/** The first sentence of an empty list; a zero for licences would claim findings that nothing looks for yet. */
 export function emptyWords(filters: Filters): string {
-	if (onlyLicences(filters)) return issueList.licencesNotChecked;
+	if (onlyLicences(filters)) return issueList.licencesNotListed;
 	if (filters.q) return issueList.noMatch(filters.q);
 	const what = issueList.what(filters.kind, filters.group);
 	if (filters.review === 'needs-attention') return issueList.noneNeedAttention(what);

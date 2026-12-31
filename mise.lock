@@ -393,6 +393,53 @@ checksum_source = "mise-versions"
 url = "https://github.com/google/go-containerregistry/releases/download/v0.22.1/go-containerregistry_Windows_x86_64.tar.gz"
 url_api = "https://api.github.com/repos/google/go-containerregistry/releases/assets/543544437"
 
+[[tools."github:anchore/grant"]]
+version = "0.8.1"
+backend = "github:anchore/grant"
+specifiers = ["0.8.1"]
+
+[tools."github:anchore/grant"."platforms.linux-arm64"]
+checksum = "sha256:92c51bdc339d6b9c51215296bc1a365dd981a5af87d6c28c61ec1ea34ccfcf42"
+url = "https://github.com/anchore/grant/releases/download/v0.8.1/grant_0.8.1_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/grant/releases/assets/892336783"
+provenance = "github-attestations"
+
+[tools."github:anchore/grant"."platforms.linux-arm64-musl"]
+checksum = "sha256:92c51bdc339d6b9c51215296bc1a365dd981a5af87d6c28c61ec1ea34ccfcf42"
+url = "https://github.com/anchore/grant/releases/download/v0.8.1/grant_0.8.1_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/grant/releases/assets/892336783"
+provenance = "github-attestations"
+
+[tools."github:anchore/grant"."platforms.linux-x64"]
+checksum = "sha256:8e0818234b7cb37a17ff5a06a1582527c2582869a5fb831ef500dc7e5b318fc1"
+url = "https://github.com/anchore/grant/releases/download/v0.8.1/grant_0.8.1_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/grant/releases/assets/892336785"
+provenance = "github-attestations"
+
+[tools."github:anchore/grant"."platforms.linux-x64-musl"]
+checksum = "sha256:8e0818234b7cb37a17ff5a06a1582527c2582869a5fb831ef500dc7e5b318fc1"
+url = "https://github.com/anchore/grant/releases/download/v0.8.1/grant_0.8.1_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/grant/releases/assets/892336785"
+provenance = "github-attestations"
+
+[tools."github:anchore/grant"."platforms.macos-arm64"]
+checksum = "sha256:d31c8f1096624e3a6a2e5a19e32af69923022fde7fe2ccd8b01a0847f065a5b2"
+url = "https://github.com/anchore/grant/releases/download/v0.8.1/grant_0.8.1_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/grant/releases/assets/892336899"
+provenance = "github-attestations"
+
+[tools."github:anchore/grant"."platforms.macos-x64"]
+checksum = "sha256:2a234d3c65eb89496fe1499ef233878247bdd4061a44e006d3c5a1c0ec35a977"
+url = "https://github.com/anchore/grant/releases/download/v0.8.1/grant_0.8.1_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/grant/releases/assets/892336940"
+provenance = "github-attestations"
+
+[tools."github:anchore/grant"."platforms.windows-x64"]
+checksum = "sha256:c10257ddc8c3ba15900aee760e18ddd1b9ed361fdba125c0c84667d29c8da269"
+url = "https://github.com/anchore/grant/releases/download/v0.8.1/grant_0.8.1_windows_amd64.zip"
+url_api = "https://api.github.com/repos/anchore/grant/releases/assets/892336950"
+provenance = "github-attestations"
+
 [[tools."github:mikefarah/yq"]]
 version = "4.54.3"
 backend = "github:mikefarah/yq"

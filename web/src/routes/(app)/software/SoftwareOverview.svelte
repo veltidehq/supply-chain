@@ -14,6 +14,7 @@
 	import { trail } from '$lib/messages/trail';
 	import { lastDeployedWords, runningPaths } from '$lib/software/deployment';
 	import { endOfLifeCaveat, endOfLifeLines } from '$lib/software/end-of-life';
+	import { licencesLine } from '$lib/software/licences';
 	import { issuesGap, type ArtifactDetail, type FindingList } from '$lib/software/software';
 	import type { AuditEntry } from '$lib/trail/trail';
 	import TrailRows from '$lib/trail/TrailRows.svelte';
@@ -51,6 +52,7 @@
 	const paths = $derived(runningPaths(detail.locations));
 	const endOfLife = $derived(endOfLifeLines(detail.packages));
 	const endOfLifeStale = $derived(endOfLifeCaveat(detail));
+	const licences = $derived(licencesLine(detail, now));
 	const cell = 'px-detail-cell-x py-detail-cell-y';
 	const heading = 'text-17 font-semibold text-text';
 </script>
@@ -80,6 +82,9 @@
 						<p class="mt-1 text-13 text-text-3" data-end-of-life-caveat>{endOfLifeStale}</p>
 					{/if}
 				</div>
+				{#if licences}
+					<p class="mt-1 text-14 break-words text-text-2" data-licences>{licences}</p>
+				{/if}
 			{:else}
 				<p class="mt-2 text-14 text-text-3">{software.notCheckedYet}</p>
 			{/if}

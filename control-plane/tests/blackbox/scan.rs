@@ -13,6 +13,7 @@ use super::{
     database::Store,
     github_ids::GITHUB_READ,
     grype_listing::GrypeListing,
+    license::SCHEMA_URL,
     nanos,
     registry_image::Image,
     registry_stub::RegistryStub,
@@ -27,8 +28,6 @@ pub const DB_SCHEMA: &str = "v6.1.10";
 pub const DB_BUILT: &str = "2026-12-05T06:20:24Z";
 /// The source of a DB row before Story 4.1: the listing URL with the checksum query that Grype reported.
 pub const DB_SOURCE: &str = "https://grype.anchore.io/databases/v6/vulnerability-db_v6.1.10_2026-12-05T00:21:50Z_1796451624.tar.zst?checksum=sha256%3A78c1b988c512d760d6145213c05c28da0d95dca1c90db157dba3991354b56ea8";
-/// A syft-json SBOM with no package: enough for the SBOM job, which stores it as it is.
-const SBOM: &str = r#"{"descriptor": {"name": "syft", "version": "1.57.2"}, "artifacts": []}"#;
 /// What an SBOM holds for the fake Grype to print no match (`clean.json`).
 pub const CLEAN_MARKER: &str = "supply-chain-test-clean";
 /// How long a scan may take, the SBOM before it included.
@@ -245,7 +244,7 @@ impl Drop for FakeGrype {
     }
 }
 
-/// A served control plane whose Syft prints `SBOM` and whose Grype is `grype`, with `env` on top,
+/// A served control plane whose Syft is `syft` and whose Grype is `grype`, with `env` on top,
 /// and one enumerated image; gives the artifact once its SBOM is `done`.
 pub async fn served_with_sbom(
     store: &mut Store,
@@ -274,9 +273,11 @@ pub async fn served_with_sbom(
     Ok((server, registry, artifact))
 }
 
-/// A fake Syft that prints a syft-json SBOM with no package.
+/// A fake Syft that prints a syft-json SBOM with no package: enough for the jobs, which Grant reads too.
 pub fn fake_syft() -> TestResult<FakeSyft> {
-    FakeSyft::new(&format!("echo '{SBOM}'"))
+    let sbom = serde_json::json!({ "descriptor": { "name": "syft", "version": "1.57.2" },
+        "artifacts": [], "schema": { "version": "16.1.0", "url": SCHEMA_URL } });
+    FakeSyft::new(&format!("echo '{sbom}'"))
 }
 
 /// Polls until the artifact's scan row has `status`; false after `SCANS_WITHIN`.

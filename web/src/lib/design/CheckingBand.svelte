@@ -1,4 +1,4 @@
-<!-- Checking band (DESIGN.md checking-band): while software waits its turn or new vulnerability data is applied, determinate progress and an estimate in words; never a spinner or a modal. -->
+<!-- Checking band (DESIGN.md checking-band): while software waits its turn, new vulnerability data is applied or licences are read, determinate progress and an estimate in words; never a spinner or a modal. -->
 <script lang="ts">
 	import { home } from '$lib/messages/home';
 
@@ -8,24 +8,31 @@
 		waiting,
 		percent,
 		estimate,
-		rechecking
+		rechecking,
+		licensing
 	}: {
 		checked: number;
 		total: number;
 		waiting: number;
 		/** Story 4.2: the software a re-evaluation still rechecks; absent when none runs. */
 		rechecking?: number;
+		/** Story 7.1: the software whose licences are still to be read, once nothing else is left; `checked` and `total` then count those. */
+		licensing?: number;
 		/** Rounded down, as the words say it. */
 		percent: number;
 		/** The estimate in words; absent when the server has none. */
 		estimate?: string;
 	} = $props();
 
-	const progress = $derived(home.progress(checked, total, percent));
-	// Software waiting its turn comes first; a re-check alone gets its own words.
-	const heading = $derived(
-		waiting === 0 && rechecking !== undefined ? home.rechecking(rechecking) : home.checking(waiting)
+	const progress = $derived(
+		(licensing === undefined ? home.progress : home.licencesProgress)(checked, total, percent)
 	);
+	// Software waiting its turn comes first; a re-check or licences alone get their own words.
+	const heading = $derived.by(() => {
+		if (licensing !== undefined) return home.readingLicences(licensing);
+		if (waiting === 0 && rechecking !== undefined) return home.rechecking(rechecking);
+		return home.checking(waiting);
+	});
 </script>
 
 <!-- theme.css stops the bar's transition under reduced motion. -->
@@ -38,7 +45,7 @@
 	</p>
 	<div
 		role="progressbar"
-		aria-label={home.checkingProgress}
+		aria-label={licensing === undefined ? home.checkingProgress : home.licencesProgressLabel}
 		aria-valuemin={0}
 		aria-valuemax={total}
 		aria-valuenow={checked}

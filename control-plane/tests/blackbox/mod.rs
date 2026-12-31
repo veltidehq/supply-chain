@@ -38,6 +38,7 @@ pub mod graph;
 pub mod grype_listing;
 pub mod http;
 pub mod idp;
+pub mod license;
 pub mod onboarding;
 pub mod osv;
 pub mod posture;
@@ -198,6 +199,7 @@ impl Settings {
             )
             .env("SUPPLY_CHAIN_MASTER_KEY", &self.master_key)
             .envs(checkpoints::key::harness_env())
+            .envs(license::grant())
             .envs(exports::typst());
         for (name, value) in &self.serve_env {
             match value {

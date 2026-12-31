@@ -4,6 +4,7 @@ mod api;
 pub(crate) mod caveats;
 pub(crate) mod freshness;
 pub(crate) mod issues;
+mod licenses;
 mod runtime;
 mod sources;
 mod store;
@@ -45,7 +46,7 @@ pub enum Error {
     Cvss(serde_json::Error),
 }
 
-/// The gap kinds that come from artifact states, in answer order; `unreachable` follows them.
+/// The gap kinds that come from artifact states, in answer order; `license_failed` and `unreachable` follow them.
 const STATE_GAPS: [(&str, GapKind); 4] = [
     ("waiting", GapKind::Waiting),
     ("failed", GapKind::Failed),
@@ -180,6 +181,7 @@ fn answer(
         waiting,
     );
     coverage.runtime = (facts.runtime.as_ref()).map(|running| runtime::coverage(running, agents));
+    coverage.licenses = facts.licenses.as_ref().map(licenses::Facts::coverage);
     let failure = feeds.failure();
     let db_limit = thresholds.limit("vulnerability_db", air_gapped);
     let mut freshness = vec![
@@ -221,6 +223,9 @@ fn answer(
         gaps.extend(runtime::gaps(running, agents)?);
     }
     let mut sources = sources(facts, current_db)?;
+    if let Some(licenses) = &facts.licenses {
+        sources.extend(licenses.sources()?);
+    }
     for (feed, _) in &checks {
         if let Some(found) = snapshot(facts, *feed) {
             // Every checked artifact's issues join the current snapshot or records when they are read.
@@ -243,8 +248,12 @@ fn answer(
     caveats.extend(facts.graph.caveats());
     let provenance = models::Provenance::new(sources, coverage, freshness, caveats);
     // NOTE: a waiting re-evaluation run keeps the band up until it finishes (R2, NFR8).
-    let mut checking = models::Checking::new(waiting > 0 || facts.reevaluating.is_some());
+    let licensing = facts.licenses.as_ref().map(licenses::Facts::waiting);
+    let licensing = licensing.filter(|waiting| *waiting > 0);
+    let mut checking =
+        models::Checking::new(waiting > 0 || facts.reevaluating.is_some() || licensing.is_some());
     checking.reevaluating = facts.reevaluating;
+    checking.licensing = licensing;
     checking.estimate_seconds = facts
         .estimate_seconds
         .filter(|seconds| checking.active && *seconds > 0.0)
@@ -294,24 +303,15 @@ fn gaps(facts: &Facts, db_present: bool) -> Result<Vec<models::PostureGap>, Erro
                 None => parts.push(part.clone()),
             }
         }
-        let count: i64 = parts.iter().map(|part| part.count).sum();
-        if count == 0 {
+        let Some(mut gap) = gap_of(kind, &parts) else {
             continue;
-        }
-        let mut gap = models::PostureGap::new(kind, count);
-        let top = parts.iter().max_by(|left, right| {
-            left.count
-                .cmp(&right.count)
-                .then(right.url.cmp(&left.url))
-                .then(right.connection_id.cmp(&left.connection_id))
-        });
-        gap.source = top
-            .map(|part| models::GapSource::new(part.connection_id, part.url.clone(), part.count));
+        };
         if kind == GapKind::Unsupported {
             gap.media_types = Some(facts.media_types.clone());
         }
         gaps.push(gap);
     }
+    gaps.extend(facts.licenses.as_ref().and_then(licenses::Facts::gap));
     for failing in &facts.failing {
         let mut gap = models::PostureGap::new(GapKind::Unreachable, failing.count);
         gap.source = Some(models::GapSource::new(
@@ -325,12 +325,33 @@ fn gaps(facts: &Facts, db_present: bool) -> Result<Vec<models::PostureGap>, Erro
     Ok(gaps)
 }
 
+/// The gap of the software in `parts`, one part for each connection; None without software.
+fn gap_of(kind: GapKind, parts: &[GapPart]) -> Option<models::PostureGap> {
+    let top = parts.iter().max_by(|left, right| {
+        left.count
+            .cmp(&right.count)
+            .then(right.url.cmp(&left.url))
+            .then(right.connection_id.cmp(&left.connection_id))
+    })?;
+    let mut gap = models::PostureGap::new(kind, parts.iter().map(|part| part.count).sum());
+    let source = models::GapSource::new(top.connection_id, top.url.clone(), top.count);
+    gap.source = Some(source);
+    Some(gap)
+}
+
 /// The gap an artifact state joins: with a current DB, a `no_database` scan is only waiting its snooze.
 pub(crate) fn gap_state(state: &str, db_present: bool) -> &str {
     match state {
         "no_database" if db_present => "waiting",
         state => state,
     }
+}
+
+fn version_source(version: &store::Version) -> Result<models::ProvenanceSource, Error> {
+    let mut source =
+        models::ProvenanceSource::new(version.name.clone(), version.version.clone(), version.count);
+    source.at = optional_time(version.at_us)?;
+    Ok(source)
 }
 
 /// Each tool and DB version among the checked artifacts; the current DB is marked, and listed when unused.
@@ -340,12 +361,7 @@ fn sources(
 ) -> Result<Vec<models::ProvenanceSource>, Error> {
     let mut sources = Vec::new();
     for version in &facts.versions {
-        let mut source = models::ProvenanceSource::new(
-            version.name.clone(),
-            version.version.clone(),
-            version.count,
-        );
-        source.at = optional_time(version.at_us)?;
+        let mut source = version_source(version)?;
         if version.name == "grype_db" {
             source.current = Some(current_db == Some(version.version.as_str()));
         }

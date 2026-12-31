@@ -33,7 +33,7 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            feeds, archive checksum and safe unpack (Story 2.6), measured digests (Story 2.7);
                            registry/media.rs: OCI artifacts by manifest media type (Story 2.8);
                            software/: `/api/v1/artifacts` list, detail, packages and audit trail, Check
-                           again and the connection retry (Story 2.11); deployment.rs: the digest match of
+                           again and the connection retry (Story 2.11); licenses.rs: the licences of each package (Story 7.1); deployment.rs: the digest match of
                            running rows, Deployed first, copies and locations at query time (Story 3.5)
   grype/                   the patch of the Grype that the image builds from source (Story 4.15)
   src/feeds/               the Grype DB in `<feeds-dir>/grype/<version>/`, recorded once per version; the
@@ -50,6 +50,9 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            their aliases, `scan.completed` (Story 2.4); on a new DB, resolved findings and
                            `scan.reevaluated` (Story 4.2); grype/cvss.rs: each finding's CVSS from the Grype
                            record (Story 4.3)
+  src/license/             the license job beside the scan (Story 7.1): grant.rs: Grant's one fixed call on a stored
+                           SBOM; declared.rs: its licences on each package of the SBOM; declared/expression.rs:
+                           the declared expressions that Grant splits; store.rs: the evaluation, `license.evaluated`, the backfill
   src/enrichment/          KEV and EPSS (Story 4.3): kev.rs and epss.rs fetch and validate each document,
                            update.rs and store.rs activate it as a snapshot with its ledger entry,
                            schedule.rs: the interval (connected mode); issues join it on any alias at read time;
@@ -63,7 +66,8 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            trend from history; issues/: `GET /api/v1/findings`, the finding groups with
                            fleet-wide counts, keyset pages and the issue sentence (Story 2.10); runtime.rs:
                            runtime coverage (clusters by connection, running digests by match), the
-                           `not_reporting` and `unmatched` gaps and their caveats (Story 3.6); issues/given.rs: the
+                           `not_reporting` and `unmatched` gaps and their caveats (Story 3.6); licenses.rs: license
+                           coverage and its gap, only in the posture answer (Story 7.1); issues/given.rs: the
                            finding groups of given keys, for a blast-radius answer (Story 6.2)
   src/graph/               the AGE graph as a projection (Story 6.1): tables.rs: what it must hold, from the
                            relational tables; write.rs, apply.rs: the follower that applies `graph.changes`
@@ -92,7 +96,7 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            as `web/src/lib/messages/`; words/answer.rs: the question and the answer; store.rs: the record, the list
   src/print/               printed reports: the Typst run, the fonts, the shared look `report.typ` and its typed blocks
                            (Story 6.5; evidence packs reuse it, Epic 9)
-  src/tools/               runs pinned CLIs (Syft, Grype, cosign, Typst) with a cleared environment, a timeout,
+  src/tools/               runs pinned CLIs (Syft, Grype, Grant, cosign, Typst) with a cleared environment, a timeout,
                            stderr capture and a run folder; memory.rs: the free memory of the container (Story 6.8)
   src/signing/             cosign `sign-blob` with a key and offline `verify-blob`, with a strict check of
                            the Sigstore bundle file (Story 4.5; checkpoints 4.11, packs 9.4); key.rs: the
@@ -118,6 +122,7 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            `inventory.sbom_match_keys`, `scan.resolved_findings` and the
                            `scan.evaluations` view, Story 4.2), `enrichment` (KEV and EPSS snapshots;
                            with `scan.findings.cvss`, Story 4.3; CVE List and OSV records, Story 4.4),
+                           `license` (evaluations and the licences per package, Story 7.1),
                            `exports` (the insert-only record of each export, Story 6.5),
                            `graph` (the outbox and the state of the AGE graph `supply_chain`, whose labels only
                            a migration can add, Story 6.1)
@@ -140,7 +145,8 @@ web/                       SvelteKit SPA (adapter-static, SSR off), Tailwind v4,
   src/lib/{auth,command,design,messages,theme}/  session and sign-in calls, palette, brand-layer
                            components (design/ExploitedText.svelte, design/TechnicalDetails.svelte: the
                            Actively exploited marker and the technical-details block, Story 4.3;
-                           design/GroupMarker.svelte: the marker of a finding group, Story 6.9), the message
+                           design/GroupMarker.svelte: the marker of a finding group, Story 6.9;
+                           design/LicenceMarker.svelte: a package's licence, Story 7.1), the message
                            catalogue and its copy guard, tokens and fonts
   src/lib/posture/         the posture call, its words and the gap rows that Home and Software share
   src/lib/issues/          the findings call that Home and the Findings badge share, and its words; the review
@@ -155,7 +161,7 @@ web/                       SvelteKit SPA (adapter-static, SSR off), Tailwind v4,
                            one list (Story 6.8); centre.ts: the forms of a node and what a step names, place-map.ts, neighbours.ts, near.svelte.ts: what no answer holds, drawing.ts: the
                            map with its selection and "Came from here", moves.svelte.ts: the moves, the trail and Back,
                            selection.svelte.ts: the rows of the page and the selected one (Story 6.6)
-  src/lib/software/        the Software calls, query keys and the words of its rows and detail
+  src/lib/software/        the Software calls, query keys and the words of its rows and detail (licences.ts, Story 7.1)
   src/lib/clusters/        the agent install block, its one-liner and the rules it shows (agent-rbac.json and
                            agent-install.json, which the chart test compares with the rendered chart)
   src/lib/exports/         the export calls, the Export row of Exposure, Findings and Software, and an export in words

@@ -153,6 +153,14 @@ test('each gap sentence names the count and where, and ends unknown, not absent,
 			'1 waits for vulnerability data, which is not here yet, all in r.example. Their findings are unknown, not absent.'
 		],
 		[
+			{ kind: 'license_failed', count: 3, source: source('https://r.example', 3) },
+			'3 pieces of software have licences that could not be read, all in r.example. Their licences are unknown, not absent.'
+		],
+		[
+			{ kind: 'license_failed', count: 1, source: source('https://r.example', 1) },
+			'1 piece of software has licences that could not be read, all in r.example. Their licences are unknown, not absent.'
+		],
+		[
 			{
 				kind: 'unreachable',
 				count: 5,
@@ -175,6 +183,8 @@ test('each gap sentence names the count and where, and ends unknown, not absent,
 	for (const [gap, sentence] of cases) expect(gapSentence(gap, AS_OF)).toBe(sentence);
 	expect(cases.map(([gap]) => gapHeading(gap))).toEqual([
 		...Array(4).fill('Not checked yet'),
+		'Licences not read',
+		'Licences not read',
 		'Can’t be updated right now',
 		'Can’t be updated right now'
 	]);
@@ -183,6 +193,8 @@ test('each gap sentence names the count and where, and ends unknown, not absent,
 		'software',
 		'software',
 		'sources',
+		'software',
+		'software',
 		'connections',
 		'connections'
 	]);

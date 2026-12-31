@@ -135,7 +135,7 @@ the control plane reports ready (`GET /api/v1/readyz`) only after it has finishe
 | `control-plane.feeds.bundle.trustedPublicKeys` | `[]` | PEM public keys (cosign ECDSA P-256) that an offline feed bundle import trusts; empty refuses every import. Remove a key to stop trusting it. An entry that is no such key refuses the start. Apart from `signing.previousPublicKeys`. See "Offline feed bundles". |
 | `control-plane.signatures.trustedSigners` | `[]` | The signers whose artifact signatures Supply Chain trusts: `{kind: key, publicKey: <PEM>}` (ECDSA P-256) or `{kind: keyless, issuer: <OIDC issuer>, subject: <certificate subject>}`, exact strings. Not empty: this list is the signature policy, Settings → Policy is read-only, and a changed list is a new policy version at start. Empty: admins set the signers in Settings → Policy, and until then no signature is checked; a list that was set and is then emptied becomes a new empty version at start, so its signers are no longer trusted. An entry that is not valid refuses the start. See "Artifact signatures". |
 | `control-plane.signatures.trustedRoot` | `""` | A Sigstore `trusted_root.json` (its text: `--set-file control-plane.signatures.trustedRoot=trusted_root.json`) that replaces the built-in public-good root, for a private Sigstore or a newer root. Empty: the built-in root. Text that is not JSON, or JSON without the trusted root `mediaType`, refuses the start. |
-| `control-plane.resources` | requests `100m`/`128Mi`/`12Gi` ephemeral storage, limits `4` CPU/`5Gi` | The control-plane container; Syft and Grype run inside it and share its CPU and memory. For about 3,000 images set the limits to `8` CPU/`10Gi` (see "Vulnerability scanning", "Size"). The Pod stays `Pending` until a node has `12Gi` of ephemeral storage to allocate (two Grype DBs and a staging import). |
+| `control-plane.resources` | requests `100m`/`128Mi`/`12Gi` ephemeral storage, limits `4` CPU/`5Gi` | The control-plane container; Syft, Grype and Grant run inside it and share its CPU and memory. For about 3,000 images set the limits to `8` CPU/`10Gi` (see "Vulnerability scanning", "Size"). The Pod stays `Pending` until a node has `12Gi` of ephemeral storage to allocate (two Grype DBs and a staging import). |
 | `postgres-age.persistence.size` | `20Gi` | Bundled Postgres volume. |
 | `postgres-age.persistence.storageClass` | `""` | Empty: the cluster default StorageClass. |
 | `seaweedfs.persistence.size` | `50Gi` | Bundled SeaweedFS volume. |
@@ -454,6 +454,19 @@ elsewhere is accepted.
   about 300 KiB, so about 0.9 GB for 3,000 images: size `seaweedfs.persistence.size` for the updates you keep.
 - A failed scan marks the image `scan_failed` with the reason and retries after 1 min, doubling to
   at most 1 h; an earlier finished scan and its findings stay.
+
+### Licences
+
+The control plane reads the licences of each stored SBOM with the pinned Grant of its image (0.8.1,
+checked against its published SHA-256), beside the scan. Grant needs no network and pulls no image.
+
+- **Backlog:** one Grant run at a time (about 1.6 s, and up to 250 MB of memory for an SBOM of up to about
+  600 packages; 430 MB for 20,000). 3,000 stored SBOMs take about 80 min. At a start, each stored SBOM without an evaluation is queued behind new software; the
+  Checking band shows how many wait.
+- A failed evaluation shows its reason on the software and counts as a coverage gap, never as "no
+  licence"; it retries after 1 min, doubling to at most 1 h. The findings of that software stay.
+- **Size:** each evaluation stores Grant's output in the object store, about 0.9 MB for an image on average
+  (at most 2.3 MB in 13 images), so about 2.6 GB for 3,000 images. Check again stores a new one.
 
 ### Offline feed bundles
 

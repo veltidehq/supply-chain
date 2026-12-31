@@ -230,6 +230,10 @@ pub fn caveats(
                 let have = if count == 1 { "has" } else { "have" };
                 format!("{} {have} a failed SBOM or scan.", pieces(count))
             }
+            GapKind::LicenseFailed => {
+                let have = if count == 1 { "has" } else { "have" };
+                format!("{} {have} a failed license evaluation.", pieces(count))
+            }
             GapKind::Unsupported => format!(
                 "{} {} of a type that Syft cannot catalogue.",
                 pieces(count),

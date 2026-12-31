@@ -303,7 +303,7 @@ describe('the Packages cell end-of-life line (Story 4.9)', () => {
 	])('%o reads "%s"', (counts, words) => {
 		const body = cell({ count: 214, direct: 37, indirect: 177, ...counts });
 		expect(packagesCell(body)).toBe(
-			`Packages 214 packages · SBOM Direct 37 · Indirect 177 ${words}`
+			`Packages 214 packages · SBOM Direct 37 · Indirect 177 ${words} All licences are fine to use.`
 		);
 		expect(section(body, 'data-end-of-life').split('</div>')[0]).not.toMatch(SEVERITY);
 	});
@@ -316,7 +316,7 @@ describe('the Packages cell end-of-life line (Story 4.9)', () => {
 			{ feed: 'end_of_life', stale: true, as_of: '2026-12-04T12:00:00Z', caveat }
 		]);
 		expect(packagesCell(stale)).toBe(
-			`Packages 214 packages · SBOM 2 packages are past their end of life. ${caveat}`
+			`Packages 214 packages · SBOM 2 packages are past their end of life. ${caveat} All licences are fine to use.`
 		);
 		expect(stale).toContain('data-end-of-life-caveat');
 		const fresh = cell(counts, [{ feed: 'end_of_life', stale: false, as_of: AS_OF }]);

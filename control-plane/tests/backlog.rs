@@ -54,6 +54,7 @@ async fn an_idle_pipeline_has_zero_backlog(superuser: PgPool) -> TestResult {
             ("enumeration".to_owned(), 0, 0, 0, 0, None, zero),
             ("sbom".to_owned(), 0, 0, 0, 0, zero, zero),
             ("scan".to_owned(), 0, 0, 0, 0, zero, zero),
+            ("license".to_owned(), 0, 0, 0, 0, zero, zero),
         ]
     );
     Ok(())
@@ -81,6 +82,10 @@ async fn the_backlog_counts_jobs_per_stage_and_estimates_completion(
         ("scan.artifact", "available", 2, None, None),
         ("scan.artifact", "retryable", 1, Some(2), None),
         ("scan.artifact", "completed", 3, Some(15), Some(1)),
+        ("license.artifact", "available", 7, None, None),
+        ("license.artifact", "running", 1, Some(1), None),
+        ("license.artifact", "retryable", 2, Some(2), None),
+        ("license.artifact", "completed", 4, Some(15), Some(1)),
         ("other.kind", "available", 4, None, None),
     ] {
         jobs(&mut sql, kind, state, count, attempted, finalized).await?;
@@ -89,13 +94,15 @@ async fn the_backlog_counts_jobs_per_stage_and_estimates_completion(
     // As the application login, which alone may run it.
     let mut app = store.database.application().await?;
     let rows = backlog(&mut app).await?;
-    // sbom: 4 left at 4 per 15 min is 15 min; scan: 2 + 4 SBOMs left at 3 per 15 min is 30 min.
+    // sbom: 4 left at 4 per 15 min is 15 min; scan: 2 + 4 SBOMs left at 3 per 15 min is 30 min;
+    // license: 8 + 4 SBOMs left at 4 per 15 min is 45 min, the longest of the three.
     assert_eq!(
         rows,
         [
-            ("enumeration".to_owned(), 1, 0, 0, 1, None, Some(1800.0)),
-            ("sbom".to_owned(), 3, 1, 2, 4, Some(900.0), Some(1800.0)),
-            ("scan".to_owned(), 2, 0, 1, 3, Some(1800.0), Some(1800.0)),
+            ("enumeration".to_owned(), 1, 0, 0, 1, None, Some(2700.0)),
+            ("sbom".to_owned(), 3, 1, 2, 4, Some(900.0), Some(2700.0)),
+            ("scan".to_owned(), 2, 0, 1, 3, Some(1800.0), Some(2700.0)),
+            ("license".to_owned(), 7, 1, 2, 4, Some(2700.0), Some(2700.0)),
         ]
     );
 
@@ -106,7 +113,15 @@ async fn the_backlog_counts_jobs_per_stage_and_estimates_completion(
     let rows = backlog(&mut app).await?;
     let estimates: Vec<(Option<f64>, Option<f64>)> =
         rows.iter().map(|row| (row.5, row.6)).collect();
-    assert_eq!(estimates, [(None, None), (Some(900.0), None), (None, None)]);
+    assert_eq!(
+        estimates,
+        [
+            (None, None),
+            (Some(900.0), None),
+            (None, None),
+            (Some(2700.0), None)
+        ]
+    );
 
     let public: bool =
         query_scalar("SELECT has_function_privilege('public', 'scan.backlog()', 'EXECUTE')")

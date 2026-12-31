@@ -20,9 +20,10 @@ pub const VERSION: &str = "coalesce(a.version, (SELECT min(tag) FROM unnest(a.ta
 pub fn listed(stale_after: Duration) -> String {
     format!(
         "{SCOPE}, {}, listed AS (SELECT s.id, a.repository AS name, {VERSION} AS version, a.digest, a.artifact_type, c.kind, c.id AS connection_id, c.url, s.state, \
-         sb.package_count, {COLUMNS} FROM scope s JOIN inventory.artifacts a ON a.id = s.id \
+         sb.package_count, coalesce(e.status = 'failed', false) AS license_failed, {COLUMNS} FROM scope s JOIN inventory.artifacts a ON a.id = s.id \
          JOIN inventory.connections c ON c.id = s.connection_id \
-         LEFT JOIN inventory.sboms sb ON sb.artifact_id = s.id AND sb.status = 'done' {}) ",
+         LEFT JOIN inventory.sboms sb ON sb.artifact_id = s.id AND sb.status = 'done' \
+         LEFT JOIN license.evaluations e ON e.artifact_id = s.id AND e.sbom_digest = sb.sbom_digest {}) ",
         runtime(stale_after),
         joined(),
     )
@@ -50,6 +51,8 @@ pub struct Row {
     pub url: String,
     pub state: String,
     pub package_count: Option<i32>,
+    /// The licences of its stored SBOM could not be read (Story 7.1).
+    pub license_failed: bool,
     pub issues: i64,
     #[sqlx(flatten)]
     pub runs: Runs,
@@ -201,6 +204,8 @@ pub struct Job {
 
 pub const SBOM_JOB: &str = "inventory.sbom";
 pub const SCAN_JOB: &str = "scan.artifact";
+/// Not among `jobs`: reading licences is no step of a check.
+pub const LICENSE_JOB: &str = "license.artifact";
 
 /// The open SBOM and scan jobs of `ids`, in one query per page.
 pub async fn jobs(connection: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<Job>, Error> {

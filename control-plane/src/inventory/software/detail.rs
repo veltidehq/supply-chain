@@ -9,7 +9,7 @@ use supply_chain_httpapi::models::{self, ArtifactState};
 use super::{
     at,
     deployment::Location,
-    posture_error,
+    licenses, posture_error,
     row::{item, state},
     store::{Detail, Job, SBOM_JOB, SCAN_JOB},
 };
@@ -32,6 +32,8 @@ pub struct Facts<'a> {
     pub end_of_life: EndOfLife,
     /// The Signed result (Story 4.10, D2).
     pub signature: models::ArtifactSignature,
+    /// Whether the licences are read (Story 7.1); never a part of the state.
+    pub licenses: models::ArtifactLicenses,
 }
 
 /// The end-of-life counts, source and freshness entry (Story 4.9).
@@ -73,6 +75,7 @@ pub fn answer(
         end_of_life.freshness.clone(),
     ];
     let mut sources = sources(&found, state, facts.current_db)?;
+    sources.extend(licenses::source(&facts.licenses));
     sources.extend(end_of_life.source.clone());
     let mut caveats = found.caveats.clone().unwrap_or_default();
     if end_of_life.counts.is_some() {
@@ -104,6 +107,7 @@ pub fn answer(
         points,
         provenance,
         facts.signature.clone(),
+        facts.licenses.clone(),
     );
     detail.version = listed.version;
     detail.step = listed.step;

@@ -725,6 +725,11 @@ pub struct Artifact {
     #[serde(skip_serializing_if="Option::is_none")]
     pub package_count: Option<i64>,
 
+    /// True when Grant could not read the licences of its stored SBOM (the gap `license_failed`); else absent. The software list and its export have it, a blast-radius answer does not.
+    #[serde(rename = "license_failed")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub license_failed: Option<bool>,
+
     #[serde(rename = "deployment")]
           #[validate(nested)]
     #[serde(skip_serializing_if="Option::is_none")]
@@ -747,6 +752,7 @@ impl Artifact {
  step: None,
  issues: None,
  package_count: None,
+ license_failed: None,
  deployment: None,
         }
     }
@@ -796,6 +802,14 @@ impl std::fmt::Display for Artifact {
                 ].join(",")
             }),
 
+
+            self.license_failed.as_ref().map(|license_failed| {
+                [
+                    "license_failed".to_string(),
+                    license_failed.to_string(),
+                ].join(",")
+            }),
+
             // Skipping deployment in query parameter serialization
 
         ];
@@ -824,6 +838,7 @@ impl std::str::FromStr for Artifact {
             pub step: Vec<models::ArtifactStep>,
             pub issues: Vec<i64>,
             pub package_count: Vec<i64>,
+            pub license_failed: Vec<bool>,
             pub deployment: Vec<models::ArtifactDeployment>,
         }
 
@@ -861,6 +876,8 @@ impl std::str::FromStr for Artifact {
                     #[allow(clippy::redundant_clone)]
                     "package_count" => intermediate_rep.package_count.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
+                    "license_failed" => intermediate_rep.license_failed.push(<bool as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
                     "deployment" => intermediate_rep.deployment.push(<models::ArtifactDeployment as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     _ => return std::result::Result::Err("Unexpected key while parsing Artifact".to_string())
                 }
@@ -881,6 +898,7 @@ impl std::str::FromStr for Artifact {
             step: intermediate_rep.step.into_iter().next(),
             issues: intermediate_rep.issues.into_iter().next(),
             package_count: intermediate_rep.package_count.into_iter().next(),
+            license_failed: intermediate_rep.license_failed.into_iter().next(),
             deployment: intermediate_rep.deployment.into_iter().next(),
         })
     }
@@ -1187,13 +1205,17 @@ pub struct ArtifactDetail {
           #[validate(nested)]
     pub signature: models::ArtifactSignature,
 
+    #[serde(rename = "licenses")]
+          #[validate(nested)]
+    pub licenses: models::ArtifactLicenses,
+
 }
 
 
 
 impl ArtifactDetail {
     #[allow(clippy::new_without_default, clippy::too_many_arguments)]
-    pub fn new(id: uuid::Uuid, name: String, r_type: models::ArtifactType, source: models::ArtifactSource, state: models::ArtifactState, digest: String, tags: Vec<String>, packages: models::ArtifactPackageCounts, issues_trend: Vec<models::TrendPoint>, provenance: models::Provenance, signature: models::ArtifactSignature, ) -> ArtifactDetail {
+    pub fn new(id: uuid::Uuid, name: String, r_type: models::ArtifactType, source: models::ArtifactSource, state: models::ArtifactState, digest: String, tags: Vec<String>, packages: models::ArtifactPackageCounts, issues_trend: Vec<models::TrendPoint>, provenance: models::Provenance, signature: models::ArtifactSignature, licenses: models::ArtifactLicenses, ) -> ArtifactDetail {
         ArtifactDetail {
  id,
  name,
@@ -1215,6 +1237,7 @@ impl ArtifactDetail {
  deployment: None,
  locations: None,
  signature,
+ licenses,
         }
     }
 }
@@ -1289,6 +1312,8 @@ impl std::fmt::Display for ArtifactDetail {
 
             // Skipping signature in query parameter serialization
 
+            // Skipping licenses in query parameter serialization
+
         ];
 
         write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
@@ -1326,6 +1351,7 @@ impl std::str::FromStr for ArtifactDetail {
             pub deployment: Vec<models::ArtifactDeployment>,
             pub locations: Vec<Vec<models::RunningLocation>>,
             pub signature: Vec<models::ArtifactSignature>,
+            pub licenses: Vec<models::ArtifactLicenses>,
         }
 
         let mut intermediate_rep = IntermediateRep::default();
@@ -1380,6 +1406,8 @@ impl std::str::FromStr for ArtifactDetail {
                     "locations" => return std::result::Result::Err("Parsing a container in this style is not supported in ArtifactDetail".to_string()),
                     #[allow(clippy::redundant_clone)]
                     "signature" => intermediate_rep.signature.push(<models::ArtifactSignature as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "licenses" => intermediate_rep.licenses.push(<models::ArtifactLicenses as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     _ => return std::result::Result::Err("Unexpected key while parsing ArtifactDetail".to_string())
                 }
             }
@@ -1410,6 +1438,7 @@ impl std::str::FromStr for ArtifactDetail {
             deployment: intermediate_rep.deployment.into_iter().next(),
             locations: intermediate_rep.locations.into_iter().next(),
             signature: intermediate_rep.signature.into_iter().next().ok_or_else(|| "signature missing in ArtifactDetail".to_string())?,
+            licenses: intermediate_rep.licenses.into_iter().next().ok_or_else(|| "licenses missing in ArtifactDetail".to_string())?,
         })
     }
 }
@@ -1619,6 +1648,230 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<ArtifactFail
 
 
 
+/// Whether Grant read the licences of the stored SBOM. `checked`; `waiting`: not yet for this SBOM; `failed`: it could not (`reason`), so its licences are unknown, not absent; `not_checked`: no stored SBOM. It never changes the state of the software.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct ArtifactLicenses {
+    /// Note: inline enums are not fully supported by openapi-generator
+    #[serde(rename = "state")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub state: String,
+
+    /// With `checked`, the distinct packages (as the packages list) without a licence or with one that is not in the SPDX list.
+    #[serde(rename = "unknown")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub unknown: Option<i64>,
+
+    #[serde(rename = "grant_version")]
+          #[validate(custom(function = "check_xss_string"))]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub grant_version: Option<String>,
+
+    #[serde(rename = "evaluated_at")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub evaluated_at: Option<jiff::Timestamp>,
+
+    #[serde(rename = "reason")]
+          #[validate(custom(function = "check_xss_string"))]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub reason: Option<String>,
+
+    /// When this reason first showed.
+    #[serde(rename = "failed_at")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub failed_at: Option<jiff::Timestamp>,
+
+    /// With `failed`, the attempts so far, while the job retries.
+    #[serde(rename = "attempt")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub attempt: Option<i64>,
+
+    #[serde(rename = "next_attempt_at")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub next_attempt_at: Option<jiff::Timestamp>,
+
+}
+
+
+
+impl ArtifactLicenses {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(state: String, ) -> ArtifactLicenses {
+        ArtifactLicenses {
+ state,
+ unknown: None,
+ grant_version: None,
+ evaluated_at: None,
+ reason: None,
+ failed_at: None,
+ attempt: None,
+ next_attempt_at: None,
+        }
+    }
+}
+
+/// Converts the ArtifactLicenses value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for ArtifactLicenses {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+
+            Some("state".to_string()),
+            Some(self.state.to_string()),
+
+
+            self.unknown.as_ref().map(|unknown| {
+                [
+                    "unknown".to_string(),
+                    unknown.to_string(),
+                ].join(",")
+            }),
+
+
+            self.grant_version.as_ref().map(|grant_version| {
+                [
+                    "grant_version".to_string(),
+                    grant_version.to_string(),
+                ].join(",")
+            }),
+
+            // Skipping evaluated_at in query parameter serialization
+
+
+            self.reason.as_ref().map(|reason| {
+                [
+                    "reason".to_string(),
+                    reason.to_string(),
+                ].join(",")
+            }),
+
+            // Skipping failed_at in query parameter serialization
+
+
+            self.attempt.as_ref().map(|attempt| {
+                [
+                    "attempt".to_string(),
+                    attempt.to_string(),
+                ].join(",")
+            }),
+
+            // Skipping next_attempt_at in query parameter serialization
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a ArtifactLicenses value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for ArtifactLicenses {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub state: Vec<String>,
+            pub unknown: Vec<i64>,
+            pub grant_version: Vec<String>,
+            pub evaluated_at: Vec<jiff::Timestamp>,
+            pub reason: Vec<String>,
+            pub failed_at: Vec<jiff::Timestamp>,
+            pub attempt: Vec<i64>,
+            pub next_attempt_at: Vec<jiff::Timestamp>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing ArtifactLicenses".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "state" => intermediate_rep.state.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "unknown" => intermediate_rep.unknown.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "grant_version" => intermediate_rep.grant_version.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "evaluated_at" => intermediate_rep.evaluated_at.push(<jiff::Timestamp as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "reason" => intermediate_rep.reason.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "failed_at" => intermediate_rep.failed_at.push(<jiff::Timestamp as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "attempt" => intermediate_rep.attempt.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "next_attempt_at" => intermediate_rep.next_attempt_at.push(<jiff::Timestamp as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing ArtifactLicenses".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(ArtifactLicenses {
+            state: intermediate_rep.state.into_iter().next().ok_or_else(|| "state missing in ArtifactLicenses".to_string())?,
+            unknown: intermediate_rep.unknown.into_iter().next(),
+            grant_version: intermediate_rep.grant_version.into_iter().next(),
+            evaluated_at: intermediate_rep.evaluated_at.into_iter().next(),
+            reason: intermediate_rep.reason.into_iter().next(),
+            failed_at: intermediate_rep.failed_at.into_iter().next(),
+            attempt: intermediate_rep.attempt.into_iter().next(),
+            next_attempt_at: intermediate_rep.next_attempt_at.into_iter().next(),
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<ArtifactLicenses> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<ArtifactLicenses>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<ArtifactLicenses>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for ArtifactLicenses - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<ArtifactLicenses> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <ArtifactLicenses as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into ArtifactLicenses - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
 /// One page of software; after any cluster agent has reported, deployed software comes first and `deployment` holds the fleet counts.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
 #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
@@ -1756,7 +2009,7 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<ArtifactList
 
 
 
-/// One package of a stored SBOM, with its end-of-life status at read time.
+/// One package of a stored SBOM, with its end-of-life status at read time and its licences.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
 #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
 pub struct ArtifactPackage {
@@ -1782,6 +2035,12 @@ pub struct ArtifactPackage {
           #[validate(nested)]
     pub end_of_life: models::PackageEndOfLife,
 
+    /// Sorted. Absent until Grant has read the stored SBOM (`ArtifactDetail.licenses`); empty when the package has no licence.
+    #[serde(rename = "licenses")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub licenses: Option<Vec<models::PackageLicense>>,
+
 }
 
 
@@ -1795,6 +2054,7 @@ impl ArtifactPackage {
  r_type,
  purl: None,
  end_of_life,
+ licenses: None,
         }
     }
 }
@@ -1827,6 +2087,8 @@ impl std::fmt::Display for ArtifactPackage {
 
             // Skipping end_of_life in query parameter serialization
 
+            // Skipping licenses in query parameter serialization
+
         ];
 
         write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
@@ -1849,6 +2111,7 @@ impl std::str::FromStr for ArtifactPackage {
             pub r_type: Vec<String>,
             pub purl: Vec<String>,
             pub end_of_life: Vec<models::PackageEndOfLife>,
+            pub licenses: Vec<Vec<models::PackageLicense>>,
         }
 
         let mut intermediate_rep = IntermediateRep::default();
@@ -1876,6 +2139,7 @@ impl std::str::FromStr for ArtifactPackage {
                     "purl" => intermediate_rep.purl.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
                     "end_of_life" => intermediate_rep.end_of_life.push(<models::PackageEndOfLife as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    "licenses" => return std::result::Result::Err("Parsing a container in this style is not supported in ArtifactPackage".to_string()),
                     _ => return std::result::Result::Err("Unexpected key while parsing ArtifactPackage".to_string())
                 }
             }
@@ -1891,6 +2155,7 @@ impl std::str::FromStr for ArtifactPackage {
             r_type: intermediate_rep.r_type.into_iter().next().ok_or_else(|| "type missing in ArtifactPackage".to_string())?,
             purl: intermediate_rep.purl.into_iter().next(),
             end_of_life: intermediate_rep.end_of_life.into_iter().next().ok_or_else(|| "end_of_life missing in ArtifactPackage".to_string())?,
+            licenses: intermediate_rep.licenses.into_iter().next(),
         })
     }
 }
@@ -6522,7 +6787,7 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BrokenEntry>
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
 #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
 pub struct Checking {
-    /// True while any artifact in scope is waiting (`provenance.coverage.waiting` above 0) or a re-evaluation run waits (`reevaluating` present).
+    /// True while any artifact in scope is waiting (`provenance.coverage.waiting` above 0), a re-evaluation run waits (`reevaluating` present) or licences wait (`licensing` present).
     #[serde(rename = "active")]
     pub active: bool,
 
@@ -6536,6 +6801,11 @@ pub struct Checking {
     #[serde(skip_serializing_if="Option::is_none")]
     pub reevaluating: Option<i64>,
 
+    /// The software whose stored SBOM waits for its license evaluation (`provenance.coverage.licenses.waiting`). Absent when none waits.
+    #[serde(rename = "licensing")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub licensing: Option<i64>,
+
 }
 
 
@@ -6547,6 +6817,7 @@ impl Checking {
  active,
  estimate_seconds: None,
  reevaluating: None,
+ licensing: None,
         }
     }
 }
@@ -6577,6 +6848,14 @@ impl std::fmt::Display for Checking {
                 ].join(",")
             }),
 
+
+            self.licensing.as_ref().map(|licensing| {
+                [
+                    "licensing".to_string(),
+                    licensing.to_string(),
+                ].join(",")
+            }),
+
         ];
 
         write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
@@ -6597,6 +6876,7 @@ impl std::str::FromStr for Checking {
             pub active: Vec<bool>,
             pub estimate_seconds: Vec<i64>,
             pub reevaluating: Vec<i64>,
+            pub licensing: Vec<i64>,
         }
 
         let mut intermediate_rep = IntermediateRep::default();
@@ -6620,6 +6900,8 @@ impl std::str::FromStr for Checking {
                     "estimate_seconds" => intermediate_rep.estimate_seconds.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
                     "reevaluating" => intermediate_rep.reevaluating.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "licensing" => intermediate_rep.licensing.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     _ => return std::result::Result::Err("Unexpected key while parsing Checking".to_string())
                 }
             }
@@ -6633,6 +6915,7 @@ impl std::str::FromStr for Checking {
             active: intermediate_rep.active.into_iter().next().ok_or_else(|| "active missing in Checking".to_string())?,
             estimate_seconds: intermediate_rep.estimate_seconds.into_iter().next(),
             reevaluating: intermediate_rep.reevaluating.into_iter().next(),
+            licensing: intermediate_rep.licensing.into_iter().next(),
         })
     }
 }
@@ -8625,7 +8908,7 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<ConnectionTe
 
 
 
-/// The artifacts in scope by state; `sbomd` counts those with a stored SBOM. `runtime` is present after any cluster agent has reported.
+/// The artifacts in scope by state; `sbomd` counts those with a stored SBOM. `runtime` is present after any cluster agent has reported. `licenses` is present only in the posture answer.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
 #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
 pub struct Coverage {
@@ -8655,6 +8938,11 @@ pub struct Coverage {
     #[serde(skip_serializing_if="Option::is_none")]
     pub runtime: Option<models::RuntimeCoverage>,
 
+    #[serde(rename = "licenses")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub licenses: Option<models::LicenseCoverage>,
+
 }
 
 
@@ -8671,6 +8959,7 @@ impl Coverage {
  no_database,
  waiting,
  runtime: None,
+ licenses: None,
         }
     }
 }
@@ -8711,6 +9000,8 @@ impl std::fmt::Display for Coverage {
 
             // Skipping runtime in query parameter serialization
 
+            // Skipping licenses in query parameter serialization
+
         ];
 
         write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
@@ -8736,6 +9027,7 @@ impl std::str::FromStr for Coverage {
             pub no_database: Vec<i64>,
             pub waiting: Vec<i64>,
             pub runtime: Vec<models::RuntimeCoverage>,
+            pub licenses: Vec<models::LicenseCoverage>,
         }
 
         let mut intermediate_rep = IntermediateRep::default();
@@ -8769,6 +9061,8 @@ impl std::str::FromStr for Coverage {
                     "waiting" => intermediate_rep.waiting.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
                     "runtime" => intermediate_rep.runtime.push(<models::RuntimeCoverage as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "licenses" => intermediate_rep.licenses.push(<models::LicenseCoverage as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     _ => return std::result::Result::Err("Unexpected key while parsing Coverage".to_string())
                 }
             }
@@ -8787,6 +9081,7 @@ impl std::str::FromStr for Coverage {
             no_database: intermediate_rep.no_database.into_iter().next().ok_or_else(|| "no_database missing in Coverage".to_string())?,
             waiting: intermediate_rep.waiting.into_iter().next().ok_or_else(|| "waiting missing in Coverage".to_string())?,
             runtime: intermediate_rep.runtime.into_iter().next(),
+            licenses: intermediate_rep.licenses.into_iter().next(),
         })
     }
 }
@@ -14552,7 +14847,7 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<GapCluster> 
 
 
 
-/// Why software is not checked: `waiting` its turn, `failed` (SBOM or scan), `unsupported` (a type Syft cannot catalogue), `no_database` (no vulnerability DB), `unreachable` (a failing connection). `feed_missing`: a feed that was never loaded (`feed` names it; `count` is 0); no `vulnerability_db` one while `no_database` is present, and air-gapped before the first bundle import only `bundle`. After any cluster agent has reported: `not_reporting` (an enrolled cluster that is `stale` or `disconnected`) and `unmatched` (running image digests that match no image in scope).
+/// Why software is not checked: `waiting` its turn, `failed` (SBOM or scan), `unsupported` (a type Syft cannot catalogue), `no_database` (no vulnerability DB), `unreachable` (a failing connection). `license_failed`: the licences of its stored SBOM could not be read; it is no state, so this software can also be checked or in another gap. `feed_missing`: a feed that was never loaded (`feed` names it; `count` is 0); no `vulnerability_db` one while `no_database` is present, and air-gapped before the first bundle import only `bundle`. After any cluster agent has reported: `not_reporting` (an enrolled cluster that is `stale` or `disconnected`) and `unmatched` (running image digests that match no image in scope).
 /// Enumeration of values.
 /// Since this enum's variants do not hold data, we can easily define them as `#[repr(C)]`
 /// which helps with FFI.
@@ -14569,6 +14864,8 @@ pub enum GapKind {
     Unsupported,
     #[serde(rename = "no_database")]
     NoDatabase,
+    #[serde(rename = "license_failed")]
+    LicenseFailed,
     #[serde(rename = "feed_missing")]
     FeedMissing,
     #[serde(rename = "unreachable")]
@@ -14593,6 +14890,7 @@ impl std::fmt::Display for GapKind {
             GapKind::Failed => write!(f, "failed"),
             GapKind::Unsupported => write!(f, "unsupported"),
             GapKind::NoDatabase => write!(f, "no_database"),
+            GapKind::LicenseFailed => write!(f, "license_failed"),
             GapKind::FeedMissing => write!(f, "feed_missing"),
             GapKind::Unreachable => write!(f, "unreachable"),
             GapKind::NotReporting => write!(f, "not_reporting"),
@@ -14610,6 +14908,7 @@ impl std::str::FromStr for GapKind {
             "failed" => std::result::Result::Ok(GapKind::Failed),
             "unsupported" => std::result::Result::Ok(GapKind::Unsupported),
             "no_database" => std::result::Result::Ok(GapKind::NoDatabase),
+            "license_failed" => std::result::Result::Ok(GapKind::LicenseFailed),
             "feed_missing" => std::result::Result::Ok(GapKind::FeedMissing),
             "unreachable" => std::result::Result::Ok(GapKind::Unreachable),
             "not_reporting" => std::result::Result::Ok(GapKind::NotReporting),
@@ -16159,6 +16458,146 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<LatestCheckp
 
 
 
+/// The license evaluation of the artifacts in scope with a stored SBOM (`sbomd` = `evaluated` + `failed` + `waiting`). An evaluation counts only for the SBOM that is stored now.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct LicenseCoverage {
+    #[serde(rename = "evaluated")]
+    pub evaluated: i64,
+
+    #[serde(rename = "failed")]
+    pub failed: i64,
+
+    #[serde(rename = "waiting")]
+    pub waiting: i64,
+
+}
+
+
+
+impl LicenseCoverage {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(evaluated: i64, failed: i64, waiting: i64, ) -> LicenseCoverage {
+        LicenseCoverage {
+ evaluated,
+ failed,
+ waiting,
+        }
+    }
+}
+
+/// Converts the LicenseCoverage value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for LicenseCoverage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+
+            Some("evaluated".to_string()),
+            Some(self.evaluated.to_string()),
+
+
+            Some("failed".to_string()),
+            Some(self.failed.to_string()),
+
+
+            Some("waiting".to_string()),
+            Some(self.waiting.to_string()),
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a LicenseCoverage value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for LicenseCoverage {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub evaluated: Vec<i64>,
+            pub failed: Vec<i64>,
+            pub waiting: Vec<i64>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing LicenseCoverage".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "evaluated" => intermediate_rep.evaluated.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "failed" => intermediate_rep.failed.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "waiting" => intermediate_rep.waiting.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing LicenseCoverage".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(LicenseCoverage {
+            evaluated: intermediate_rep.evaluated.into_iter().next().ok_or_else(|| "evaluated missing in LicenseCoverage".to_string())?,
+            failed: intermediate_rep.failed.into_iter().next().ok_or_else(|| "failed missing in LicenseCoverage".to_string())?,
+            waiting: intermediate_rep.waiting.into_iter().next().ok_or_else(|| "waiting missing in LicenseCoverage".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<LicenseCoverage> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<LicenseCoverage>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<LicenseCoverage>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for LicenseCoverage - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<LicenseCoverage> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <LicenseCoverage as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into LicenseCoverage - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
 /// The finding group counts beside the filters, each over the filters it names.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
 #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
@@ -17654,6 +18093,137 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<PackageEndOf
 
 
 
+/// A licence of a package as its SBOM declares it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct PackageLicense {
+    /// An SPDX ID or expression, or the declared text as it is.
+    #[serde(rename = "value")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub value: String,
+
+    /// True when each licence in it is in the SPDX list, by Grant.
+    #[serde(rename = "spdx")]
+    pub spdx: bool,
+
+}
+
+
+
+impl PackageLicense {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(value: String, spdx: bool, ) -> PackageLicense {
+        PackageLicense {
+ value,
+ spdx,
+        }
+    }
+}
+
+/// Converts the PackageLicense value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for PackageLicense {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+
+            Some("value".to_string()),
+            Some(self.value.to_string()),
+
+
+            Some("spdx".to_string()),
+            Some(self.spdx.to_string()),
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a PackageLicense value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for PackageLicense {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub value: Vec<String>,
+            pub spdx: Vec<bool>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing PackageLicense".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "value" => intermediate_rep.value.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "spdx" => intermediate_rep.spdx.push(<bool as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing PackageLicense".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(PackageLicense {
+            value: intermediate_rep.value.into_iter().next().ok_or_else(|| "value missing in PackageLicense".to_string())?,
+            spdx: intermediate_rep.spdx.into_iter().next().ok_or_else(|| "spdx missing in PackageLicense".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<PackageLicense> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<PackageLicense>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<PackageLicense>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for PackageLicense - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<PackageLicense> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <PackageLicense as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into PackageLicense - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
 /// The cursor page of a list; `next_cursor` is absent on the last page.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
 #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
@@ -17810,7 +18380,7 @@ pub struct Posture {
           #[validate(nested)]
     pub checking: models::Checking,
 
-    /// One per kind with a count above 0, one `feed_missing` per never-loaded feed and one `unreachable` per failing connection, in the order waiting, failed, unsupported, no_database, feed_missing, unreachable.
+    /// One per kind with a count above 0, one `feed_missing` per never-loaded feed and one `unreachable` per failing connection, in the order waiting, failed, unsupported, no_database, license_failed, feed_missing, unreachable.
     #[serde(rename = "gaps")]
           #[validate(nested)]
     pub gaps: Vec<models::PostureGap>,
@@ -18443,7 +19013,7 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<Provenance> 
 
 
 
-/// One tool or feed version behind the checked artifacts. `at` is the latest SBOM (syft) or scan (grype) with it, or when the DB (grype_db) or the newest enrichment snapshot (kev, epss, cve_list, osv, end_of_life) was retrieved. In the posture answer, the enrichment sources are listed for every checked artifact, whose finding groups join their snapshots and records at read time. `end_of_life` (endoflife.date) is listed only by Software detail, whose packages join it at read time; its `count` is 1 when the artifact has a stored SBOM. `live_inventory` is listed only by a blast-radius answer: `version` is the protocol of the cluster agents' reports, `count` the clusters that have reported and `at` the newest heartbeat.
+/// One tool or feed version behind the checked artifacts. `at` is the latest SBOM (syft) or scan (grype) with it, or when the DB (grype_db) or the newest enrichment snapshot (kev, epss, cve_list, osv, end_of_life) was retrieved. In the posture answer, the enrichment sources are listed for every checked artifact, whose finding groups join their snapshots and records at read time. `grant` (the licences) is listed by the posture answer and Software detail: `count` is the software whose current license evaluation it made, and `at` its latest one. `end_of_life` (endoflife.date) is listed only by Software detail, whose packages join it at read time; its `count` is 1 when the artifact has a stored SBOM. `live_inventory` is listed only by a blast-radius answer: `version` is the protocol of the cluster agents' reports, `count` the clusters that have reported and `at` the newest heartbeat.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
 #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
 pub struct ProvenanceSource {

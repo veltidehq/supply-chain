@@ -91,7 +91,10 @@ impl Software {
         rows.into_iter()
             .map(|row| {
                 let open = jobs_of(&jobs, row.id);
-                item(row, &open, db_present, reported)
+                let mut listed = item(row, &open, db_present, reported)?;
+                // An answer about vulnerabilities says nothing of licences (Story 7.1).
+                listed.license_failed = None;
+                Ok(listed)
             })
             .collect()
     }

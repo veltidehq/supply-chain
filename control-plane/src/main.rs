@@ -15,6 +15,7 @@ mod httpapi;
 mod instance;
 mod inventory;
 mod keyring;
+mod license;
 mod postgres;
 mod posture;
 mod preferences;
@@ -41,7 +42,7 @@ const DEFAULT_LISTEN_ADDR: &str = "0.0.0.0:8080";
 const DEFAULT_WEB_ROOT: &str = "/usr/share/supply-chain/web";
 /// Worker slots of the inventory queue (enumeration).
 const INVENTORY_WORKERS: usize = 2;
-/// NOTE: must stay above every job timeout (SBOM 25 min, signatures 20, enumeration 15, scan 12).
+/// NOTE: must stay above every job timeout (SBOM 25 min, signatures 20, enumeration 15, scan 12, license 4).
 const RESCUE_AFTER: Duration = Duration::from_secs(26 * 60);
 /// How long `supply-chain migrate` waits for the database to answer.
 const DEFAULT_MIGRATE_TIMEOUT: Duration = Duration::from_secs(600);
@@ -176,7 +177,11 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
     let scan_workers = scan::workers(scan_setting.as_deref(), cpus)
         .map_err(anyhow::Error::msg)
         .context("SUPPLY_CHAIN_SCAN_WORKERS")?;
-    let job_slots = INVENTORY_WORKERS + sbom_workers + scan_workers + inventory::SIGNATURE_WORKERS;
+    let job_slots = INVENTORY_WORKERS
+        + sbom_workers
+        + scan_workers
+        + inventory::SIGNATURE_WORKERS
+        + license::WORKERS;
     let pool = database.lazy_pool(job_slots);
     let storage = health::StorageConfig::from_env().context("storage health settings")?;
     let capacity = match (storage.volume_claim, storage.budget) {
@@ -246,6 +251,8 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
         scan_workers,
         "scanning configured"
     );
+    let grant = tools::program_from_env("grant", "SUPPLY_CHAIN_TEST_GRANT");
+    tracing::info!(grant = %grant.display(), "license evaluation configured");
     let feeds_update = feeds::interval_from_env().map_err(anyhow::Error::msg)?;
     tracing::info!(interval = ?feeds_update, air_gapped, "vulnerability database updates configured");
     // Air-gapped: no schedule, so no request reaches the listing; only a bundle import adds a DB.
@@ -289,6 +296,7 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
         grype,
         osv_mode,
     ))?;
+    workers.add(license::Evaluator::new(pool.clone(), store.clone(), grant))?;
     let queue = riverqueue::Client::builder(postgres::queue_database(pool.clone())?)
         .workers(workers)
         .queue(
@@ -304,18 +312,24 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
             inventory::SIGNATURE_QUEUE,
             riverqueue::QueueConfig::new(inventory::SIGNATURE_WORKERS),
         )
+        .queue(
+            license::QUEUE,
+            riverqueue::QueueConfig::new(license::WORKERS),
+        )
         .periodic_job(inventory::periodic_job(reenumerate)?)
         .maintenance(riverqueue::MaintenanceConfig::default().with_rescue_after(RESCUE_AFTER))
         .build()
         .context("job queue")?;
     inventory::sweep_run_folders(&std::env::temp_dir());
     tools::sweep(&std::env::temp_dir(), scan::RUN_FOLDER);
+    tools::sweep(&std::env::temp_dir(), license::RUN_FOLDER);
     inventory::sweep_signature_folders(&std::env::temp_dir());
     tools::sweep(&std::env::temp_dir(), enrichment::SCRATCH_PREFIX);
     tools::sweep(&std::env::temp_dir(), print::RUN_FOLDER);
     let mut jobs = queue.start().context("starting the job queue")?;
     tokio::spawn(signatures.clone().sync_helm(queue.clone()));
     tokio::spawn(scan::enqueue_missing(pool.clone(), queue.clone()));
+    tokio::spawn(license::enqueue_missing(pool.clone(), queue.clone()));
     tokio::spawn(inventory::index_missing_keys(pool.clone(), store.clone()));
     let cgroup = tools::memory::Cgroup::from_env();
     tokio::spawn(feeds.clone().follow_github_ids(cgroup));

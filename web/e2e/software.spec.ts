@@ -70,7 +70,8 @@ const detail = (n: number, step?: string) => ({
 		freshness: [],
 		caveats: []
 	},
-	signature: { state: 'pending' }
+	signature: { state: 'pending' },
+	licenses: { state: 'checked', unknown: 1 }
 });
 
 const EMPTY_FINDINGS = {
@@ -217,6 +218,100 @@ test('the list selects a row by ?software= and opens its tabs', async () => {
 	await page.getByRole('link', { name: /^Packages/ }).click();
 	await expect(page).toHaveURL(/tab=packages/);
 	await expect(page.getByText('No packages in its SBOM.')).toBeVisible();
+});
+
+test('each package has its licence marker in text-2, in both themes, and the cell its one line (Story 7.1)', async () => {
+	await stub();
+	const packaged = (name: string, licenses: object[]) => ({
+		name,
+		version: '1.0',
+		type: 'npm',
+		end_of_life: { status: 'unknown' },
+		licenses
+	});
+	const long = 'Permission is hereby granted, free of charge, to any person. '.repeat(20).trim();
+	const items = [
+		packaged('one', [{ value: 'MPL-2.0 AND MIT', spdx: true }]),
+		packaged(
+			'many',
+			[...'abcde'].map((letter) => ({ value: `LicenseRef-${letter}`, spdx: false }))
+		),
+		packaged('text', [{ value: long, spdx: false }]),
+		packaged('none', [])
+	];
+	await page.route('**/api/v1/artifacts/*/packages?*', (route) =>
+		route.fulfill({ json: { items, page: { total: items.length } } })
+	);
+	await page.goto(`/software?software=${id(1)}`);
+	await expect(page.locator('[data-packages] [data-licences]')).toHaveText(
+		'1 package has no licence that we know.'
+	);
+	await page.getByRole('link', { name: /^Packages/ }).click();
+	const rows = page.locator('[data-package-licences]');
+	await expect(rows).toHaveCount(4);
+	await expect(rows.nth(0).getByRole('listitem')).toHaveText('MPL-2.0 AND MIT');
+	await expect(rows.nth(3)).toHaveText('No licence found');
+
+	// The rest and the whole text are a click away, and nothing makes the page wider.
+	const fifth = rows.nth(1).getByText('LicenseRef-e');
+	await expect(fifth).toBeHidden();
+	await rows.nth(1).getByText('2 more licences').click();
+	await expect(fifth).toBeVisible();
+	const text = rows.nth(2).locator('summary');
+	const height = async () => (await text.boundingBox())?.height ?? 0;
+	const clamped = await height();
+	await text.click();
+	expect(await height()).toBeGreaterThan(clamped * 2);
+	const wider = await page.evaluate(
+		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+	);
+	expect(wider).toBe(0);
+
+	for (const dark of [false, true]) {
+		await page.evaluate((on) => document.documentElement.classList.toggle('dark', on), dark);
+		const colours = await rows.first().evaluate((row) => {
+			const probe = document.createElement('span');
+			probe.style.color = 'var(--text-2)';
+			row.append(probe);
+			const wanted = getComputedStyle(probe).color;
+			probe.remove();
+			const marker = row.querySelector('[data-licence]');
+			const icon = marker?.querySelector('svg');
+			return [wanted, marker, icon].map((part) =>
+				typeof part === 'string' ? part : part ? getComputedStyle(part).color : 'none'
+			);
+		});
+		expect(colours[1]).toBe(colours[0]);
+		expect(colours[2]).toBe(colours[0]);
+	}
+	const found = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+	expect(found.violations).toEqual([]);
+});
+
+test('licences that Grant reads while the page is open appear without a reload (Story 7.1)', async () => {
+	await stub();
+	let read = false;
+	await page.route(`**/api/v1/artifacts/${id(1)}`, (route) =>
+		route.fulfill({
+			json: {
+				...detail(1),
+				licenses: read ? { state: 'checked', unknown: 0 } : { state: 'waiting' }
+			}
+		})
+	);
+	await page.route('**/api/v1/artifacts/*/packages?*', (route) => {
+		const one = { name: 'one', version: '1.0', type: 'npm', end_of_life: { status: 'unknown' } };
+		const licenses = read ? { licenses: [{ value: 'MIT', spdx: true }] } : {};
+		return route.fulfill({ json: { items: [{ ...one, ...licenses }], page: { total: 1 } } });
+	});
+	await page.goto(`/software?software=${id(1)}&tab=packages`);
+	const tab = page.locator('[data-software-detail]');
+	await expect(tab).toContainText('Licences not read yet.');
+	await expect(tab.locator('[data-licence]')).toHaveCount(0);
+	read = true;
+	// The detail polls every 10 s.
+	await expect(tab.locator('[data-licence]')).toHaveText('MIT', { timeout: 20_000 });
+	await expect(tab).not.toContainText('Licences not read yet.');
 });
 
 test('Review decisions (VEX) gives the file of this software only; with none, neither the tab nor the palette has a download (Story 5.6)', async () => {

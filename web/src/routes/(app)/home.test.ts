@@ -6,7 +6,7 @@ import { render } from 'svelte/server';
 import { describe, expect, test } from 'vitest';
 import { controls, text } from '$lib/design/rendered';
 import { ApiError } from '$lib/envelope';
-import { postureKey } from '$lib/posture/posture';
+import { postureKey, type Posture } from '$lib/posture/posture';
 import { limeFills } from '$lib/theme/lime';
 import { admin, answer, asPage, auditor, section, summary, view } from './home-fixtures';
 import Harness from './query-harness.svelte';
@@ -90,6 +90,29 @@ test('a re-evaluation keeps the band up with its own words, never hidden', () =>
 	);
 	expect(text(section(view(both), 'data-checking-band'))).toContain(
 		'Checking 1 more piece of software…'
+	);
+});
+
+test('Story 7.1: licences alone keep the band up with their own words and progress; a check comes first', () => {
+	const licenses = { evaluated: 87, failed: 1, waiting: 12 };
+	const all = { in_scope: 104, sbomd: 100, scanned: 104, licenses };
+	const checking = { active: true, licensing: 12, estimate_seconds: 600 };
+	const band = (posture: Posture) => section(view(posture), 'data-checking-band');
+	const reading = band(answer(all, { checking }));
+	expect(text(reading)).toContain(
+		'Reading the licences of 12 more pieces of software… about 10 min left 87 of 100 read (87%)'
+	);
+	expect(reading).toMatch(/aria-label="Licences progress"[^>]*aria-valuemax="100"/);
+	expect(reading).toContain('width: 87%');
+	const waiting = band(answer({ ...all, scanned: 103, waiting: 1 }, { checking }));
+	expect(text(waiting)).toContain(
+		'Checking 1 more piece of software… about 10 min left 103 of 104 checked (99%)'
+	);
+	const again = band(answer(all, { checking: { ...checking, reevaluating: 3 } }));
+	expect(text(again)).toContain('Checking 3 pieces of software again');
+	const last = { ...all, licenses: { ...licenses, evaluated: 98, waiting: 1 } };
+	expect(text(band(answer(last, { checking: { active: true, licensing: 1 } })))).toContain(
+		'Reading the licences of 1 more piece of software…'
 	);
 });
 

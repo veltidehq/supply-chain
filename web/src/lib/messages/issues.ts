@@ -148,7 +148,7 @@ export const issueList = {
 	noneWithStatus: (what: string, status: string): string => `No ${what} have the status ${status}.`,
 	none: (what: string): string => `No ${what}.`,
 	noMatch: (text: string): string => `No findings match “${text}” with these filters.`,
-	licencesNotChecked: 'Supply Chain does not check licences yet.',
+	licencesNotListed: 'Supply Chain reads licences, but does not list licence findings yet.',
 	review: 'Review',
 	/** The place in the list as filtered: "26 of 312". */
 	position: (at: number, total: number): string => `${number(at)} of ${number(total)}`,

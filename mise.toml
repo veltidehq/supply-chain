@@ -33,3 +33,5 @@ rust = { version = "1.100.0", components = "rustfmt,clippy,rust-analyzer", profi
 "github:sigstore/cosign" = "3.1.6"
 # The image's Typst (Story 6.5): the tests of the printed report run it.
 "aqua:typst/typst" = "0.15.1"
+# The image's Grant (Story 7.1): the licence tests run it. NOTE: github backend, since aqua has no entry for it.
+"github:anchore/grant" = "0.8.1"

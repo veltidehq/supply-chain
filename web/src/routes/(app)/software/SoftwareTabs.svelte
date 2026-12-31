@@ -3,14 +3,16 @@
 	import { resolve } from '$app/paths';
 	import { createQuery, type CreateMutationResult } from '@tanstack/svelte-query';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import LicenceMarker from '$lib/design/LicenceMarker.svelte';
 	import Loaded from '$lib/design/Loaded.svelte';
 	import Pager from '$lib/design/Pager.svelte';
 	import { keepPage } from '$lib/design/pager';
 	import VexExport from '$lib/issues/VexExport.svelte';
 	import { number } from '$lib/messages/home';
-	import { software } from '$lib/messages/software';
+	import { licences, software } from '$lib/messages/software';
 	import { trail as words } from '$lib/messages/trail';
 	import { endOfLifeRow, endOfLifeSource } from '$lib/software/end-of-life';
+	import { licencesGap, licencesSplit } from '$lib/software/licences';
 	import {
 		OVERVIEW_ENTRIES,
 		OVERVIEW_ISSUES,
@@ -95,6 +97,7 @@
 	]);
 	const href = (to: Tab) =>
 		`${resolve('/software')}?software=${encodeURIComponent(id)}${to === 'overview' ? '' : `&tab=${to}`}`;
+	const unread = $derived(licencesGap(detail, now));
 	const empty = 'px-detail-cell-x py-detail-cell-y text-14 text-text-2';
 </script>
 
@@ -171,6 +174,7 @@
 			{#snippet skeleton()}{@render rowsSkeleton()}{/snippet}
 			{#snippet children(list)}
 				{#if list.items.length === 0}<p class={empty}>{software.noPackagesListed}</p>{/if}
+				{#if unread}<p class="{empty} break-words" data-licences>{unread}</p>{/if}
 				{#each list.items as item (`${item.name}@${item.version}@${item.type}@${item.purl ?? ''}`)}
 					{@const source = endOfLifeSource(item.end_of_life)}
 					<div class="flex flex-col gap-1 border-t border-rule px-detail-cell-x py-row-y">
@@ -191,6 +195,30 @@
 									{source}
 								</span>{/if}
 						</p>
+						{#if item.licenses}
+							{@const [first, rest] = licencesSplit(item.licenses)}
+							<div class="flex flex-col gap-1" data-package-licences>
+								{#if first.length > 0}
+									<ul aria-label={licences.label} class="flex flex-wrap gap-x-4 gap-y-1">
+										{#each first as { value } (value)}
+											<li class="min-w-0"><LicenceMarker {value} /></li>
+										{/each}
+									</ul>
+								{:else}
+									<p class="text-14 text-text-3">{licences.none}</p>
+								{/if}
+								{#if rest.length > 0}
+									<details class="text-14 text-text-2">
+										<summary class="w-fit cursor-pointer">{licences.more(rest.length)}</summary>
+										<ul aria-label={licences.label} class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+											{#each rest as { value } (value)}
+												<li class="min-w-0"><LicenceMarker {value} /></li>
+											{/each}
+										</ul>
+									</details>
+								{/if}
+							</div>
+						{/if}
 					</div>
 				{/each}
 				<Pager

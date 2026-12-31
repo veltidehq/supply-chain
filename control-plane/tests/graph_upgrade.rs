@@ -13,7 +13,7 @@ use crate::blackbox::{
 use sqlx::{PgPool, raw_sql};
 
 /// Takes away what migration 38 and every later one made.
-const BEFORE: &str = "SET search_path = ag_catalog, public; DROP SCHEMA graph, exports CASCADE; \
+const BEFORE: &str = "SET search_path = ag_catalog, public; DROP SCHEMA graph, exports, license CASCADE; \
      DROP TABLE feeds.github_ids, feeds.github_ids_read; \
      SELECT drop_label('supply_chain', name::name) FROM ag_label WHERE name NOT LIKE '\\_ag%' ORDER BY kind; \
      DELETE FROM public._sqlx_migrations WHERE version >= 38";

@@ -1811,7 +1811,7 @@ paths:
       x-supply-chain-role: analyst
       tags:
         - artifacts
-      summary: Check one piece of software again through the same SBOM and scan jobs
+      summary: Check one piece of software again through the same SBOM, scan and license jobs
       parameters:
         - name: id
           in: path
@@ -1822,7 +1822,7 @@ paths:
       responses:
         '202':
           description: >-
-            Queued. A new SBOM run is queued, its waiting SBOM and scan jobs are due now, and
+            Queued. A new SBOM run is queued, its waiting SBOM, scan and license jobs are due now, and
             `artifact.check_requested` names who asked.
         '401':
           description: No valid session (code `unauthenticated`).
@@ -2860,7 +2860,7 @@ components:
           description: >-
             One per kind with a count above 0, one `feed_missing` per never-loaded feed and one
             `unreachable` per failing connection, in the order waiting, failed, unsupported,
-            no_database, feed_missing, unreachable.
+            no_database, license_failed, feed_missing, unreachable.
           type: array
           items:
             $ref: '#/components/schemas/PostureGap'
@@ -2884,8 +2884,8 @@ components:
       properties:
         active:
           description: >-
-            True while any artifact in scope is waiting (`provenance.coverage.waiting` above 0) or a
-            re-evaluation run waits (`reevaluating` present).
+            True while any artifact in scope is waiting (`provenance.coverage.waiting` above 0), a
+            re-evaluation run waits (`reevaluating` present) or licences wait (`licensing` present).
           type: boolean
         estimate_seconds:
           description: The pipeline estimate of `scan.backlog()`; absent when idle or unknown.
@@ -2897,10 +2897,18 @@ components:
             its database (0 while the run finishes). Absent when no run waits.
           type: integer
           format: int64
+        licensing:
+          description: >-
+            The software whose stored SBOM waits for its license evaluation
+            (`provenance.coverage.licenses.waiting`). Absent when none waits.
+          type: integer
+          format: int64
     GapKind:
       description: >-
         Why software is not checked: `waiting` its turn, `failed` (SBOM or scan), `unsupported` (a type
         Syft cannot catalogue), `no_database` (no vulnerability DB), `unreachable` (a failing connection).
+        `license_failed`: the licences of its stored SBOM could not be read; it is no state, so this
+        software can also be checked or in another gap.
         `feed_missing`: a feed that was never loaded (`feed` names it; `count` is 0); no
         `vulnerability_db` one while `no_database` is present, and air-gapped before the first bundle
         import only `bundle`. After any cluster agent has reported: `not_reporting` (an enrolled
@@ -2912,6 +2920,7 @@ components:
         - failed
         - unsupported
         - no_database
+        - license_failed
         - feed_missing
         - unreachable
         - not_reporting
@@ -3008,7 +3017,9 @@ components:
         One tool or feed version behind the checked artifacts. `at` is the latest SBOM (syft) or scan
         (grype) with it, or when the DB (grype_db) or the newest enrichment snapshot (kev, epss, cve_list,
         osv, end_of_life) was retrieved. In the posture answer, the enrichment sources are listed for every
-        checked artifact, whose finding groups join their snapshots and records at read time. `end_of_life`
+        checked artifact, whose finding groups join their snapshots and records at read time.
+        `grant` (the licences) is listed by the posture answer and Software detail: `count` is the software
+        whose current license evaluation it made, and `at` its latest one. `end_of_life`
         (endoflife.date) is listed only by Software detail, whose packages join it at read time; its
         `count` is 1 when the artifact has a stored SBOM. `live_inventory` is listed only by a blast-radius answer:
         `version` is the protocol of the cluster agents' reports, `count` the clusters that have reported
@@ -3025,6 +3036,7 @@ components:
             - syft
             - grype
             - grype_db
+            - grant
             - kev
             - epss
             - cve_list
@@ -3046,7 +3058,7 @@ components:
     Coverage:
       description: >-
         The artifacts in scope by state; `sbomd` counts those with a stored SBOM. `runtime` is present
-        after any cluster agent has reported.
+        after any cluster agent has reported. `licenses` is present only in the posture answer.
       type: object
       required:
         - in_scope
@@ -3080,6 +3092,27 @@ components:
           format: int64
         runtime:
           $ref: '#/components/schemas/RuntimeCoverage'
+        licenses:
+          $ref: '#/components/schemas/LicenseCoverage'
+    LicenseCoverage:
+      description: >-
+        The license evaluation of the artifacts in scope with a stored SBOM (`sbomd` = `evaluated` +
+        `failed` + `waiting`). An evaluation counts only for the SBOM that is stored now.
+      type: object
+      required:
+        - evaluated
+        - failed
+        - waiting
+      properties:
+        evaluated:
+          type: integer
+          format: int64
+        failed:
+          type: integer
+          format: int64
+        waiting:
+          type: integer
+          format: int64
     RuntimeCoverage:
       description: >-
         How complete the running inventory is. `reporting`, `stale` and `disconnected` count the
@@ -4472,6 +4505,11 @@ components:
           description: The packages in its stored SBOM; absent before one is stored.
           type: integer
           format: int64
+        license_failed:
+          description: >-
+            True when Grant could not read the licences of its stored SBOM (the gap `license_failed`);
+            else absent. The software list and its export have it, a blast-radius answer does not.
+          type: boolean
         deployment:
           $ref: '#/components/schemas/ArtifactDeployment'
     ArtifactDeployment:
@@ -5244,6 +5282,7 @@ components:
         - issues_trend
         - provenance
         - signature
+        - licenses
       properties:
         id:
           type: string
@@ -5302,6 +5341,48 @@ components:
             $ref: '#/components/schemas/RunningLocation'
         signature:
           $ref: '#/components/schemas/ArtifactSignature'
+        licenses:
+          $ref: '#/components/schemas/ArtifactLicenses'
+    ArtifactLicenses:
+      description: >-
+        Whether Grant read the licences of the stored SBOM. `checked`; `waiting`: not yet for this SBOM;
+        `failed`: it could not (`reason`), so its licences are unknown, not absent; `not_checked`: no
+        stored SBOM. It never changes the state of the software.
+      type: object
+      required:
+        - state
+      properties:
+        state:
+          type: string
+          enum:
+            - checked
+            - waiting
+            - failed
+            - not_checked
+        unknown:
+          description: >-
+            With `checked`, the distinct packages (as the packages list) without a licence or with one
+            that is not in the SPDX list.
+          type: integer
+          format: int64
+        grant_version:
+          type: string
+        evaluated_at:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        failed_at:
+          description: When this reason first showed.
+          type: string
+          format: date-time
+        attempt:
+          description: With `failed`, the attempts so far, while the job retries.
+          type: integer
+          format: int64
+        next_attempt_at:
+          type: string
+          format: date-time
     ArtifactSignature:
       description: >-
         The signature check of this software under the current signature policy (FR32). `verified`:
@@ -5404,7 +5485,7 @@ components:
         subject:
           type: string
     ArtifactPackage:
-      description: One package of a stored SBOM, with its end-of-life status at read time.
+      description: One package of a stored SBOM, with its end-of-life status at read time and its licences.
       type: object
       required:
         - name
@@ -5423,6 +5504,26 @@ components:
           type: string
         end_of_life:
           $ref: '#/components/schemas/PackageEndOfLife'
+        licenses:
+          description: >-
+            Sorted. Absent until Grant has read the stored SBOM (`ArtifactDetail.licenses`); empty when
+            the package has no licence.
+          type: array
+          items:
+            $ref: '#/components/schemas/PackageLicense'
+    PackageLicense:
+      description: A licence of a package as its SBOM declares it.
+      type: object
+      required:
+        - value
+        - spdx
+      properties:
+        value:
+          description: An SPDX ID or expression, or the declared text as it is.
+          type: string
+        spdx:
+          description: True when each licence in it is in the SPDX list, by Grant.
+          type: boolean
     PackageEndOfLife:
       description: >-
         A package's end of life by the current endoflife.date snapshot, matched on its exact purl

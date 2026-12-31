@@ -8,7 +8,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::{ACTOR, syft::Package};
-use crate::{evidence, inventory::Error, scan::Scan};
+use crate::{evidence, inventory::Error, license::License, scan::Scan};
 
 /// The artifact as the job needs it; `done` when it has a stored SBOM already, `removed` when the
 /// registry no longer lists its digest (no tag points at it).
@@ -53,7 +53,7 @@ pub struct Done<'a> {
 }
 
 /// The SBOM `done` (a failure reason cleared), its packages and match keys replaced,
-/// `sbom.generated` and the artifact's scan job (unique while not finalised).
+/// `sbom.generated` and the artifact's scan and license jobs, side by side (unique while not finalised).
 pub async fn done(
     pool: &PgPool,
     queue: &Client,
@@ -125,6 +125,17 @@ pub async fn done(
         })
         .tx(&mut transaction)
         .await?;
+    let license = queue
+        .insert(License {
+            artifact_id: artifact.id,
+        })
+        .tx(&mut transaction)
+        .await?;
+    // A job that waits its backoff after a failure on the SBOM before must not hold up this one.
+    if license.unique_skipped_as_duplicate {
+        let waiting = license.id();
+        queue.jobs().retry(waiting).tx(&mut transaction).await?;
+    }
     transaction.commit().await?;
     Ok(())
 }

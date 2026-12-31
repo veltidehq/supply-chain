@@ -16,12 +16,12 @@
 	import Gaps from '$lib/posture/Gaps.svelte';
 	import {
 		POLL_MS,
-		estimate,
+		checkingBand,
 		loadPosture,
-		percent,
 		pollInterval,
 		postureKey
 	} from '$lib/posture/posture';
+	import { readingLicences } from '$lib/software/licences';
 	import {
 		PAGE_SIZE,
 		artifactKey,
@@ -56,13 +56,18 @@
 		refetchInterval: (query) => pollInterval(query.state.data)
 	}));
 	let cursor = $state<string | undefined>();
-	// The list polls while checking or while a row shows a step (Check again).
+	const checking = $derived.by(() => {
+		if (!posture.data) return false;
+		const { provenance, checking } = posture.data;
+		return provenance.coverage.waiting > 0 || checking.reevaluating !== undefined;
+	});
+	// The list polls while checking or while a row shows a step (Check again); licences alone change no row until one fails.
 	const artifacts = createQuery(() => ({
 		queryKey: artifactsKey(cursor),
 		queryFn: () => loadArtifacts(globalThis.fetch, cursor),
 		placeholderData: keepPage(artifactsKey().slice(0, -1)),
 		refetchInterval: (query) =>
-			posture.data?.checking.active || stepping(query.state.data?.items ?? []) ? POLL_MS : false
+			checking || stepping(query.state.data?.items ?? []) ? POLL_MS : false
 	}));
 	const band = createQuery(() => ({
 		queryKey: bandConnectionsKey,
@@ -79,7 +84,10 @@
 		queryKey: artifactKey(selected ?? ''),
 		queryFn: () => loadArtifact(globalThis.fetch, selected ?? ''),
 		enabled: selected !== undefined,
-		refetchInterval: (query) => (query.state.data?.step ? POLL_MS : false)
+		refetchInterval: (query) => {
+			const read = query.state.data;
+			return read && (read.step || readingLicences(read)) ? POLL_MS : false;
+		}
 	}));
 	$effect(() => {
 		if (data.software && selected === data.software && isNotFound(detail.error)) {
@@ -88,11 +96,11 @@
 	});
 	const shown = $derived(detail.data?.id === selected ? detail.data : undefined);
 
-	// A finished check changes the issues and the audit trail that the detail's tabs show.
+	// A finished check, or licences just read, change what the detail's tabs show.
 	let lastStep: { id: string; step: boolean } | undefined;
 	$effect(() => {
 		if (!shown) return;
-		const step = shown.step !== undefined;
+		const step = shown.step !== undefined || readingLicences(shown);
 		if (lastStep?.id === shown.id && lastStep.step && !step) {
 			const id = shown.id;
 			void queryClient.invalidateQueries({
@@ -164,16 +172,8 @@
 				<div class="px-list-gutter pb-6"><Skeleton class="h-12 w-full" /></div>
 			{/snippet}
 			{#snippet children(loaded)}
-				{@const coverage = loaded.provenance.coverage}
 				{#if loaded.checking.active}
-					<CheckingBand
-						checked={coverage.scanned}
-						total={coverage.in_scope}
-						waiting={coverage.waiting}
-						percent={percent(coverage.scanned, coverage.in_scope)}
-						estimate={estimate(loaded.checking.estimate_seconds)}
-						rechecking={loaded.checking.reevaluating}
-					/>
+					<CheckingBand {...checkingBand(loaded)} />
 				{/if}
 				<Gaps posture={loaded} here="software" />
 			{/snippet}

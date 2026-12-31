@@ -1,12 +1,12 @@
-//! The two writes of Software: Check again (one artifact's SBOM, scan and signature check queued
-//! again, with its ledger entry) and Try again (a connection's enumeration due now).
+//! The two writes of Software: Check again (one artifact's SBOM, scan, license and signature
+//! checks queued again, with its ledger entry) and Try again (a connection's enumeration due now).
 
 use riverqueue::{Client, database::begin_postgres};
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::store::{SBOM_JOB, SCAN_JOB, in_scope};
+use super::store::{LICENSE_JOB, SBOM_JOB, SCAN_JOB, in_scope};
 use crate::{
     evidence,
     inventory::{Error, enumerate::Enumerate, sbom::Sbom, signatures},
@@ -18,8 +18,8 @@ pub struct Requester<'a> {
     pub name: &'a str,
 }
 
-/// A recheck SBOM job (Syft runs on a `done` SBOM too, and its scan follows), the artifact's waiting
-/// SBOM and scan jobs due now and `artifact.check_requested`, in one transaction; false outside scope.
+/// A recheck SBOM job (Syft runs on a `done` SBOM too; its scan and licences follow), the artifact's
+/// waiting SBOM, scan and license jobs due now and `artifact.check_requested`, in one transaction; false outside scope.
 pub async fn check(
     pool: &PgPool,
     queue: &Client,
@@ -38,11 +38,10 @@ pub async fn check(
         .tx(&mut transaction)
         .await?;
     let waiting: Vec<i64> = sqlx::query_scalar(
-        "SELECT id FROM river.river_job WHERE kind IN ($1, $2) AND args->>'artifact_id' = $3 \
+        "SELECT id FROM river.river_job WHERE kind = ANY ($1) AND args->>'artifact_id' = $2 \
          AND state IN ('retryable', 'scheduled') ORDER BY id",
     )
-    .bind(SBOM_JOB)
-    .bind(SCAN_JOB)
+    .bind([SBOM_JOB, SCAN_JOB, LICENSE_JOB])
     .bind(id.to_string())
     .fetch_all(&mut *transaction)
     .await?;

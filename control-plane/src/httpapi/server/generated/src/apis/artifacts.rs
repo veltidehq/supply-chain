@@ -12,7 +12,7 @@ use crate::{models, types::*};
 #[must_use]
 #[allow(clippy::large_enum_variant)]
 pub enum CheckArtifactResponse {
-    /// Queued. A new SBOM run is queued, its waiting SBOM and scan jobs are due now, and `artifact.check_requested` names who asked.
+    /// Queued. A new SBOM run is queued, its waiting SBOM, scan and license jobs are due now, and `artifact.check_requested` names who asked.
     Status202_Queued
     ,
     /// No valid session (code `unauthenticated`).
@@ -92,7 +92,7 @@ pub enum ListArtifactsResponse {
 pub trait Artifacts<E: std::fmt::Debug + Send + Sync + 'static = ()>: super::ErrorHandler<E> {
     type Claims;
 
-    /// Check one piece of software again through the same SBOM and scan jobs.
+    /// Check one piece of software again through the same SBOM, scan and license jobs.
     ///
     /// CheckArtifact - POST /api/v1/artifacts/{id}/checks
     async fn check_artifact(
