@@ -87,7 +87,12 @@ export const DETAIL: ArtifactDetail = {
 		caveats: []
 	},
 	signature: { state: 'pending' },
-	licenses: { state: 'checked', unknown: 0, grant_version: '0.8.1' }
+	licenses: {
+		state: 'checked',
+		unknown: 0,
+		policy: { version: 0, violations: 0, warnings: 0 },
+		grant_version: '0.8.1'
+	}
 };
 
 export const ISSUES: FindingList = {

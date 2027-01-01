@@ -102,6 +102,9 @@ impl Worker<Reenumerate> for Reenumerator {
         crate::license::queue_missing(pool, queue)
             .await
             .map_err(Box::new)?;
+        crate::license::apply::queue_left(pool, queue)
+            .await
+            .map_err(Box::new)?;
         Ok(WorkOutcome::Complete)
     }
 }

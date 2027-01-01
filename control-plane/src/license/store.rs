@@ -7,7 +7,12 @@ use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use supply_chain_httpapi::models::LicenseResultSource;
 use uuid::Uuid;
 
-use super::{ACTOR, Error, License, declared::Row};
+use super::{
+    ACTOR, Error, License,
+    declared::Row,
+    findings::{self, Findings},
+    policy,
+};
 use crate::evidence;
 
 /// The jobs inserted per batch by the start's backfill and a changed source.
@@ -70,14 +75,19 @@ pub async fn done(pool: &PgPool, evaluation: &Done<'_>) -> Result<(), Error> {
     Ok(())
 }
 
-/// The evaluation `done` (a failure reason cleared), the licences of its packages replaced and
+/// The evaluation `done` (a failure reason cleared), the licences of its packages and its findings replaced and
 /// `license.evaluated`, in the caller's transaction.
 pub async fn write(transaction: &mut PgConnection, evaluation: &Done<'_>) -> Result<(), Error> {
+    // NOTE: the ledger chain lock before the policy, as a change takes it: this reading is judged by the new
+    // version, or the job of that version finds it.
+    evidence::hold_chain(&mut *transaction).await?;
+    let policy = policy::current(&mut *transaction).await?;
     let rows = evaluation.rows;
+    let judged = Findings::of(rows, &policy);
     let source = evaluation.source.to_string();
     let count = |rows: usize| i32::try_from(rows).unwrap_or(i32::MAX);
     let packages = count(rows.len());
-    let unknown = count(rows.iter().filter(|row| row.unknown()).count());
+    let unknown = count(judged.unknown);
     let licenses: Vec<String> = rows
         .iter()
         .map(|row| serde_json::to_string(&row.licenses))
@@ -85,12 +95,13 @@ pub async fn write(transaction: &mut PgConnection, evaluation: &Done<'_>) -> Res
         .map_err(Error::Json)?;
     sqlx::query(
         "INSERT INTO license.evaluations (artifact_id, source, status, sbom_digest, grant_version, \
-         package_count, unknown_count, output_key, evaluated_at) \
-         VALUES ($1, $7, 'done', $2, $3, $4, $5, $6, now()) \
+         package_count, unknown_count, output_key, evaluated_at, policy_version) \
+         VALUES ($1, $7, 'done', $2, $3, $4, $5, $6, now(), $8) \
          ON CONFLICT (artifact_id, source) DO UPDATE SET status = 'done', sbom_digest = EXCLUDED.sbom_digest, \
          grant_version = EXCLUDED.grant_version, package_count = EXCLUDED.package_count, \
          unknown_count = EXCLUDED.unknown_count, output_key = EXCLUDED.output_key, \
-         evaluated_at = EXCLUDED.evaluated_at, failure_reason = NULL, failed_at = NULL",
+         evaluated_at = EXCLUDED.evaluated_at, policy_version = EXCLUDED.policy_version, \
+         failure_reason = NULL, failed_at = NULL",
     )
     .bind(evaluation.artifact_id)
     .bind(evaluation.sbom_digest)
@@ -99,6 +110,7 @@ pub async fn write(transaction: &mut PgConnection, evaluation: &Done<'_>) -> Res
     .bind(unknown)
     .bind(evaluation.output_key)
     .bind(&source)
+    .bind(policy.version)
     .execute(&mut *transaction)
     .await?;
     forget(transaction, evaluation.artifact_id, &source).await?;
@@ -121,6 +133,9 @@ pub async fn write(transaction: &mut PgConnection, evaluation: &Done<'_>) -> Res
     .bind(rows.iter().map(|row| row.in_sbom).collect::<Vec<_>>())
     .execute(&mut *transaction)
     .await?;
+    judged
+        .replace(&mut *transaction, evaluation.artifact_id, &source)
+        .await?;
     let fact = evidence::Fact {
         entry_type: "license.evaluated",
         subject: format!("artifact:{}", evaluation.artifact_id),
@@ -130,6 +145,9 @@ pub async fn write(transaction: &mut PgConnection, evaluation: &Done<'_>) -> Res
             "sbom_digest": evaluation.sbom_digest,
             "package_count": packages,
             "unknown_count": unknown,
+            "policy_version": policy.version,
+            "violation_count": judged.violations,
+            "warning_count": judged.warnings,
             "output_key": evaluation.output_key,
         }),
         payload_digest: Some(evaluation.output_key.replacen("sha256/", "sha256:", 1)),
@@ -159,7 +177,7 @@ pub async fn failed(pool: &PgPool, id: Uuid, input: &Input, reason: &str) -> Res
         "INSERT INTO license.evaluations AS e (artifact_id, source, status, sbom_digest, failure_reason, failed_at) \
          VALUES ($1, $4, 'failed', $2, $3, now()) ON CONFLICT (artifact_id, source) DO UPDATE \
          SET status = 'failed', sbom_digest = EXCLUDED.sbom_digest, grant_version = NULL, \
-         package_count = NULL, unknown_count = NULL, output_key = NULL, evaluated_at = NULL, \
+         package_count = NULL, unknown_count = NULL, output_key = NULL, evaluated_at = NULL, policy_version = NULL, \
          failure_reason = EXCLUDED.failure_reason, failed_at = EXCLUDED.failed_at \
          WHERE (e.status <> 'done' OR e.sbom_digest <> EXCLUDED.sbom_digest) \
          AND (e.sbom_digest, e.failure_reason) \
@@ -172,8 +190,9 @@ pub async fn failed(pool: &PgPool, id: Uuid, input: &Input, reason: &str) -> Res
     .execute(&mut *transaction)
     .await?;
     if written.rows_affected() > 0 {
-        // The licences of an earlier SBOM must not stay beside this failure.
+        // The licences of an earlier SBOM, and what they gave, must not stay beside this failure.
         forget(&mut transaction, id, &source).await?;
+        findings::forget(&mut transaction, id, &source).await?;
     }
     transaction.commit().await?;
     Ok(())

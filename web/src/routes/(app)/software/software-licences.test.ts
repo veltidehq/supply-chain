@@ -14,6 +14,8 @@ afterAll(() => {
 });
 
 type Licences = ArtifactDetail['licenses'];
+/** What the licence policy says of a result with nothing against it. */
+const CLEAN = { version: 1, violations: 0, warnings: 0 };
 const FAILED: Licences = {
 	state: 'failed',
 	reason: 'Grant left out 2 of the 14 packages of the SBOM',
@@ -35,9 +37,27 @@ function line(licenses: Licences, more: Partial<ArtifactDetail> = {}): string | 
 
 describe('the Packages cell', () => {
 	test.each<[Licences, string]>([
-		[{ state: 'checked', unknown: 0 }, 'All licences are fine to use.'],
-		[{ state: 'checked', unknown: 1 }, '1 package has no licence that we know.'],
-		[{ state: 'checked', unknown: 1_203 }, '1,203 packages have no licence that we know.'],
+		[{ state: 'checked', unknown: 0, policy: CLEAN }, 'All licences are fine to use.'],
+		[{ state: 'checked', unknown: 1, policy: CLEAN }, '1 package has no licence that we know.'],
+		[
+			{ state: 'checked', unknown: 1_203, policy: CLEAN },
+			'1,203 packages have no licence that we know.'
+		],
+		// Story 7.3: "fine" needs a judgement by the current policy, and nothing that it finds.
+		[{ state: 'checked', unknown: 0 }, 'Licences not checked against the policy yet.'],
+		[{ state: 'checked', unknown: 3 }, 'Licences not checked against the policy yet.'],
+		[
+			{ state: 'checked', unknown: 0, policy: { ...CLEAN, violations: 1 } },
+			'1 package is against the licence policy.'
+		],
+		[
+			{ state: 'checked', unknown: 0, policy: { ...CLEAN, warnings: 2 } },
+			'2 packages have a licence warning.'
+		],
+		[
+			{ state: 'checked', unknown: 3, policy: { version: 1, violations: 2, warnings: 1 } },
+			'2 packages are against the licence policy. 1 package has a licence warning. 3 packages have no licence that we know.'
+		],
 		[{ state: 'waiting' }, 'Licences not read yet.'],
 		[FAILED, FAILED_WORDS],
 		[
@@ -50,7 +70,7 @@ describe('the Packages cell', () => {
 
 	test('no line without packages or without an SBOM', () => {
 		const none = { package_count: 0, packages: { count: 0 } };
-		expect(line({ state: 'checked', unknown: 0 }, none)).toBeUndefined();
+		expect(line({ state: 'checked', unknown: 0, policy: CLEAN }, none)).toBeUndefined();
 		expect(line({ state: 'not_checked' }, { package_count: undefined })).toBeUndefined();
 	});
 });
@@ -116,6 +136,7 @@ describe('more than one result (Story 7.2, AC 3)', () => {
 		state: 'checked',
 		source: 'image',
 		unknown: 12,
+		policy: CLEAN,
 		not_in_sbom: {
 			count: 2,
 			items: [{ name: 'bundled', version: '1.0', type: 'npm', licenses: gpl }]
@@ -124,6 +145,7 @@ describe('more than one result (Story 7.2, AC 3)', () => {
 			{
 				source: 'sbom',
 				unknown: 0,
+				policy: CLEAN,
 				grant_version: '0.8.1',
 				evaluated_at: '2026-12-07T11:00:00Z',
 				differing: 12
@@ -149,7 +171,7 @@ describe('more than one result (Story 7.2, AC 3)', () => {
 
 	test('the Packages cell names the source of its line', () => {
 		expect(line(IMAGE)).toBe('12 packages have no licence that we know. · From the image');
-		const sbom: Licences = { state: 'checked', source: 'sbom', unknown: 0 };
+		const sbom: Licences = { state: 'checked', source: 'sbom', unknown: 0, policy: CLEAN };
 		expect(line(sbom)).toBe('All licences are fine to use. · From the SBOM');
 		// The image can have packages when the SBOM has none.
 		const none = { package_count: 0, packages: { count: 0 } };
@@ -167,6 +189,18 @@ describe('more than one result (Story 7.2, AC 3)', () => {
 		expect(text(html)).toContain('2 packages are not in the SBOM.');
 		expect(text(html)).toContain('The first 1:');
 		expect(text(html)).toMatch(/bundled 1\.0 · npm GPL-3\.0-only/);
+	});
+
+	test('each result has what the policy says of it', () => {
+		const others = IMAGE.others?.map((other) => ({
+			...other,
+			policy: { ...CLEAN, violations: 4 }
+		}));
+		const words = text(
+			section(tab({ ...IMAGE, policy: undefined, others }), 'data-licence-results')
+		);
+		expect(words).toContain('Licences not checked against the policy yet. · From the image');
+		expect(words).toContain('4 packages are against the licence policy. · From the SBOM');
 	});
 
 	test('a failed image reading keeps its reason beside the result of the SBOM', () => {
@@ -221,11 +255,12 @@ describe('more than one result (Story 7.2, AC 3)', () => {
 	});
 });
 
-test('the detail polls while its licences are read, not while a failure waits for its retry', () => {
+test('the detail polls while its licences are read or judged, not while a failure waits for its retry', () => {
 	const reading = (licenses: Licences) => readingLicences({ licenses });
 	expect(reading({ state: 'waiting' })).toBe(true);
 	expect(reading({ ...FAILED, next_attempt_at: undefined })).toBe(true);
 	expect(reading(FAILED)).toBe(false);
-	expect(reading({ state: 'checked', unknown: 0 })).toBe(false);
+	expect(reading({ state: 'checked', unknown: 0 })).toBe(true);
+	expect(reading({ state: 'checked', unknown: 0, policy: CLEAN })).toBe(false);
 	expect(reading({ state: 'not_checked' })).toBe(false);
 });

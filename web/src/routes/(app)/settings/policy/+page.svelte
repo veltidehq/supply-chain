@@ -1,4 +1,4 @@
-<!-- Settings → Policy: the signature policy (Story 4.10, D3) for every role; an admin adds and removes trusted signers, each saved at once; a Helm policy is read-only for everyone. Below it, the source of the licences (Story 7.2). -->
+<!-- Settings → Policy: the licence policy (Story 7.3); then the signature policy (Story 4.10, D3) for every role: an admin adds and removes trusted signers, each saved at once; a Helm policy is read-only for everyone. Below it, the source of the licences (Story 7.2). -->
 <script lang="ts">
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -8,6 +8,7 @@
 	import { settings } from '$lib/messages/catalogue';
 	import { policy as words } from '$lib/messages/policy';
 	import Panel from '../Panel.svelte';
+	import LicencePolicy from './LicencePolicy.svelte';
 	import LicenceSource from './LicenceSource.svelte';
 	import { canManage } from '../connections/connections';
 	import {
@@ -65,6 +66,7 @@
 </script>
 
 <Panel title={settings.policy}>
+	<LicencePolicy {admin} />
 	<section aria-labelledby="signature-policy-title" class="flex flex-col gap-4">
 		<h3 id="signature-policy-title" class="text-20 font-semibold">{words.title}</h3>
 		<p class="text-14 text-text-2">{words.summary}</p>

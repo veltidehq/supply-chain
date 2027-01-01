@@ -204,20 +204,21 @@ pub async fn job_becomes(
     Ok(false)
 }
 
-/// Evaluation rows, in one statement: artifact `n` (as `posture::artifact`), `done` (4 min ago) or `failed`, and
-/// the SBOM (`posture::digest`) that it is about.
+/// Evaluation rows, in one statement: artifact `n` (as `posture::artifact`), `done` (4 min ago, and judged by the
+/// default policy) or `failed`, and the SBOM (`posture::digest`) that it is about.
 pub async fn evaluated(owner: &mut PgConnection, rows: &[(u32, &str, u32)]) -> TestResult {
     let column = |field: fn(&(u32, &str, u32)) -> String| -> Vec<String> {
         rows.iter().map(field).collect()
     };
     query(
         "INSERT INTO license.evaluations (artifact_id, status, sbom_digest, grant_version, \
-         package_count, unknown_count, output_key, evaluated_at, failure_reason, failed_at) \
+         package_count, unknown_count, output_key, evaluated_at, failure_reason, failed_at, policy_version) \
          SELECT ('00000000-0000-7000-8000-' || lpad(n, 12, '0'))::uuid, s, d, \
          CASE WHEN s = 'done' THEN '0.8.1' END, CASE WHEN s = 'done' THEN 3 END, \
          CASE WHEN s = 'done' THEN 1 END, CASE WHEN s = 'done' THEN 'sha256/' || substr(d, 8) END, \
          CASE WHEN s = 'done' THEN now() - interval '4 minutes' END, \
-         CASE WHEN s <> 'done' THEN 'test' END, CASE WHEN s <> 'done' THEN now() END \
+         CASE WHEN s <> 'done' THEN 'test' END, CASE WHEN s <> 'done' THEN now() END, \
+         CASE WHEN s = 'done' THEN 0 END \
          FROM unnest($1::text[], $2::text[], $3::text[]) AS r (n, s, d)",
     )
     .bind(column(|row| row.0.to_string()))

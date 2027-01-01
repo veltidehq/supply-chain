@@ -1,4 +1,4 @@
-<!-- Checking band (DESIGN.md checking-band): while software waits its turn, new vulnerability data is applied or licences are read, determinate progress and an estimate in words; never a spinner or a modal. -->
+<!-- Checking band (DESIGN.md checking-band): while software waits its turn, new vulnerability data is applied or licences are read or judged, determinate progress and an estimate in words; never a spinner or a modal. -->
 <script lang="ts">
 	import { home } from '$lib/messages/home';
 
@@ -9,7 +9,8 @@
 		percent,
 		estimate,
 		rechecking,
-		licensing
+		licensing,
+		judging
 	}: {
 		checked: number;
 		total: number;
@@ -18,6 +19,8 @@
 		rechecking?: number;
 		/** Story 7.1: the software whose licences are still to be read, once nothing else is left; `checked` and `total` then count those. */
 		licensing?: number;
+		/** Story 7.3: the software whose licences the current policy has not judged, once nothing else is left; `checked` and `total` then count those. */
+		judging?: number;
 		/** Rounded down, as the words say it. */
 		percent: number;
 		/** The estimate in words; absent when the server has none. */
@@ -30,6 +33,7 @@
 	// Software waiting its turn comes first; a re-check or licences alone get their own words.
 	const heading = $derived.by(() => {
 		if (licensing !== undefined) return home.readingLicences(licensing);
+		if (judging !== undefined) return home.judgingLicences(judging);
 		if (waiting === 0 && rechecking !== undefined) return home.rechecking(rechecking);
 		return home.checking(waiting);
 	});
@@ -45,7 +49,9 @@
 	</p>
 	<div
 		role="progressbar"
-		aria-label={licensing === undefined ? home.checkingProgress : home.licencesProgressLabel}
+		aria-label={licensing === undefined && judging === undefined
+			? home.checkingProgress
+			: home.licencesProgressLabel}
 		aria-valuemin={0}
 		aria-valuemax={total}
 		aria-valuenow={checked}

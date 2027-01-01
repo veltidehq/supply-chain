@@ -1,4 +1,7 @@
-// The message catalogue, Settings → Policy part (UX-DR33): the signature policy (Story 4.10, D3) and the licence source (Story 7.2).
+// The message catalogue, Settings → Policy part (UX-DR33): the licence policy (Story 7.3), the signature policy (Story 4.10, D3) and the licence source (Story 7.2).
+import type { components } from '$lib/api/schema';
+
+type Treatment = components['schemas']['LicenseTreatment'];
 
 export const policy = {
 	title: 'Signature policy',
@@ -36,4 +39,36 @@ export const licenceSource = {
 	save: 'Save',
 	saving: 'Saving…',
 	readOnly: 'An admin changes the licence source.'
+} as const;
+
+/** The fleet's licence policy (Story 7.3). */
+export const licencePolicy = {
+	title: 'Licence policy',
+	summary:
+		'One policy for all software. Supply Chain checks the licences of each package against it.',
+	allow: 'Allowed licences',
+	deny: 'Denied licences',
+	hint: 'One entry on each line. SPDX IDs or expressions, for example MIT or GPL-2.0-only WITH Classpath-exception-2.0. GPL-3.0-only and GPL-3.0-or-later are two licences.',
+	noEntries: 'No licences on this list.',
+	unlisted: 'Licences on neither list',
+	unknown: 'Unknown licences',
+	violation: 'Violation: someone must decide.',
+	warning: 'Warning: shown, no decision needed.',
+	ignore: 'Ignore: not shown.',
+	save: 'Save',
+	saving: 'Saving…',
+	saved: 'Saved. Supply Chain now checks all licences against the new policy.',
+	readOnly: 'An admin changes the licence policy.',
+	earlier: 'Earlier versions',
+	older: 'Show older versions',
+	loadingOlder: 'Loading…',
+	whole: (version: number): string => `All of version ${version}`,
+	allowAdded: (entries: string[]): string => `Allowed: added ${entries.join(', ')}.`,
+	allowRemoved: (entries: string[]): string => `Allowed: removed ${entries.join(', ')}.`,
+	denyAdded: (entries: string[]): string => `Denied: added ${entries.join(', ')}.`,
+	denyRemoved: (entries: string[]): string => `Denied: removed ${entries.join(', ')}.`,
+	unlistedChanged: (before: Treatment, after: Treatment): string =>
+		`Licences on neither list: from ${before} to ${after}.`,
+	unknownChanged: (before: Treatment, after: Treatment): string =>
+		`Unknown licences: from ${before} to ${after}.`
 } as const;

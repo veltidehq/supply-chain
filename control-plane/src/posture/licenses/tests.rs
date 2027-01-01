@@ -22,6 +22,7 @@ fn facts(parts: Vec<GapPart>) -> Facts {
             count: 5,
             at_us: Some(NOW_US),
         }],
+        judging: 0,
     }
 }
 
@@ -71,6 +72,17 @@ async fn failed_licences_are_a_gap_after_the_states_and_waiting_ones_keep_checki
 }
 
 #[tokio::test]
+async fn licences_that_the_policy_has_not_judged_keep_checking_active() {
+    let mut read = checked(DB, 5);
+    let mut licenses = facts(vec![part("done", "https://a.example", 5)]);
+    licenses.judging = 3;
+    read.licenses = Some(licenses);
+    let checking = connected(&read).checking;
+    assert!(checking.active, "nothing else waits");
+    assert_eq!((checking.judging, checking.licensing), (Some(3), None));
+}
+
+#[tokio::test]
 async fn read_licences_and_an_answer_without_them_add_no_gap() {
     let mut read = checked(DB, 5);
     read.licenses = Some(facts(vec![part("done", "https://a.example", 5)]));
@@ -78,6 +90,7 @@ async fn read_licences_and_an_answer_without_them_add_no_gap() {
     assert!(posture.gaps.is_empty());
     assert!(!posture.checking.active);
     assert_eq!(posture.checking.licensing, None);
+    assert_eq!(posture.checking.judging, None);
 
     // The provenance of a vulnerability answer has no license facts.
     let without = connected(&checked(DB, 5));

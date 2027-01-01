@@ -41,6 +41,7 @@ export const ENTRY_WORDS: Record<string, string> = {
 	'cluster.revoked': 'Cluster revoked',
 	'signature.policy.changed': 'Signature policy changed',
 	'license.source.changed': 'Licence source changed',
+	'license.policy.changed': 'Licence policy changed',
 	'export.created': 'Export made',
 	'ledger.checkpoint_signed': 'Checkpoint signed',
 	'ledger.restore_recorded': 'Database restore recorded',
@@ -57,6 +58,7 @@ export const KIND_WORDS: Record<SubjectKind, string> = {
 	vendor_vex: 'Vendor statements',
 	signature_policy: 'Signature policy',
 	license_source: 'Licence source',
+	license_policy: 'Licence policy',
 	export: 'Exports',
 	audit_trail: 'Audit trail and keys',
 	other: 'Other'

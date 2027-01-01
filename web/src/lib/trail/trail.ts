@@ -85,12 +85,17 @@ export const onlyWords = ({ decision }: AuditEntry): string | undefined => {
 export const typeWords = (type: string): string =>
 	Object.hasOwn(ENTRY_WORDS, type) ? ENTRY_WORDS[type] : type;
 
+/** The fleet's settings: one of each, so its kind is its name. */
+const SETTINGS: readonly AuditEntry['subject_kind'][] = [
+	'signature_policy',
+	'license_source',
+	'license_policy'
+];
+
 /** The subject in words: its name, else its kind where the technical ID beside it would say no more. */
 export const subjectWords = (entry: AuditEntry): string | undefined =>
 	entry.subject_name ??
-	(entry.subject_kind === 'signature_policy' || entry.subject_kind === 'license_source'
-		? KIND_WORDS[entry.subject_kind]
-		: undefined);
+	(SETTINGS.includes(entry.subject_kind) ? KIND_WORDS[entry.subject_kind] : undefined);
 
 /** "Checked for findings · payments-api 3.4.1". */
 export const headline = (entry: AuditEntry): string =>

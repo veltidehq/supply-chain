@@ -40,6 +40,7 @@ pub mod grype_listing;
 pub mod http;
 pub mod idp;
 pub mod license;
+pub mod license_policy;
 pub mod onboarding;
 pub mod osv;
 pub mod posture;

@@ -4,6 +4,7 @@
 use serde_json::json;
 
 use super::*;
+use crate::license::tests::unknown;
 
 fn finding(name: &str, group: Option<&str>, licenses: &[(&str, bool)]) -> Finding {
     Finding {
@@ -80,7 +81,7 @@ fn a_direct_reading_keeps_what_only_one_of_both_has() {
         .map(|row| {
             let licenses: Vec<&str> = row.licenses.iter().map(|one| one.value.as_str()).collect();
             let (name, purl) = (row.name.as_str(), row.purl.as_str());
-            (name, purl, licenses, row.listed, row.in_sbom, row.unknown())
+            (name, purl, licenses, row.listed, row.in_sbom, unknown(row))
         })
         .collect();
     assert_eq!(

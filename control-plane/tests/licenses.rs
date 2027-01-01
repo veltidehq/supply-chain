@@ -57,7 +57,8 @@ async fn a_stored_sbom_gets_its_licences_while_grype_still_runs(superuser: PgPoo
     .fetch_all(&mut sql)
     .await?;
     let payload = json!({ "artifact_id": artifact, "source": "sbom", "sbom_digest": sbom_digest,
-        "package_count": 14, "unknown_count": 5, "output_key": key });
+        "package_count": 14, "unknown_count": 5, "policy_version": 0, "violation_count": 0,
+        "warning_count": 0, "output_key": key });
     assert_eq!(
         entries,
         [(

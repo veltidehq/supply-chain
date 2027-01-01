@@ -250,10 +250,14 @@ fn answer(
     // NOTE: a waiting re-evaluation run keeps the band up until it finishes (R2, NFR8).
     let licensing = facts.licenses.as_ref().map(licenses::Facts::waiting);
     let licensing = licensing.filter(|waiting| *waiting > 0);
+    let judging = facts.licenses.as_ref().map(|licenses| licenses.judging);
+    let judging = judging.filter(|left| *left > 0);
+    let licences_wait = licensing.is_some() || judging.is_some();
     let mut checking =
-        models::Checking::new(waiting > 0 || facts.reevaluating.is_some() || licensing.is_some());
+        models::Checking::new(waiting > 0 || facts.reevaluating.is_some() || licences_wait);
     checking.reevaluating = facts.reevaluating;
     checking.licensing = licensing;
+    checking.judging = judging;
     checking.estimate_seconds = facts
         .estimate_seconds
         .filter(|seconds| checking.active && *seconds > 0.0)

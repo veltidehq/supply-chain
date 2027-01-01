@@ -3,9 +3,13 @@
 //! and `license.evaluated` (Story 7.1).
 
 mod api;
+pub mod apply;
 mod declared;
+mod findings;
 mod grant;
 mod image;
+mod judge;
+pub mod policy;
 mod reading;
 mod reason;
 mod source;

@@ -127,17 +127,19 @@ test('every route has no WCAG 2.2 AA violation in Light and in Dark, in each lay
 /** Tabs from the top of the page; the focus order must be the visible controls in DOM order, each with a 2px outline. */
 async function keyboardSweep(where: string) {
 	const expected = await page.evaluate((selector) => {
-		// A radio group is one Tab stop, its first radio until one is checked; the arrow keys reach the others (Story 5.4).
-		const isLaterRadio = (element: HTMLElement) =>
-			element instanceof HTMLInputElement &&
-			element.type === 'radio' &&
-			document.querySelector(`input[type="radio"][name="${element.name}"]`) !== element;
+		// A radio group is one Tab stop: its checked radio, else its first; the arrow keys reach the others (Stories 5.4, 7.3).
+		const isOtherRadio = (element: HTMLElement) => {
+			if (!(element instanceof HTMLInputElement) || element.type !== 'radio') return false;
+			const group = `input[type="radio"][name="${element.name}"]`;
+			const stop = document.querySelector(`${group}:checked`) ?? document.querySelector(group);
+			return stop !== element;
+		};
 		const controls = [...document.querySelectorAll<HTMLElement>(selector)].filter(
 			(element) =>
 				element.tabIndex >= 0 &&
 				element.checkVisibility({ visibilityProperty: true }) &&
 				element.getClientRects().length > 0 &&
-				!isLaterRadio(element)
+				!isOtherRadio(element)
 		);
 		controls.forEach((element, index) => (element.dataset.sweep = String(index)));
 		(document.activeElement as HTMLElement | null)?.blur();

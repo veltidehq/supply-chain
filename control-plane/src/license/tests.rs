@@ -7,6 +7,12 @@ use super::{
     *,
 };
 
+/// Whether the default policy finds an unknown licence in `row`.
+pub fn unknown(row: &declared::Row) -> bool {
+    let rules = policy::Rules::default();
+    judge::Judge::new(&rules).package(&row.licenses).unknown
+}
+
 #[test]
 fn grant_gets_one_fixed_call() {
     let (args, env) = grant_call("sbom.json", Path::new("/tmp/supply-chain-grant-run"));
@@ -39,17 +45,21 @@ fn grant_gets_one_fixed_call() {
 
 #[test]
 fn the_insert_options_pin_queue_uniqueness_and_attempts() {
-    let options = License::default_insert_opts();
-    assert_eq!(options.max_attempts(), Some(i32::from(i16::MAX)));
-    assert_eq!(options.queue(), Some(QUEUE));
-    let unique = options.unique().unwrap();
-    assert!(unique.by_args());
-    assert!(
-        !unique
-            .by_state()
-            .unwrap()
-            .contains(&riverqueue::JobState::Completed)
-    );
+    for (options, queue) in [
+        (License::default_insert_opts(), QUEUE),
+        (apply::ApplyPolicy::default_insert_opts(), apply::QUEUE),
+    ] {
+        assert_eq!(options.max_attempts(), Some(i32::from(i16::MAX)));
+        assert_eq!(options.queue(), Some(queue));
+        let unique = options.unique().unwrap();
+        assert!(unique.by_args());
+        assert!(
+            !unique
+                .by_state()
+                .unwrap()
+                .contains(&riverqueue::JobState::Completed)
+        );
+    }
 }
 
 /// The published checksums of the release (`grant_<version>_checksums.txt`), as mise.lock has them.

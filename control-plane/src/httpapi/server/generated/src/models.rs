@@ -562,6 +562,28 @@ pub fn check_xss_map<T>(v: &std::collections::HashMap<String, T>) -> std::result
 
 
 
+    #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+    #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+    pub struct ListLicensePolicyVersionsQueryParams {
+            /// The `next_cursor` of the previous page.
+                #[serde(rename = "cursor")]
+                #[validate(
+                        length(max = 256),
+              )]
+                    #[serde(skip_serializing_if="Option::is_none")]
+                    pub cursor: Option<String>,
+            /// Versions per page; 25 when omitted.
+                #[serde(rename = "limit")]
+                #[validate(
+                        range(min = 1u32, max = 100u32),
+              )]
+                    #[serde(skip_serializing_if="Option::is_none")]
+                    pub limit: Option<u32>,
+    }
+
+
+
+
 
 
 
@@ -1684,10 +1706,15 @@ pub struct ArtifactLicenses {
     #[serde(skip_serializing_if="Option::is_none")]
     pub source: Option<models::LicenseResultSource>,
 
-    /// With `checked`, the distinct packages without a licence, with one that is not in the SPDX list, or that Grant left out: those of the packages list and `not_in_sbom`.
+    /// With `checked`, the distinct packages without a licence, with one that is not in the SPDX list, or that Grant left out: those of the packages list and `not_in_sbom`. An own licence that an entry of the licence policy names is not one of them.
     #[serde(rename = "unknown")]
     #[serde(skip_serializing_if="Option::is_none")]
     pub unknown: Option<i64>,
+
+    #[serde(rename = "policy")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub policy: Option<models::LicenseJudgement>,
 
     #[serde(rename = "not_in_sbom")]
           #[validate(nested)]
@@ -1739,6 +1766,7 @@ impl ArtifactLicenses {
  state,
  source: None,
  unknown: None,
+ policy: None,
  not_in_sbom: None,
  others: None,
  grant_version: None,
@@ -1770,6 +1798,8 @@ impl std::fmt::Display for ArtifactLicenses {
                     unknown.to_string(),
                 ].join(",")
             }),
+
+            // Skipping policy in query parameter serialization
 
             // Skipping not_in_sbom in query parameter serialization
 
@@ -1825,6 +1855,7 @@ impl std::str::FromStr for ArtifactLicenses {
             pub state: Vec<String>,
             pub source: Vec<models::LicenseResultSource>,
             pub unknown: Vec<i64>,
+            pub policy: Vec<models::LicenseJudgement>,
             pub not_in_sbom: Vec<models::PackagesNotInSbom>,
             pub others: Vec<Vec<models::OtherLicenses>>,
             pub grant_version: Vec<String>,
@@ -1857,6 +1888,8 @@ impl std::str::FromStr for ArtifactLicenses {
                     #[allow(clippy::redundant_clone)]
                     "unknown" => intermediate_rep.unknown.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
+                    "policy" => intermediate_rep.policy.push(<models::LicenseJudgement as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
                     "not_in_sbom" => intermediate_rep.not_in_sbom.push(<models::PackagesNotInSbom as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     "others" => return std::result::Result::Err("Parsing a container in this style is not supported in ArtifactLicenses".to_string()),
                     #[allow(clippy::redundant_clone)]
@@ -1884,6 +1917,7 @@ impl std::str::FromStr for ArtifactLicenses {
             state: intermediate_rep.state.into_iter().next().ok_or_else(|| "state missing in ArtifactLicenses".to_string())?,
             source: intermediate_rep.source.into_iter().next(),
             unknown: intermediate_rep.unknown.into_iter().next(),
+            policy: intermediate_rep.policy.into_iter().next(),
             not_in_sbom: intermediate_rep.not_in_sbom.into_iter().next(),
             others: intermediate_rep.others.into_iter().next(),
             grant_version: intermediate_rep.grant_version.into_iter().next(),
@@ -3781,7 +3815,7 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<AuditEntryLi
 
 
 
-/// What an entry is about. `vulnerability_data`: a Grype DB, an enrichment snapshot or a feed bundle; `vendor_vex`: an imported vendor VEX document; `license_source`: the fleet-wide source of the licences; `export`: a stored export; `audit_trail`: a checkpoint or a signing key; `other`: a subject of no known kind.
+/// What an entry is about. `vulnerability_data`: a Grype DB, an enrichment snapshot or a feed bundle; `vendor_vex`: an imported vendor VEX document; `license_source`: the fleet-wide source of the licences; `license_policy`: the fleet-wide licence policy; `export`: a stored export; `audit_trail`: a checkpoint or a signing key; `other`: a subject of no known kind.
 /// Enumeration of values.
 /// Since this enum's variants do not hold data, we can easily define them as `#[repr(C)]`
 /// which helps with FFI.
@@ -3806,6 +3840,8 @@ pub enum AuditSubjectKind {
     SignaturePolicy,
     #[serde(rename = "license_source")]
     LicenseSource,
+    #[serde(rename = "license_policy")]
+    LicensePolicy,
     #[serde(rename = "export")]
     Export,
     #[serde(rename = "audit_trail")]
@@ -3832,6 +3868,7 @@ impl std::fmt::Display for AuditSubjectKind {
             AuditSubjectKind::VendorVex => write!(f, "vendor_vex"),
             AuditSubjectKind::SignaturePolicy => write!(f, "signature_policy"),
             AuditSubjectKind::LicenseSource => write!(f, "license_source"),
+            AuditSubjectKind::LicensePolicy => write!(f, "license_policy"),
             AuditSubjectKind::Export => write!(f, "export"),
             AuditSubjectKind::AuditTrail => write!(f, "audit_trail"),
             AuditSubjectKind::Other => write!(f, "other"),
@@ -3852,6 +3889,7 @@ impl std::str::FromStr for AuditSubjectKind {
             "vendor_vex" => std::result::Result::Ok(AuditSubjectKind::VendorVex),
             "signature_policy" => std::result::Result::Ok(AuditSubjectKind::SignaturePolicy),
             "license_source" => std::result::Result::Ok(AuditSubjectKind::LicenseSource),
+            "license_policy" => std::result::Result::Ok(AuditSubjectKind::LicensePolicy),
             "export" => std::result::Result::Ok(AuditSubjectKind::Export),
             "audit_trail" => std::result::Result::Ok(AuditSubjectKind::AuditTrail),
             "other" => std::result::Result::Ok(AuditSubjectKind::Other),
@@ -6861,7 +6899,7 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<BrokenEntry>
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
 #[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
 pub struct Checking {
-    /// True while any artifact in scope is waiting (`provenance.coverage.waiting` above 0), a re-evaluation run waits (`reevaluating` present) or licences wait (`licensing` present).
+    /// True while any artifact in scope is waiting (`provenance.coverage.waiting` above 0), a re-evaluation run waits (`reevaluating` present) or licences wait (`licensing` or `judging` present).
     #[serde(rename = "active")]
     pub active: bool,
 
@@ -6880,6 +6918,11 @@ pub struct Checking {
     #[serde(skip_serializing_if="Option::is_none")]
     pub licensing: Option<i64>,
 
+    /// The software whose licences are read and not yet judged by the current licence policy. Absent when there is none.
+    #[serde(rename = "judging")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub judging: Option<i64>,
+
 }
 
 
@@ -6892,6 +6935,7 @@ impl Checking {
  estimate_seconds: None,
  reevaluating: None,
  licensing: None,
+ judging: None,
         }
     }
 }
@@ -6930,6 +6974,14 @@ impl std::fmt::Display for Checking {
                 ].join(",")
             }),
 
+
+            self.judging.as_ref().map(|judging| {
+                [
+                    "judging".to_string(),
+                    judging.to_string(),
+                ].join(",")
+            }),
+
         ];
 
         write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
@@ -6951,6 +7003,7 @@ impl std::str::FromStr for Checking {
             pub estimate_seconds: Vec<i64>,
             pub reevaluating: Vec<i64>,
             pub licensing: Vec<i64>,
+            pub judging: Vec<i64>,
         }
 
         let mut intermediate_rep = IntermediateRep::default();
@@ -6976,6 +7029,8 @@ impl std::str::FromStr for Checking {
                     "reevaluating" => intermediate_rep.reevaluating.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
                     "licensing" => intermediate_rep.licensing.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "judging" => intermediate_rep.judging.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     _ => return std::result::Result::Err("Unexpected key while parsing Checking".to_string())
                 }
             }
@@ -6990,6 +7045,7 @@ impl std::str::FromStr for Checking {
             estimate_seconds: intermediate_rep.estimate_seconds.into_iter().next(),
             reevaluating: intermediate_rep.reevaluating.into_iter().next(),
             licensing: intermediate_rep.licensing.into_iter().next(),
+            judging: intermediate_rep.judging.into_iter().next(),
         })
     }
 }
@@ -16882,6 +16938,1017 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<LicenseCover
 
 
 
+/// What the current licence policy says of one result; absent until it has judged it. Both counts are distinct packages.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct LicenseJudgement {
+    #[serde(rename = "version")]
+    pub version: i64,
+
+    /// The packages with a licence violation.
+    #[serde(rename = "violations")]
+    pub violations: i64,
+
+    /// The packages without a violation that have a warning on a licence that we know; `unknown` counts the others.
+    #[serde(rename = "warnings")]
+    pub warnings: i64,
+
+}
+
+
+
+impl LicenseJudgement {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(version: i64, violations: i64, warnings: i64, ) -> LicenseJudgement {
+        LicenseJudgement {
+ version,
+ violations,
+ warnings,
+        }
+    }
+}
+
+/// Converts the LicenseJudgement value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for LicenseJudgement {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+
+            Some("version".to_string()),
+            Some(self.version.to_string()),
+
+
+            Some("violations".to_string()),
+            Some(self.violations.to_string()),
+
+
+            Some("warnings".to_string()),
+            Some(self.warnings.to_string()),
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a LicenseJudgement value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for LicenseJudgement {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub version: Vec<i64>,
+            pub violations: Vec<i64>,
+            pub warnings: Vec<i64>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing LicenseJudgement".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "version" => intermediate_rep.version.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "violations" => intermediate_rep.violations.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "warnings" => intermediate_rep.warnings.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing LicenseJudgement".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(LicenseJudgement {
+            version: intermediate_rep.version.into_iter().next().ok_or_else(|| "version missing in LicenseJudgement".to_string())?,
+            violations: intermediate_rep.violations.into_iter().next().ok_or_else(|| "violations missing in LicenseJudgement".to_string())?,
+            warnings: intermediate_rep.warnings.into_iter().next().ok_or_else(|| "warnings missing in LicenseJudgement".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<LicenseJudgement> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<LicenseJudgement>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<LicenseJudgement>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for LicenseJudgement - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<LicenseJudgement> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <LicenseJudgement as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into LicenseJudgement - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+/// The one policy for all software. Version 0 is the default. In an expression, `AND` takes the strictest result of its parts and `OR` the least strict one; the most exact entry wins. An entry for a licence also covers it with an exception.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct LicensePolicy {
+    #[serde(rename = "version")]
+    pub version: i64,
+
+    /// SPDX IDs and expressions.
+    #[serde(rename = "allow")]
+          #[validate(custom(function = "check_xss_vec_string"))]
+    pub allow: Vec<String>,
+
+    /// As `allow`; an entry is on one of the two lists only.
+    #[serde(rename = "deny")]
+          #[validate(custom(function = "check_xss_vec_string"))]
+    pub deny: Vec<String>,
+
+    /// The treatment of a licence on neither list.
+    #[serde(rename = "unlisted")]
+          #[validate(nested)]
+    pub unlisted: models::LicenseTreatment,
+
+    /// The treatment of a package without a licence that we know: none, one that is not in the SPDX list, or one that Grant left out.
+    #[serde(rename = "unknown")]
+          #[validate(nested)]
+    pub unknown: models::LicenseTreatment,
+
+    #[serde(rename = "changed_at")]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub changed_at: Option<jiff::Timestamp>,
+
+    /// The user name of the admin who saved it.
+    #[serde(rename = "changed_by")]
+          #[validate(custom(function = "check_xss_string"))]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub changed_by: Option<String>,
+
+}
+
+
+
+impl LicensePolicy {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(version: i64, allow: Vec<String>, deny: Vec<String>, unlisted: models::LicenseTreatment, unknown: models::LicenseTreatment, ) -> LicensePolicy {
+        LicensePolicy {
+ version,
+ allow,
+ deny,
+ unlisted,
+ unknown,
+ changed_at: None,
+ changed_by: None,
+        }
+    }
+}
+
+/// Converts the LicensePolicy value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for LicensePolicy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+
+            Some("version".to_string()),
+            Some(self.version.to_string()),
+
+
+            Some("allow".to_string()),
+            Some(self.allow.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")),
+
+
+            Some("deny".to_string()),
+            Some(self.deny.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")),
+
+            // Skipping unlisted in query parameter serialization
+
+            // Skipping unknown in query parameter serialization
+
+            // Skipping changed_at in query parameter serialization
+
+
+            self.changed_by.as_ref().map(|changed_by| {
+                [
+                    "changed_by".to_string(),
+                    changed_by.to_string(),
+                ].join(",")
+            }),
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a LicensePolicy value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for LicensePolicy {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub version: Vec<i64>,
+            pub allow: Vec<Vec<String>>,
+            pub deny: Vec<Vec<String>>,
+            pub unlisted: Vec<models::LicenseTreatment>,
+            pub unknown: Vec<models::LicenseTreatment>,
+            pub changed_at: Vec<jiff::Timestamp>,
+            pub changed_by: Vec<String>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing LicensePolicy".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "version" => intermediate_rep.version.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    "allow" => return std::result::Result::Err("Parsing a container in this style is not supported in LicensePolicy".to_string()),
+                    "deny" => return std::result::Result::Err("Parsing a container in this style is not supported in LicensePolicy".to_string()),
+                    #[allow(clippy::redundant_clone)]
+                    "unlisted" => intermediate_rep.unlisted.push(<models::LicenseTreatment as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "unknown" => intermediate_rep.unknown.push(<models::LicenseTreatment as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "changed_at" => intermediate_rep.changed_at.push(<jiff::Timestamp as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "changed_by" => intermediate_rep.changed_by.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing LicensePolicy".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(LicensePolicy {
+            version: intermediate_rep.version.into_iter().next().ok_or_else(|| "version missing in LicensePolicy".to_string())?,
+            allow: intermediate_rep.allow.into_iter().next().ok_or_else(|| "allow missing in LicensePolicy".to_string())?,
+            deny: intermediate_rep.deny.into_iter().next().ok_or_else(|| "deny missing in LicensePolicy".to_string())?,
+            unlisted: intermediate_rep.unlisted.into_iter().next().ok_or_else(|| "unlisted missing in LicensePolicy".to_string())?,
+            unknown: intermediate_rep.unknown.into_iter().next().ok_or_else(|| "unknown missing in LicensePolicy".to_string())?,
+            changed_at: intermediate_rep.changed_at.into_iter().next(),
+            changed_by: intermediate_rep.changed_by.into_iter().next(),
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<LicensePolicy> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<LicensePolicy>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<LicensePolicy>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for LicensePolicy - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<LicensePolicy> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <LicensePolicy as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into LicensePolicy - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+/// The difference to the version before it; `unlisted_before` and `unknown_before` only when that treatment changed.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct LicensePolicyChanges {
+    #[serde(rename = "allow_added")]
+          #[validate(custom(function = "check_xss_vec_string"))]
+    pub allow_added: Vec<String>,
+
+    #[serde(rename = "allow_removed")]
+          #[validate(custom(function = "check_xss_vec_string"))]
+    pub allow_removed: Vec<String>,
+
+    #[serde(rename = "deny_added")]
+          #[validate(custom(function = "check_xss_vec_string"))]
+    pub deny_added: Vec<String>,
+
+    #[serde(rename = "deny_removed")]
+          #[validate(custom(function = "check_xss_vec_string"))]
+    pub deny_removed: Vec<String>,
+
+    #[serde(rename = "unlisted_before")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub unlisted_before: Option<models::LicenseTreatment>,
+
+    #[serde(rename = "unknown_before")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub unknown_before: Option<models::LicenseTreatment>,
+
+}
+
+
+
+impl LicensePolicyChanges {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(allow_added: Vec<String>, allow_removed: Vec<String>, deny_added: Vec<String>, deny_removed: Vec<String>, ) -> LicensePolicyChanges {
+        LicensePolicyChanges {
+ allow_added,
+ allow_removed,
+ deny_added,
+ deny_removed,
+ unlisted_before: None,
+ unknown_before: None,
+        }
+    }
+}
+
+/// Converts the LicensePolicyChanges value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for LicensePolicyChanges {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+
+            Some("allow_added".to_string()),
+            Some(self.allow_added.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")),
+
+
+            Some("allow_removed".to_string()),
+            Some(self.allow_removed.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")),
+
+
+            Some("deny_added".to_string()),
+            Some(self.deny_added.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")),
+
+
+            Some("deny_removed".to_string()),
+            Some(self.deny_removed.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")),
+
+            // Skipping unlisted_before in query parameter serialization
+
+            // Skipping unknown_before in query parameter serialization
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a LicensePolicyChanges value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for LicensePolicyChanges {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub allow_added: Vec<Vec<String>>,
+            pub allow_removed: Vec<Vec<String>>,
+            pub deny_added: Vec<Vec<String>>,
+            pub deny_removed: Vec<Vec<String>>,
+            pub unlisted_before: Vec<models::LicenseTreatment>,
+            pub unknown_before: Vec<models::LicenseTreatment>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing LicensePolicyChanges".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    "allow_added" => return std::result::Result::Err("Parsing a container in this style is not supported in LicensePolicyChanges".to_string()),
+                    "allow_removed" => return std::result::Result::Err("Parsing a container in this style is not supported in LicensePolicyChanges".to_string()),
+                    "deny_added" => return std::result::Result::Err("Parsing a container in this style is not supported in LicensePolicyChanges".to_string()),
+                    "deny_removed" => return std::result::Result::Err("Parsing a container in this style is not supported in LicensePolicyChanges".to_string()),
+                    #[allow(clippy::redundant_clone)]
+                    "unlisted_before" => intermediate_rep.unlisted_before.push(<models::LicenseTreatment as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "unknown_before" => intermediate_rep.unknown_before.push(<models::LicenseTreatment as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing LicensePolicyChanges".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(LicensePolicyChanges {
+            allow_added: intermediate_rep.allow_added.into_iter().next().ok_or_else(|| "allow_added missing in LicensePolicyChanges".to_string())?,
+            allow_removed: intermediate_rep.allow_removed.into_iter().next().ok_or_else(|| "allow_removed missing in LicensePolicyChanges".to_string())?,
+            deny_added: intermediate_rep.deny_added.into_iter().next().ok_or_else(|| "deny_added missing in LicensePolicyChanges".to_string())?,
+            deny_removed: intermediate_rep.deny_removed.into_iter().next().ok_or_else(|| "deny_removed missing in LicensePolicyChanges".to_string())?,
+            unlisted_before: intermediate_rep.unlisted_before.into_iter().next(),
+            unknown_before: intermediate_rep.unknown_before.into_iter().next(),
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<LicensePolicyChanges> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<LicensePolicyChanges>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<LicensePolicyChanges>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for LicensePolicyChanges - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<LicensePolicyChanges> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <LicensePolicyChanges as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into LicensePolicyChanges - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+/// The policy that replaces the policy `version`, the current one.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct LicensePolicyInput {
+    #[serde(rename = "version")]
+    pub version: i64,
+
+    /// SPDX IDs and expressions.
+    #[serde(rename = "allow")]
+    #[validate(
+            length(max = 500),
+          custom(function = "check_xss_vec_string"),
+    )]
+    pub allow: Vec<String>,
+
+    /// As `allow`; an entry is on one of the two lists only.
+    #[serde(rename = "deny")]
+    #[validate(
+            length(max = 500),
+          custom(function = "check_xss_vec_string"),
+    )]
+    pub deny: Vec<String>,
+
+    /// The treatment of a licence on neither list.
+    #[serde(rename = "unlisted")]
+          #[validate(nested)]
+    pub unlisted: models::LicenseTreatment,
+
+    /// The treatment of a package without a licence that we know: none, one that is not in the SPDX list, or one that Grant left out.
+    #[serde(rename = "unknown")]
+          #[validate(nested)]
+    pub unknown: models::LicenseTreatment,
+
+}
+
+
+
+impl LicensePolicyInput {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(version: i64, allow: Vec<String>, deny: Vec<String>, unlisted: models::LicenseTreatment, unknown: models::LicenseTreatment, ) -> LicensePolicyInput {
+        LicensePolicyInput {
+ version,
+ allow,
+ deny,
+ unlisted,
+ unknown,
+        }
+    }
+}
+
+/// Converts the LicensePolicyInput value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for LicensePolicyInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+
+            Some("version".to_string()),
+            Some(self.version.to_string()),
+
+
+            Some("allow".to_string()),
+            Some(self.allow.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")),
+
+
+            Some("deny".to_string()),
+            Some(self.deny.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")),
+
+            // Skipping unlisted in query parameter serialization
+
+            // Skipping unknown in query parameter serialization
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a LicensePolicyInput value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for LicensePolicyInput {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub version: Vec<i64>,
+            pub allow: Vec<Vec<String>>,
+            pub deny: Vec<Vec<String>>,
+            pub unlisted: Vec<models::LicenseTreatment>,
+            pub unknown: Vec<models::LicenseTreatment>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing LicensePolicyInput".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "version" => intermediate_rep.version.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    "allow" => return std::result::Result::Err("Parsing a container in this style is not supported in LicensePolicyInput".to_string()),
+                    "deny" => return std::result::Result::Err("Parsing a container in this style is not supported in LicensePolicyInput".to_string()),
+                    #[allow(clippy::redundant_clone)]
+                    "unlisted" => intermediate_rep.unlisted.push(<models::LicenseTreatment as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "unknown" => intermediate_rep.unknown.push(<models::LicenseTreatment as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing LicensePolicyInput".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(LicensePolicyInput {
+            version: intermediate_rep.version.into_iter().next().ok_or_else(|| "version missing in LicensePolicyInput".to_string())?,
+            allow: intermediate_rep.allow.into_iter().next().ok_or_else(|| "allow missing in LicensePolicyInput".to_string())?,
+            deny: intermediate_rep.deny.into_iter().next().ok_or_else(|| "deny missing in LicensePolicyInput".to_string())?,
+            unlisted: intermediate_rep.unlisted.into_iter().next().ok_or_else(|| "unlisted missing in LicensePolicyInput".to_string())?,
+            unknown: intermediate_rep.unknown.into_iter().next().ok_or_else(|| "unknown missing in LicensePolicyInput".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<LicensePolicyInput> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<LicensePolicyInput>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<LicensePolicyInput>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for LicensePolicyInput - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<LicensePolicyInput> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <LicensePolicyInput as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into LicensePolicyInput - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+/// One saved version, as it was, with what it changed.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct LicensePolicyVersion {
+    #[serde(rename = "version")]
+    pub version: i64,
+
+    /// SPDX IDs and expressions.
+    #[serde(rename = "allow")]
+          #[validate(custom(function = "check_xss_vec_string"))]
+    pub allow: Vec<String>,
+
+    /// As `allow`; an entry is on one of the two lists only.
+    #[serde(rename = "deny")]
+          #[validate(custom(function = "check_xss_vec_string"))]
+    pub deny: Vec<String>,
+
+    /// The treatment of a licence on neither list.
+    #[serde(rename = "unlisted")]
+          #[validate(nested)]
+    pub unlisted: models::LicenseTreatment,
+
+    /// The treatment of a package without a licence that we know: none, one that is not in the SPDX list, or one that Grant left out.
+    #[serde(rename = "unknown")]
+          #[validate(nested)]
+    pub unknown: models::LicenseTreatment,
+
+    #[serde(rename = "changed_at")]
+    pub changed_at: jiff::Timestamp,
+
+    /// The user name of the admin who saved it.
+    #[serde(rename = "changed_by")]
+          #[validate(custom(function = "check_xss_string"))]
+    pub changed_by: String,
+
+    #[serde(rename = "changes")]
+          #[validate(nested)]
+    pub changes: models::LicensePolicyChanges,
+
+}
+
+
+
+impl LicensePolicyVersion {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(version: i64, allow: Vec<String>, deny: Vec<String>, unlisted: models::LicenseTreatment, unknown: models::LicenseTreatment, changed_at: jiff::Timestamp, changed_by: String, changes: models::LicensePolicyChanges, ) -> LicensePolicyVersion {
+        LicensePolicyVersion {
+ version,
+ allow,
+ deny,
+ unlisted,
+ unknown,
+ changed_at,
+ changed_by,
+ changes,
+        }
+    }
+}
+
+/// Converts the LicensePolicyVersion value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for LicensePolicyVersion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+
+            Some("version".to_string()),
+            Some(self.version.to_string()),
+
+
+            Some("allow".to_string()),
+            Some(self.allow.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")),
+
+
+            Some("deny".to_string()),
+            Some(self.deny.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")),
+
+            // Skipping unlisted in query parameter serialization
+
+            // Skipping unknown in query parameter serialization
+
+            // Skipping changed_at in query parameter serialization
+
+
+            Some("changed_by".to_string()),
+            Some(self.changed_by.to_string()),
+
+            // Skipping changes in query parameter serialization
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a LicensePolicyVersion value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for LicensePolicyVersion {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub version: Vec<i64>,
+            pub allow: Vec<Vec<String>>,
+            pub deny: Vec<Vec<String>>,
+            pub unlisted: Vec<models::LicenseTreatment>,
+            pub unknown: Vec<models::LicenseTreatment>,
+            pub changed_at: Vec<jiff::Timestamp>,
+            pub changed_by: Vec<String>,
+            pub changes: Vec<models::LicensePolicyChanges>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing LicensePolicyVersion".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    #[allow(clippy::redundant_clone)]
+                    "version" => intermediate_rep.version.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    "allow" => return std::result::Result::Err("Parsing a container in this style is not supported in LicensePolicyVersion".to_string()),
+                    "deny" => return std::result::Result::Err("Parsing a container in this style is not supported in LicensePolicyVersion".to_string()),
+                    #[allow(clippy::redundant_clone)]
+                    "unlisted" => intermediate_rep.unlisted.push(<models::LicenseTreatment as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "unknown" => intermediate_rep.unknown.push(<models::LicenseTreatment as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "changed_at" => intermediate_rep.changed_at.push(<jiff::Timestamp as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "changed_by" => intermediate_rep.changed_by.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
+                    "changes" => intermediate_rep.changes.push(<models::LicensePolicyChanges as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing LicensePolicyVersion".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(LicensePolicyVersion {
+            version: intermediate_rep.version.into_iter().next().ok_or_else(|| "version missing in LicensePolicyVersion".to_string())?,
+            allow: intermediate_rep.allow.into_iter().next().ok_or_else(|| "allow missing in LicensePolicyVersion".to_string())?,
+            deny: intermediate_rep.deny.into_iter().next().ok_or_else(|| "deny missing in LicensePolicyVersion".to_string())?,
+            unlisted: intermediate_rep.unlisted.into_iter().next().ok_or_else(|| "unlisted missing in LicensePolicyVersion".to_string())?,
+            unknown: intermediate_rep.unknown.into_iter().next().ok_or_else(|| "unknown missing in LicensePolicyVersion".to_string())?,
+            changed_at: intermediate_rep.changed_at.into_iter().next().ok_or_else(|| "changed_at missing in LicensePolicyVersion".to_string())?,
+            changed_by: intermediate_rep.changed_by.into_iter().next().ok_or_else(|| "changed_by missing in LicensePolicyVersion".to_string())?,
+            changes: intermediate_rep.changes.into_iter().next().ok_or_else(|| "changes missing in LicensePolicyVersion".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<LicensePolicyVersion> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<LicensePolicyVersion>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<LicensePolicyVersion>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for LicensePolicyVersion - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<LicensePolicyVersion> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <LicensePolicyVersion as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into LicensePolicyVersion - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
+#[cfg_attr(feature = "conversion", derive(frunk::LabelledGeneric))]
+pub struct LicensePolicyVersionList {
+    #[serde(rename = "items")]
+          #[validate(nested)]
+    pub items: Vec<models::LicensePolicyVersion>,
+
+    #[serde(rename = "page")]
+          #[validate(nested)]
+    pub page: models::Page,
+
+}
+
+
+
+impl LicensePolicyVersionList {
+    #[allow(clippy::new_without_default, clippy::too_many_arguments)]
+    pub fn new(items: Vec<models::LicensePolicyVersion>, page: models::Page, ) -> LicensePolicyVersionList {
+        LicensePolicyVersionList {
+ items,
+ page,
+        }
+    }
+}
+
+/// Converts the LicensePolicyVersionList value to the Query Parameters representation (style=form, explode=false)
+/// specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde serializer
+impl std::fmt::Display for LicensePolicyVersionList {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<Option<String>> = vec![
+            // Skipping items in query parameter serialization
+
+            // Skipping page in query parameter serialization
+
+        ];
+
+        write!(f, "{}", params.into_iter().flatten().collect::<Vec<_>>().join(","))
+    }
+}
+
+/// Converts Query Parameters representation (style=form, explode=false) to a LicensePolicyVersionList value
+/// as specified in https://swagger.io/docs/specification/serialization/
+/// Should be implemented in a serde deserializer
+impl std::str::FromStr for LicensePolicyVersionList {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        /// An intermediate representation of the struct to use for parsing.
+        #[derive(Default)]
+        #[allow(dead_code)]
+        struct IntermediateRep {
+            pub items: Vec<Vec<models::LicensePolicyVersion>>,
+            pub page: Vec<models::Page>,
+        }
+
+        let mut intermediate_rep = IntermediateRep::default();
+
+        // Parse into intermediate representation
+        let mut string_iter = s.split(',');
+        let mut key_result = string_iter.next();
+
+        while key_result.is_some() {
+            let val = match string_iter.next() {
+                Some(x) => x,
+                None => return std::result::Result::Err("Missing value while parsing LicensePolicyVersionList".to_string())
+            };
+
+            if let Some(key) = key_result {
+                #[allow(clippy::match_single_binding)]
+                match key {
+                    "items" => return std::result::Result::Err("Parsing a container in this style is not supported in LicensePolicyVersionList".to_string()),
+                    #[allow(clippy::redundant_clone)]
+                    "page" => intermediate_rep.page.push(<models::Page as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    _ => return std::result::Result::Err("Unexpected key while parsing LicensePolicyVersionList".to_string())
+                }
+            }
+
+            // Get the next key
+            key_result = string_iter.next();
+        }
+
+        // Use the intermediate representation to return the struct
+        std::result::Result::Ok(LicensePolicyVersionList {
+            items: intermediate_rep.items.into_iter().next().ok_or_else(|| "items missing in LicensePolicyVersionList".to_string())?,
+            page: intermediate_rep.page.into_iter().next().ok_or_else(|| "page missing in LicensePolicyVersionList".to_string())?,
+        })
+    }
+}
+
+// Methods for converting between header::IntoHeaderValue<LicensePolicyVersionList> and HeaderValue
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<header::IntoHeaderValue<LicensePolicyVersionList>> for HeaderValue {
+    type Error = String;
+
+    fn try_from(hdr_value: header::IntoHeaderValue<LicensePolicyVersionList>) -> std::result::Result<Self, Self::Error> {
+        let hdr_value = hdr_value.to_string();
+        match HeaderValue::from_str(&hdr_value) {
+             std::result::Result::Ok(value) => std::result::Result::Ok(value),
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Invalid header value for LicensePolicyVersionList - value: {hdr_value} is invalid {e}"#))
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<LicensePolicyVersionList> {
+    type Error = String;
+
+    fn try_from(hdr_value: HeaderValue) -> std::result::Result<Self, Self::Error> {
+        match hdr_value.to_str() {
+             std::result::Result::Ok(value) => {
+                    match <LicensePolicyVersionList as std::str::FromStr>::from_str(value) {
+                        std::result::Result::Ok(value) => std::result::Result::Ok(header::IntoHeaderValue(value)),
+                        std::result::Result::Err(err) => std::result::Result::Err(format!(r#"Unable to convert header value '{value}' into LicensePolicyVersionList - {err}"#))
+                    }
+             },
+             std::result::Result::Err(e) => std::result::Result::Err(format!(r#"Unable to convert header: {hdr_value:?} to string: {e}"#))
+        }
+    }
+}
+
+
+
 /// What Grant read: the stored `sbom`, the `image` in its registry, or the files of an uploaded `filesystem`.
 /// Enumeration of values.
 /// Since this enum's variants do not hold data, we can easily define them as `#[repr(C)]`
@@ -17256,6 +18323,54 @@ impl std::convert::TryFrom<HeaderValue> for header::IntoHeaderValue<LicenseSourc
     }
 }
 
+
+
+/// What a licence gives: a `violation` needs a decision, a `warning` is shown, `ignore` gives no finding.
+/// Enumeration of values.
+/// Since this enum's variants do not hold data, we can easily define them as `#[repr(C)]`
+/// which helps with FFI.
+#[allow(non_camel_case_types, clippy::large_enum_variant)]
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "conversion", derive(frunk_enum_derive::LabelledGenericEnum))]
+pub enum LicenseTreatment {
+    #[serde(rename = "violation")]
+    Violation,
+    #[serde(rename = "warning")]
+    Warning,
+    #[serde(rename = "ignore")]
+    Ignore,
+}
+
+impl validator::Validate for LicenseTreatment
+{
+    fn validate(&self) -> std::result::Result<(), validator::ValidationErrors> {
+        std::result::Result::Ok(())
+    }
+}
+
+impl std::fmt::Display for LicenseTreatment {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match *self {
+            LicenseTreatment::Violation => write!(f, "violation"),
+            LicenseTreatment::Warning => write!(f, "warning"),
+            LicenseTreatment::Ignore => write!(f, "ignore"),
+        }
+    }
+}
+
+impl std::str::FromStr for LicenseTreatment {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        match s {
+            "violation" => std::result::Result::Ok(LicenseTreatment::Violation),
+            "warning" => std::result::Result::Ok(LicenseTreatment::Warning),
+            "ignore" => std::result::Result::Ok(LicenseTreatment::Ignore),
+            _ => std::result::Result::Err(format!(r#"Value not valid: {s}"#)),
+        }
+    }
+}
 
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, validator::Validate)]
@@ -18741,6 +19856,11 @@ pub struct OtherLicenses {
     #[serde(rename = "unknown")]
     pub unknown: i64,
 
+    #[serde(rename = "policy")]
+          #[validate(nested)]
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub policy: Option<models::LicenseJudgement>,
+
     #[serde(rename = "grant_version")]
           #[validate(custom(function = "check_xss_string"))]
     pub grant_version: String,
@@ -18768,6 +19888,7 @@ impl OtherLicenses {
         OtherLicenses {
  source,
  unknown,
+ policy: None,
  grant_version,
  evaluated_at,
  not_in_sbom: None,
@@ -18787,6 +19908,8 @@ impl std::fmt::Display for OtherLicenses {
 
             Some("unknown".to_string()),
             Some(self.unknown.to_string()),
+
+            // Skipping policy in query parameter serialization
 
 
             Some("grant_version".to_string()),
@@ -18823,6 +19946,7 @@ impl std::str::FromStr for OtherLicenses {
         struct IntermediateRep {
             pub source: Vec<models::LicenseResultSource>,
             pub unknown: Vec<i64>,
+            pub policy: Vec<models::LicenseJudgement>,
             pub grant_version: Vec<String>,
             pub evaluated_at: Vec<jiff::Timestamp>,
             pub not_in_sbom: Vec<models::PackagesNotInSbom>,
@@ -18849,6 +19973,8 @@ impl std::str::FromStr for OtherLicenses {
                     #[allow(clippy::redundant_clone)]
                     "unknown" => intermediate_rep.unknown.push(<i64 as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
+                    "policy" => intermediate_rep.policy.push(<models::LicenseJudgement as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
+                    #[allow(clippy::redundant_clone)]
                     "grant_version" => intermediate_rep.grant_version.push(<String as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
                     #[allow(clippy::redundant_clone)]
                     "evaluated_at" => intermediate_rep.evaluated_at.push(<jiff::Timestamp as std::str::FromStr>::from_str(val).map_err(|x| x.to_string())?),
@@ -18868,6 +19994,7 @@ impl std::str::FromStr for OtherLicenses {
         std::result::Result::Ok(OtherLicenses {
             source: intermediate_rep.source.into_iter().next().ok_or_else(|| "source missing in OtherLicenses".to_string())?,
             unknown: intermediate_rep.unknown.into_iter().next().ok_or_else(|| "unknown missing in OtherLicenses".to_string())?,
+            policy: intermediate_rep.policy.into_iter().next(),
             grant_version: intermediate_rep.grant_version.into_iter().next().ok_or_else(|| "grant_version missing in OtherLicenses".to_string())?,
             evaluated_at: intermediate_rep.evaluated_at.into_iter().next().ok_or_else(|| "evaluated_at missing in OtherLicenses".to_string())?,
             not_in_sbom: intermediate_rep.not_in_sbom.into_iter().next(),

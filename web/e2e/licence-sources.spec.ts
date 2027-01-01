@@ -130,8 +130,16 @@ test('Software shows what each source says of a package, and the source of its l
 			state: 'checked',
 			source: 'image',
 			unknown: 1,
+			policy: { version: 1, violations: 0, warnings: 0 },
 			others: [
-				{ source: 'sbom', unknown: 0, grant_version: '0.8.1', evaluated_at: at, differing: 1 }
+				{
+					source: 'sbom',
+					unknown: 0,
+					policy: { version: 1, violations: 0, warnings: 0 },
+					grant_version: '0.8.1',
+					evaluated_at: at,
+					differing: 1
+				}
 			]
 		}
 	};

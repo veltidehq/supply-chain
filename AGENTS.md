@@ -55,7 +55,10 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            a direct reading; declared.rs: its licences on each package of the SBOM; declared/expression.rs:
                            the declared expressions that Grant splits; store.rs: the evaluation of each source,
                            `license.evaluated`, the missing ones; image.rs: the image itself, with the credentials only in the
-                           environment; source.rs, api.rs: `/api/v1/license-source`, the fleet's source (Story 7.2)
+                           environment; source.rs, api.rs: `/api/v1/license-source`, the fleet's source (Story 7.2); policy/:
+                           `/api/v1/license-policy`, its versions, and the normal form of an SPDX ID or expression
+                           (normal.rs), what each version changed (history.rs); judge.rs: the licences of one package by a policy; findings.rs: the findings of
+                           one result; apply.rs: the job that judges all stored licences again, without Grant (Story 7.3)
   src/enrichment/          KEV and EPSS (Story 4.3): kev.rs and epss.rs fetch and validate each document,
                            update.rs and store.rs activate it as a snapshot with its ledger entry,
                            schedule.rs: the interval (connected mode); issues join it on any alias at read time;
@@ -126,7 +129,8 @@ control-plane/             `supply-chain` binary: web app + REST API on one orig
                            `scan.evaluations` view, Story 4.2), `enrichment` (KEV and EPSS snapshots;
                            with `scan.findings.cvss`, Story 4.3; CVE List and OSV records, Story 4.4),
                            `license` (evaluations and the licences per package, Story 7.1; one for each source, the
-                           fleet's source and `license.current_sources`, the one rule of the result that counts, Story 7.2),
+                           fleet's source and `license.current_sources`, the one rule of the result that counts, Story 7.2; the policy's
+                           versions and `license.findings`, Story 7.3),
                            `exports` (the insert-only record of each export, Story 6.5),
                            `graph` (the outbox and the state of the AGE graph `supply_chain`, whose labels only
                            a migration can add, Story 6.1)

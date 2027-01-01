@@ -1,10 +1,11 @@
-// Licence words of Software detail (Story 7.1): the line of the Packages cell and tab with its source, the other results beside it (Story 7.2), and how many markers a package shows.
+// Licence words of Software detail (Story 7.1): the line of the Packages cell and tab, as the licence policy judges it (Story 7.3), with its source, the other results beside it (Story 7.2), and how many markers a package shows.
 import type { components } from '$lib/api/schema';
 import { LICENCE_FROM, licences as words } from '$lib/messages/software';
 import { retryWords, type ArtifactDetail, type PackageList } from './software';
 
 export type PackageLicense = components['schemas']['PackageLicense'];
 export type PackageLicenseResult = components['schemas']['PackageLicenseResult'];
+type LicenseJudgement = components['schemas']['LicenseJudgement'];
 export type PackagesNotInSbom = components['schemas']['PackagesNotInSbom'];
 
 /** A package with more licences shows the rest on a click. */
@@ -18,16 +19,25 @@ export function licencesGap(detail: ArtifactDetail, now: number): string | undef
 	return `${words.failed(reason ?? '')} ${retryWords(attempt, next_attempt_at, now)}`;
 }
 
-/** The cell's one licence line; "fine" only when each package has a licence that we know, and none without packages. */
+/** The cell's one licence line; none without packages. */
 export function licencesLine(detail: ArtifactDetail, now: number): string | undefined {
 	const { state, unknown } = detail.licenses;
 	if (state !== 'checked') return licencesGap(detail, now);
 	const extra = detail.licenses.not_in_sbom?.count ?? 0;
 	if (detail.packages.count + extra === 0 || unknown === undefined) return undefined;
-	return readLine(unknown);
+	return readLine(detail.licenses.policy, unknown);
 }
 
-const readLine = (unknown: number): string => (unknown === 0 ? words.fine : words.unknown(unknown));
+/** What applies of a result: violations, warnings, unknown licences; "fine" only for none of them, and never before the policy has judged it. */
+function readLine(policy: LicenseJudgement | undefined, unknown: number): string {
+	if (!policy) return words.notJudged;
+	const sentences = [
+		...(policy.violations > 0 ? [words.against(policy.violations)] : []),
+		...(policy.warnings > 0 ? [words.warned(policy.warnings)] : []),
+		...(unknown > 0 ? [words.unknown(unknown)] : [])
+	];
+	return sentences.join(' ') || words.fine;
+}
 
 /** "From the image": what the result that counts was read from; none before an SBOM is stored. */
 export const licencesFrom = ({ licenses }: Pick<ArtifactDetail, 'licenses'>): string | undefined =>
@@ -46,7 +56,7 @@ export function resultLines(detail: ArtifactDetail, now: number): ResultLine[] {
 	return [
 		...(current && from ? [{ text: current, from, extra: licenses.not_in_sbom }] : []),
 		...others.map((other) => ({
-			text: readLine(other.unknown),
+			text: readLine(other.policy, other.unknown),
 			from: LICENCE_FROM[other.source],
 			extra: other.not_in_sbom
 		}))
@@ -75,6 +85,8 @@ export const licencesSplit = (list: PackageLicense[]): [PackageLicense[], Packag
 	list.slice(SHOWN)
 ];
 
-/** The detail polls while its licences are read: waiting, or a failure whose job runs now. */
+/** The detail polls while its licences are read: waiting, a failure whose job runs now, or not judged by the policy yet. */
 export const readingLicences = ({ licenses }: Pick<ArtifactDetail, 'licenses'>): boolean =>
-	licenses.state === 'waiting' || (licenses.state === 'failed' && !licenses.next_attempt_at);
+	licenses.state === 'waiting' ||
+	(licenses.state === 'failed' && !licenses.next_attempt_at) ||
+	(licenses.state === 'checked' && !licenses.policy);

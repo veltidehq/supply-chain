@@ -116,6 +116,28 @@ test('Story 7.1: licences alone keep the band up with their own words and progre
 	);
 });
 
+test('Story 7.3: a new licence policy keeps the band up, after the last reading', () => {
+	const licenses = { evaluated: 100, failed: 1, waiting: 0 };
+	const all = { in_scope: 104, sbomd: 101, scanned: 104, licenses };
+	const band = (checking: Posture['checking'], coverage: object = {}) =>
+		text(section(view(answer({ ...all, ...coverage }, { checking })), 'data-checking-band'));
+	const judging = section(
+		view(answer(all, { checking: { active: true, judging: 13 } })),
+		'data-checking-band'
+	);
+	expect(text(judging)).toContain(
+		'Checking the licences of 13 more pieces of software against the licence policy… 87 of 100 checked (87%)'
+	);
+	expect(judging).toMatch(/aria-label="Licences progress"[^>]*aria-valuemax="100"/);
+	expect(band({ active: true, judging: 1 })).toContain('licences of 1 more piece of software');
+	// A check, a re-check and a reading come first.
+	expect(band({ active: true, judging: 13 }, { scanned: 103, waiting: 1 })).toContain(
+		'Checking 1 more piece of software…'
+	);
+	expect(band({ active: true, judging: 13, reevaluating: 3 })).toContain('software again');
+	expect(band({ active: true, judging: 13, licensing: 2 })).toContain('Reading the licences of 2');
+});
+
 test('all checked: no band, no waiting line, and no summary until the findings answer', () => {
 	const body = view(answer({ in_scope: 3, sbomd: 3, scanned: 3 }), admin, Home, null);
 	// Story 2.10: one line once the issue counts answer, not the Story 2.9 line before it.

@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use super::*;
-use crate::license::declared::rows;
+use crate::license::{declared::rows, tests::unknown};
 
 const SBOM: &str = include_str!("../../../tests/fixtures/grant/sbom.json");
 
@@ -86,7 +86,7 @@ async fn the_real_grant_gives_each_package_its_licences() {
     assert_eq!(shown, expected);
     let unknown: Vec<&str> = rows
         .iter()
-        .filter(|row| row.unknown())
+        .filter(|row| unknown(row))
         .map(|row| row.name.as_str())
         .collect();
     assert_eq!(unknown, ["expat", "hash", "none", "part", "words"]);

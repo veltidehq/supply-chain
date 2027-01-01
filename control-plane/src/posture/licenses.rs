@@ -11,6 +11,7 @@ use super::{
     store::{GapPart, MICROS, SCOPE, Version},
     version_source,
 };
+use crate::license::policy;
 
 /// The evaluation of each piece of software from the source that counts; one of an earlier SBOM does not.
 const EVALUATED: &str = "FROM scope s \
@@ -27,6 +28,7 @@ struct Read {
     /// Only of a `done` evaluation.
     grant_version: Option<String>,
     at_us: Option<i64>,
+    judging: i64,
 }
 
 #[derive(Debug, Default)]
@@ -34,14 +36,18 @@ pub struct Facts {
     /// By state (`done`, `failed`, `waiting`), connection and, of `done`, Grant version.
     pub parts: Vec<GapPart>,
     pub versions: Vec<Version>,
+    /// The `done` ones that the current licence policy has not judged yet (Story 7.3).
+    pub judging: i64,
 }
 
 pub async fn read(sql: &mut PgConnection) -> Result<Facts, Error> {
     let rows: Vec<Read> = sqlx::query_as(AssertSqlSafe(format!(
         "{SCOPE}SELECT coalesce(e.status, 'waiting') AS state, c.id AS connection_id, c.url, \
          e.grant_version, count(*) AS count, \
-         floor(extract(epoch FROM max(e.evaluated_at)) {MICROS} AS at_us {EVALUATED} \
-         GROUP BY 1, c.id, c.url, e.grant_version"
+         floor(extract(epoch FROM max(e.evaluated_at)) {MICROS} AS at_us, \
+         count(*) FILTER (WHERE e.status = 'done' AND e.policy_version IS DISTINCT FROM {}) AS judging \
+         {EVALUATED} GROUP BY 1, c.id, c.url, e.grant_version",
+        policy::CURRENT
     )))
     .fetch_all(sql)
     .await?;
@@ -60,6 +66,7 @@ pub async fn read(sql: &mut PgConnection) -> Result<Facts, Error> {
         of.at_us = of.at_us.max(row.at_us);
     }
     Ok(Facts {
+        judging: rows.iter().map(|row| row.judging).sum(),
         parts: rows.into_iter().map(|row| row.part).collect(),
         versions: versions.into_values().collect(),
     })

@@ -57,6 +57,9 @@ export const home = {
 		`Reading the licences of ${number(waiting)} more ${waiting === 1 ? 'piece' : 'pieces'} of software…`,
 	licencesProgress: (read: number, total: number, percent: number): string =>
 		`${number(read)} of ${number(total)} read (${percent}%)`,
+	/** Story 7.3: all licences are read, and a new policy is being applied. */
+	judgingLicences: (left: number): string =>
+		`Checking the licences of ${number(left)} more ${left === 1 ? 'piece' : 'pieces'} of software against the licence policy…`,
 	licencesProgressLabel: 'Licences progress',
 	progress: (checked: number, total: number, percent: number): string =>
 		`${number(checked)} of ${number(total)} checked (${percent}%)`,

@@ -423,6 +423,33 @@
     "ci_token": false
   },
   {
+    "method": "GET",
+    "path": "/api/v1/license-policy",
+    "operation_id": "getLicensePolicy",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/license-policy",
+    "operation_id": "updateLicensePolicy",
+    "role": "admin",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/license-policy/versions",
+    "operation_id": "listLicensePolicyVersions",
+    "role": "auditor",
+    "public": false,
+    "role_setting": null,
+    "ci_token": false
+  },
+  {
     "method": "POST",
     "path": "/api/v1/filesystems",
     "operation_id": "uploadFilesystem",

@@ -721,6 +721,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/license-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The one licence policy of the fleet */
+        get: operations["getLicensePolicy"];
+        /** Replace the licence policy; a change is the next version and judges the stored licences of all software again */
+        put: operations["updateLicensePolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/license-policy/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the saved versions of the licence policy, the newest first
+         * @description No operation edits or removes a version.
+         */
+        get: operations["listLicensePolicyVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/filesystems": {
         parameters: {
             query?: never;
@@ -1102,6 +1140,72 @@ export interface components {
             version: number;
             source: components["schemas"]["LicenseSource"];
         };
+        /**
+         * @description What a licence gives: a `violation` needs a decision, a `warning` is shown, `ignore` gives no finding.
+         * @enum {string}
+         */
+        LicenseTreatment: "violation" | "warning" | "ignore";
+        /** @description The one policy for all software. Version 0 is the default. In an expression, `AND` takes the strictest result of its parts and `OR` the least strict one; the most exact entry wins. An entry for a licence also covers it with an exception. */
+        LicensePolicy: {
+            /** Format: int64 */
+            version: number;
+            /** @description SPDX IDs and expressions. */
+            allow: string[];
+            /** @description As `allow`; an entry is on one of the two lists only. */
+            deny: string[];
+            /** @description The treatment of a licence on neither list. */
+            unlisted: components["schemas"]["LicenseTreatment"];
+            /** @description The treatment of a package without a licence that we know: none, one that is not in the SPDX list, or one that Grant left out. */
+            unknown: components["schemas"]["LicenseTreatment"];
+            /** Format: date-time */
+            changed_at?: string;
+            /** @description The user name of the admin who saved it. */
+            changed_by?: string;
+        };
+        /** @description The policy that replaces the policy `version`, the current one. */
+        LicensePolicyInput: {
+            /** Format: int64 */
+            version: number;
+            /** @description SPDX IDs and expressions. */
+            allow: string[];
+            /** @description As `allow`; an entry is on one of the two lists only. */
+            deny: string[];
+            /** @description The treatment of a licence on neither list. */
+            unlisted: components["schemas"]["LicenseTreatment"];
+            /** @description The treatment of a package without a licence that we know: none, one that is not in the SPDX list, or one that Grant left out. */
+            unknown: components["schemas"]["LicenseTreatment"];
+        };
+        /** @description The difference to the version before it; `unlisted_before` and `unknown_before` only when that treatment changed. */
+        LicensePolicyChanges: {
+            allow_added: string[];
+            allow_removed: string[];
+            deny_added: string[];
+            deny_removed: string[];
+            unlisted_before?: components["schemas"]["LicenseTreatment"];
+            unknown_before?: components["schemas"]["LicenseTreatment"];
+        };
+        /** @description One saved version, as it was, with what it changed. */
+        LicensePolicyVersion: {
+            /** Format: int64 */
+            version: number;
+            /** @description SPDX IDs and expressions. */
+            allow: string[];
+            /** @description As `allow`; an entry is on one of the two lists only. */
+            deny: string[];
+            /** @description The treatment of a licence on neither list. */
+            unlisted: components["schemas"]["LicenseTreatment"];
+            /** @description The treatment of a package without a licence that we know: none, one that is not in the SPDX list, or one that Grant left out. */
+            unknown: components["schemas"]["LicenseTreatment"];
+            /** Format: date-time */
+            changed_at: string;
+            /** @description The user name of the admin who saved it. */
+            changed_by: string;
+            changes: components["schemas"]["LicensePolicyChanges"];
+        };
+        LicensePolicyVersionList: {
+            items: components["schemas"]["LicensePolicyVersion"][];
+            page: components["schemas"]["Page"];
+        };
         /** @description The software that an uploaded archive became. */
         FilesystemUpload: {
             /** Format: uuid */
@@ -1237,7 +1341,7 @@ export interface components {
         };
         /** @description The pipeline's work while artifacts wait their turn, or while a re-evaluation against a new vulnerability database waits for its rescans. */
         Checking: {
-            /** @description True while any artifact in scope is waiting (`provenance.coverage.waiting` above 0), a re-evaluation run waits (`reevaluating` present) or licences wait (`licensing` present). */
+            /** @description True while any artifact in scope is waiting (`provenance.coverage.waiting` above 0), a re-evaluation run waits (`reevaluating` present) or licences wait (`licensing` or `judging` present). */
             active: boolean;
             /**
              * Format: int64
@@ -1254,6 +1358,11 @@ export interface components {
              * @description The software whose stored SBOM waits for its license evaluation (`provenance.coverage.licenses.waiting`). Absent when none waits.
              */
             licensing?: number;
+            /**
+             * Format: int64
+             * @description The software whose licences are read and not yet judged by the current licence policy. Absent when there is none.
+             */
+            judging?: number;
         };
         /**
          * @description Why software is not checked: `waiting` its turn, `failed` (SBOM or scan), `unsupported` (a type Syft cannot catalogue), `no_database` (no vulnerability DB), `unreachable` (a failing connection). `license_failed`: the licences of its stored SBOM could not be read; it is no state, so this software can also be checked or in another gap. `feed_missing`: a feed that was never loaded (`feed` names it; `count` is 0); no `vulnerability_db` one while `no_database` is present, and air-gapped before the first bundle import only `bundle`. After any cluster agent has reported: `not_reporting` (an enrolled cluster that is `stale` or `disconnected`) and `unmatched` (running image digests that match no image in scope).
@@ -2478,9 +2587,10 @@ export interface components {
             source?: components["schemas"]["LicenseResultSource"];
             /**
              * Format: int64
-             * @description With `checked`, the distinct packages without a licence, with one that is not in the SPDX list, or that Grant left out: those of the packages list and `not_in_sbom`.
+             * @description With `checked`, the distinct packages without a licence, with one that is not in the SPDX list, or that Grant left out: those of the packages list and `not_in_sbom`. An own licence that an entry of the licence policy names is not one of them.
              */
             unknown?: number;
+            policy?: components["schemas"]["LicenseJudgement"];
             not_in_sbom?: components["schemas"]["PackagesNotInSbom"];
             /** @description The finished results of the other sources for the stored SBOM; absent when there is none. */
             others?: components["schemas"]["OtherLicenses"][];
@@ -2501,6 +2611,21 @@ export interface components {
             /** Format: date-time */
             next_attempt_at?: string;
         };
+        /** @description What the current licence policy says of one result; absent until it has judged it. Both counts are distinct packages. */
+        LicenseJudgement: {
+            /** Format: int64 */
+            version: number;
+            /**
+             * Format: int64
+             * @description The packages with a licence violation.
+             */
+            violations: number;
+            /**
+             * Format: int64
+             * @description The packages without a violation that have a warning on a licence that we know; `unknown` counts the others.
+             */
+            warnings: number;
+        };
         /**
          * @description What Grant read: the stored `sbom`, the `image` in its registry, or the files of an uploaded `filesystem`.
          * @enum {string}
@@ -2514,6 +2639,7 @@ export interface components {
              * @description As `ArtifactLicenses.unknown`, for this result.
              */
             unknown: number;
+            policy?: components["schemas"]["LicenseJudgement"];
             grant_version: string;
             /** Format: date-time */
             evaluated_at: string;
@@ -2621,10 +2747,10 @@ export interface components {
             page: components["schemas"]["Page"];
         };
         /**
-         * @description What an entry is about. `vulnerability_data`: a Grype DB, an enrichment snapshot or a feed bundle; `vendor_vex`: an imported vendor VEX document; `license_source`: the fleet-wide source of the licences; `export`: a stored export; `audit_trail`: a checkpoint or a signing key; `other`: a subject of no known kind.
+         * @description What an entry is about. `vulnerability_data`: a Grype DB, an enrichment snapshot or a feed bundle; `vendor_vex`: an imported vendor VEX document; `license_source`: the fleet-wide source of the licences; `license_policy`: the fleet-wide licence policy; `export`: a stored export; `audit_trail`: a checkpoint or a signing key; `other`: a subject of no known kind.
          * @enum {string}
          */
-        AuditSubjectKind: "software" | "finding" | "connection" | "cluster" | "vulnerability_data" | "vendor_vex" | "signature_policy" | "license_source" | "export" | "audit_trail" | "other";
+        AuditSubjectKind: "software" | "finding" | "connection" | "cluster" | "vulnerability_data" | "vendor_vex" | "signature_policy" | "license_source" | "license_policy" | "export" | "audit_trail" | "other";
         /** @description One evidence ledger entry; entries are never edited or removed. */
         AuditEntry: {
             /** Format: uuid */
@@ -4877,6 +5003,129 @@ export interface operations {
             };
             /** @description `version` is not the current one (code `license_source_changed`). Nothing is stored. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getLicensePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current policy; until one is saved version 0, with empty lists, `unlisted` `ignore` and `unknown` `warning`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicensePolicy"];
+                };
+            };
+            /** @description No valid session (code `unauthenticated`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateLicensePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LicensePolicyInput"];
+            };
+        };
+        responses: {
+            /** @description The current policy, with each entry in its normal form. The same policy writes nothing; a change is the next version, a `license.policy.changed` entry, and a new judgement of the stored licences, without Grant (`Checking.judging`). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicensePolicy"];
+                };
+            };
+            /** @description The body is not valid (code `invalid_request`): an entry that is no SPDX ID or expression, or one that is on both lists. The message has the reasons of at most 5 entries. Nothing is stored. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session (code `unauthenticated`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `version` is not the current one (code `license_policy_changed`). Nothing is stored. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listLicensePolicyVersions: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string;
+                /** @description Versions per page; 25 when omitted. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of versions; version 0, the default, is not one of them. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicensePolicyVersionList"];
+                };
+            };
+            /** @description The cursor or limit is not valid (code `invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session (code `unauthenticated`). */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

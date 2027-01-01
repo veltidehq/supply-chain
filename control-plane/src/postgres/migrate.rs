@@ -235,12 +235,13 @@ async fn grant(pool: &PgPool, database: &str, app_user: &str) -> Result<(), Erro
         format!("GRANT SELECT, UPDATE ON feeds.github_ids_read TO {app}"),
         format!("GRANT SELECT, INSERT, UPDATE, DELETE ON scan.scans, scan.findings TO {app}"),
         format!("GRANT EXECUTE ON FUNCTION scan.backlog() TO {app}"),
-        // Licences (Stories 7.1 and 7.2): an evaluation replaces its row and the licences of its packages; a
-        // version of the source setting is never changed.
+        // Licences (Stories 7.1 to 7.3): an evaluation replaces its row, the licences of its packages and its
+        // findings; a version of the source setting or of the policy is never changed.
         format!("GRANT USAGE ON SCHEMA license TO {app}"),
         format!("GRANT SELECT, INSERT, UPDATE ON license.evaluations TO {app}"),
         format!("GRANT SELECT, INSERT, DELETE ON license.package_licenses TO {app}"),
-        format!("GRANT SELECT, INSERT ON license.source_settings TO {app}"),
+        format!("GRANT SELECT, INSERT, DELETE ON license.findings TO {app}"),
+        format!("GRANT SELECT, INSERT ON license.source_settings, license.policies TO {app}"),
         format!("GRANT SELECT ON license.current_sources TO {app}"),
         // Re-evaluation (Story 4.2): a resolved finding and a run's selection are never changed.
         format!("GRANT SELECT, INSERT ON scan.resolved_findings TO {app}"),

@@ -9,7 +9,10 @@ use supply_chain_httpapi::models::{self, LicenseResultSource};
 use uuid::Uuid;
 
 use super::{at, packages::Package, store::LICENSE_JOB};
-use crate::{inventory::Error, license::PackageLicense};
+use crate::{
+    inventory::Error,
+    license::{PackageLicense, policy},
+};
 
 /// The finished results for the stored SBOM of the artifact `$1`; `counts` for the one of the current source.
 const RESULTS: &str = "WITH results AS (SELECT e.*, e.source = c.source AS counts FROM license.evaluations e \
@@ -76,7 +79,9 @@ pub async fn read(
     licenses.next_attempt_at = at(found.scheduled_us)?;
     let mut extra = not_in_sbom(&mut *connection, id).await?;
     licenses.not_in_sbom = extra.remove(&found.source);
-    let others = others(connection, id, extra).await?;
+    let mut judged = judgements(&mut *connection, id).await?;
+    licenses.policy = judged.remove(&found.source);
+    let others = others(connection, id, extra, judged).await?;
     licenses.others = (!others.is_empty()).then_some(others);
     Ok(licenses)
 }
@@ -94,6 +99,32 @@ fn shown(stored: &str) -> Result<Vec<models::PackageLicense>, Error> {
         .into_iter()
         .map(|license| models::PackageLicense::new(license.value, license.spdx))
         .collect())
+}
+
+/// By source, what the current licence policy says of each result that it has judged (Story 7.3).
+async fn judgements(
+    connection: &mut PgConnection,
+    id: Uuid,
+) -> Result<HashMap<String, models::LicenseJudgement>, Error> {
+    let rows: Vec<(String, i64, i64, i64)> = sqlx::query_as(AssertSqlSafe(format!(
+        "{RESULTS}SELECT r.source, r.policy_version, count(*) FILTER (WHERE p.violates), \
+         count(*) FILTER (WHERE NOT p.violates AND p.warns) FROM results r LEFT JOIN LATERAL \
+         (SELECT bool_or(f.kind = 'license_violation') AS violates, bool_or(f.rule <> 'unknown') AS warns \
+         FROM license.findings f WHERE f.artifact_id = r.artifact_id AND f.source = r.source \
+         GROUP BY f.name, f.version, f.package_type, f.purl) p ON true \
+         WHERE r.policy_version = {} GROUP BY r.source, r.policy_version",
+        policy::CURRENT
+    )))
+    .bind(id)
+    .fetch_all(connection)
+    .await?;
+    let judgement = |(source, version, violations, warnings)| {
+        (
+            source,
+            models::LicenseJudgement::new(version, violations, warnings),
+        )
+    };
+    Ok(rows.into_iter().map(judgement).collect())
 }
 
 /// By source, the packages that only its result found.
@@ -141,6 +172,7 @@ async fn others(
     connection: &mut PgConnection,
     id: Uuid,
     mut extra: HashMap<String, models::PackagesNotInSbom>,
+    mut judged: HashMap<String, models::LicenseJudgement>,
 ) -> Result<Vec<models::OtherLicenses>, Error> {
     let rows: Vec<Other> = sqlx::query_as(AssertSqlSafe(format!(
         "{RESULTS}SELECT r.source, r.unknown_count, r.grant_version, \
@@ -164,6 +196,7 @@ async fn others(
                 row.grant_version,
                 evaluated,
             );
+            other.policy = judged.remove(&row.source);
             other.not_in_sbom = extra.remove(&row.source);
             other.differing = row.differing;
             Ok(other)

@@ -1996,6 +1996,122 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/license-policy:
+    get:
+      operationId: getLicensePolicy
+      x-supply-chain-role: auditor
+      tags:
+        - licenses
+      summary: The one licence policy of the fleet
+      responses:
+        '200':
+          description: >-
+            The current policy; until one is saved version 0, with empty lists,
+            `unlisted` `ignore` and `unknown` `warning`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LicensePolicy'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      operationId: updateLicensePolicy
+      x-supply-chain-role: admin
+      tags:
+        - licenses
+      summary: >-
+        Replace the licence policy; a change is the next version and judges the
+        stored licences of all software again
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LicensePolicyInput'
+      responses:
+        '200':
+          description: >-
+            The current policy, with each entry in its normal form. The same
+            policy writes nothing; a change is the next version, a
+            `license.policy.changed` entry, and a new judgement of the stored
+            licences, without Grant (`Checking.judging`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LicensePolicy'
+        '400':
+          description: >-
+            The body is not valid (code `invalid_request`): an entry that is no
+            SPDX ID or expression, or one that is on both lists. The message has
+            the reasons of at most 5 entries. Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            `version` is not the current one (code `license_policy_changed`).
+            Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/license-policy/versions:
+    get:
+      operationId: listLicensePolicyVersions
+      x-supply-chain-role: auditor
+      tags:
+        - licenses
+      summary: List the saved versions of the licence policy, the newest first
+      description: No operation edits or removes a version.
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          description: The `next_cursor` of the previous page.
+          schema:
+            type: string
+            maxLength: 256
+        - name: limit
+          in: query
+          required: false
+          description: Versions per page; 25 when omitted.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: >-
+            One page of versions; version 0, the default, is not one of them.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LicensePolicyVersionList'
+        '400':
+          description: >-
+            The cursor or limit is not valid (code `invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: No valid session (code `unauthenticated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/filesystems:
     post:
       operationId: uploadFilesystem
@@ -2847,6 +2963,183 @@ components:
           format: int64
         source:
           $ref: '#/components/schemas/LicenseSource'
+    LicenseTreatment:
+      description: >-
+        What a licence gives: a `violation` needs a decision, a `warning` is
+        shown, `ignore` gives no finding.
+      type: string
+      enum:
+        - violation
+        - warning
+        - ignore
+    LicensePolicy:
+      description: >-
+        The one policy for all software. Version 0 is the default. In an
+        expression, `AND` takes the strictest result of its parts and `OR` the
+        least strict one; the most exact entry wins. An entry for a licence also
+        covers it with an exception.
+      type: object
+      required:
+        - version
+        - allow
+        - deny
+        - unlisted
+        - unknown
+      properties:
+        version:
+          type: integer
+          format: int64
+        allow:
+          description: SPDX IDs and expressions.
+          type: array
+          items:
+            type: string
+        deny:
+          description: As `allow`; an entry is on one of the two lists only.
+          type: array
+          items:
+            type: string
+        unlisted:
+          description: The treatment of a licence on neither list.
+          allOf:
+            - $ref: '#/components/schemas/LicenseTreatment'
+        unknown:
+          description: >-
+            The treatment of a package without a licence that we know: none, one
+            that is not in the SPDX list, or one that Grant left out.
+          allOf:
+            - $ref: '#/components/schemas/LicenseTreatment'
+        changed_at:
+          type: string
+          format: date-time
+        changed_by:
+          description: The user name of the admin who saved it.
+          type: string
+    LicensePolicyInput:
+      description: >-
+        The policy that replaces the policy `version`, the current one.
+      type: object
+      required:
+        - version
+        - allow
+        - deny
+        - unlisted
+        - unknown
+      properties:
+        version:
+          type: integer
+          format: int64
+        allow:
+          description: SPDX IDs and expressions.
+          type: array
+          maxItems: 500
+          items:
+            type: string
+            maxLength: 200
+        deny:
+          description: As `allow`; an entry is on one of the two lists only.
+          type: array
+          maxItems: 500
+          items:
+            type: string
+            maxLength: 200
+        unlisted:
+          description: The treatment of a licence on neither list.
+          allOf:
+            - $ref: '#/components/schemas/LicenseTreatment'
+        unknown:
+          description: >-
+            The treatment of a package without a licence that we know: none, one
+            that is not in the SPDX list, or one that Grant left out.
+          allOf:
+            - $ref: '#/components/schemas/LicenseTreatment'
+    LicensePolicyChanges:
+      description: >-
+        The difference to the version before it; `unlisted_before` and
+        `unknown_before` only when that treatment changed.
+      type: object
+      required:
+        - allow_added
+        - allow_removed
+        - deny_added
+        - deny_removed
+      properties:
+        allow_added:
+          type: array
+          items:
+            type: string
+        allow_removed:
+          type: array
+          items:
+            type: string
+        deny_added:
+          type: array
+          items:
+            type: string
+        deny_removed:
+          type: array
+          items:
+            type: string
+        unlisted_before:
+          $ref: '#/components/schemas/LicenseTreatment'
+        unknown_before:
+          $ref: '#/components/schemas/LicenseTreatment'
+    LicensePolicyVersion:
+      description: One saved version, as it was, with what it changed.
+      type: object
+      required:
+        - version
+        - allow
+        - deny
+        - unlisted
+        - unknown
+        - changed_at
+        - changed_by
+        - changes
+      properties:
+        version:
+          type: integer
+          format: int64
+        allow:
+          description: SPDX IDs and expressions.
+          type: array
+          items:
+            type: string
+        deny:
+          description: As `allow`; an entry is on one of the two lists only.
+          type: array
+          items:
+            type: string
+        unlisted:
+          description: The treatment of a licence on neither list.
+          allOf:
+            - $ref: '#/components/schemas/LicenseTreatment'
+        unknown:
+          description: >-
+            The treatment of a package without a licence that we know: none, one
+            that is not in the SPDX list, or one that Grant left out.
+          allOf:
+            - $ref: '#/components/schemas/LicenseTreatment'
+        changed_at:
+          type: string
+          format: date-time
+        changed_by:
+          description: The user name of the admin who saved it.
+          type: string
+        changes:
+          $ref: '#/components/schemas/LicensePolicyChanges'
+    LicensePolicyVersionList:
+      type: object
+      required:
+        - items
+        - page
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LicensePolicyVersion'
+        page:
+          $ref: '#/components/schemas/Page'
     FilesystemUpload:
       description: The software that an uploaded archive became.
       type: object
@@ -3150,7 +3443,8 @@ components:
         active:
           description: >-
             True while any artifact in scope is waiting (`provenance.coverage.waiting` above 0), a
-            re-evaluation run waits (`reevaluating` present) or licences wait (`licensing` present).
+            re-evaluation run waits (`reevaluating` present) or licences wait
+            (`licensing` or `judging` present).
           type: boolean
         estimate_seconds:
           description: The pipeline estimate of `scan.backlog()`; absent when idle or unknown.
@@ -3166,6 +3460,12 @@ components:
           description: >-
             The software whose stored SBOM waits for its license evaluation
             (`provenance.coverage.licenses.waiting`). Absent when none waits.
+          type: integer
+          format: int64
+        judging:
+          description: >-
+            The software whose licences are read and not yet judged by the
+            current licence policy. Absent when there is none.
           type: integer
           format: int64
     GapKind:
@@ -5637,9 +5937,12 @@ components:
           description: >-
             With `checked`, the distinct packages without a licence, with one
             that is not in the SPDX list, or that Grant left out: those of the
-            packages list and `not_in_sbom`.
+            packages list and `not_in_sbom`. An own licence that an entry of the
+            licence policy names is not one of them.
           type: integer
           format: int64
+        policy:
+          $ref: '#/components/schemas/LicenseJudgement'
         not_in_sbom:
           $ref: '#/components/schemas/PackagesNotInSbom'
         others:
@@ -5667,6 +5970,29 @@ components:
         next_attempt_at:
           type: string
           format: date-time
+    LicenseJudgement:
+      description: >-
+        What the current licence policy says of one result; absent until it has
+        judged it. Both counts are distinct packages.
+      type: object
+      required:
+        - version
+        - violations
+        - warnings
+      properties:
+        version:
+          type: integer
+          format: int64
+        violations:
+          description: The packages with a licence violation.
+          type: integer
+          format: int64
+        warnings:
+          description: >-
+            The packages without a violation that have a warning on a licence
+            that we know; `unknown` counts the others.
+          type: integer
+          format: int64
     LicenseResultSource:
       description: >-
         What Grant read: the stored `sbom`, the `image` in its registry, or the
@@ -5692,6 +6018,8 @@ components:
           description: As `ArtifactLicenses.unknown`, for this result.
           type: integer
           format: int64
+        policy:
+          $ref: '#/components/schemas/LicenseJudgement'
         grant_version:
           type: string
         evaluated_at:
@@ -5955,6 +6283,7 @@ components:
         What an entry is about. `vulnerability_data`: a Grype DB, an enrichment
         snapshot or a feed bundle; `vendor_vex`: an imported vendor VEX document;
         `license_source`: the fleet-wide source of the licences;
+        `license_policy`: the fleet-wide licence policy;
         `export`: a stored export; `audit_trail`: a checkpoint or a signing key;
         `other`: a subject of no known kind.
       type: string
@@ -5967,6 +6296,7 @@ components:
         - vendor_vex
         - signature_policy
         - license_source
+        - license_policy
         - export
         - audit_trail
         - other

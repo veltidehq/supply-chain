@@ -171,12 +171,17 @@ export const LICENCE_FROM: Record<LicenceResult, string> = {
 	filesystem: 'From the uploaded files'
 };
 
-/** Licence words (Story 7.1): "fine" says nothing of a licence that is not known. */
+/** Licence words (Stories 7.1 and 7.3): "fine" only when the policy has judged them, and nothing else is to be said. */
 export const licences = {
 	label: 'Licences',
 	fine: 'All licences are fine to use.',
 	unknown: (count: number): string =>
 		`${plural(count, 'package has', 'packages have')} no licence that we know.`,
+	against: (count: number): string =>
+		`${plural(count, 'package is', 'packages are')} against the licence policy.`,
+	warned: (count: number): string =>
+		`${plural(count, 'package has', 'packages have')} a licence warning.`,
+	notJudged: 'Licences not checked against the policy yet.',
 	waiting: 'Licences not read yet.',
 	/** Line 2 of a software row. */
 	notRead: 'Licences not read',

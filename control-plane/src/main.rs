@@ -42,7 +42,7 @@ const DEFAULT_LISTEN_ADDR: &str = "0.0.0.0:8080";
 const DEFAULT_WEB_ROOT: &str = "/usr/share/supply-chain/web";
 /// Worker slots of the inventory queue (enumeration).
 const INVENTORY_WORKERS: usize = 2;
-/// NOTE: must stay above every job timeout (SBOM and license 25 min, signatures 20, enumeration 15, scan 12).
+/// NOTE: must stay above every job timeout (SBOM and license 25 min, signatures and licence policy 20, enumeration 15, scan 12).
 const RESCUE_AFTER: Duration = Duration::from_secs(26 * 60);
 /// How long `supply-chain migrate` waits for the database to answer.
 const DEFAULT_MIGRATE_TIMEOUT: Duration = Duration::from_secs(600);
@@ -181,7 +181,8 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
         + sbom_workers
         + scan_workers
         + inventory::SIGNATURE_WORKERS
-        + license::WORKERS;
+        + license::WORKERS
+        + license::apply::WORKERS;
     let pool = database.lazy_pool(job_slots);
     let storage = health::StorageConfig::from_env().context("storage health settings")?;
     let capacity = match (storage.volume_claim, storage.budget) {
@@ -299,6 +300,7 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
         osv_mode,
     ))?;
     workers.add(license::Evaluator::new(inventory.clone(), grant.clone()))?;
+    workers.add(license::apply::Applier::new(pool.clone()))?;
     let queue = riverqueue::Client::builder(postgres::queue_database(pool.clone())?)
         .workers(workers)
         .queue(
@@ -318,6 +320,10 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
             license::QUEUE,
             riverqueue::QueueConfig::new(license::WORKERS),
         )
+        .queue(
+            license::apply::QUEUE,
+            riverqueue::QueueConfig::new(license::apply::WORKERS),
+        )
         .periodic_job(inventory::periodic_job(reenumerate)?)
         .maintenance(riverqueue::MaintenanceConfig::default().with_rescue_after(RESCUE_AFTER))
         .build()
@@ -333,6 +339,7 @@ async fn serve(database: &postgres::Config, store: blob::Store) -> anyhow::Resul
     tokio::spawn(signatures.clone().sync_helm(queue.clone()));
     tokio::spawn(scan::enqueue_missing(pool.clone(), queue.clone()));
     tokio::spawn(license::enqueue_missing(pool.clone(), queue.clone()));
+    tokio::spawn(license::apply::enqueue_left(pool.clone(), queue.clone()));
     tokio::spawn(inventory::index_missing_keys(pool.clone(), store.clone()));
     let cgroup = tools::memory::Cgroup::from_env();
     tokio::spawn(feeds.clone().follow_github_ids(cgroup));

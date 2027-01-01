@@ -29,6 +29,8 @@ import Connections from './settings/connections/+page.svelte';
 import Sources from './settings/sources/+page.svelte';
 import Policy from './settings/policy/+page.svelte';
 import { policyKey } from './settings/policy/policy';
+import { licencePolicyKey } from './settings/policy/licence-policy';
+import { DEFAULT_POLICY } from './settings/policy/licence-policy-fixtures';
 import { licenceSourceKey } from './settings/policy/licence-source';
 import { connectionsPageKey } from './settings/connections/connections';
 import { PANELS } from './settings/panels';
@@ -388,10 +390,16 @@ const CASES: Case[] = [
 		seed: (client) => {
 			client.setQueryData(policyKey, { version: 0, source: 'settings', signers: [] });
 			client.setQueryData(licenceSourceKey, { version: 0, source: 'sbom' });
+			client.setQueryData(licencePolicyKey, DEFAULT_POLICY);
 		},
 		adminControls: [
 			...PANEL_LINKS,
 			'button:Back',
+			// Story 7.3: the two lists and the two treatments of the licence policy.
+			'textarea:',
+			'textarea:',
+			...Array<string>(6).fill('input:'),
+			'button:Save',
 			'textarea:',
 			'button:Add',
 			'input:',

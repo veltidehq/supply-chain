@@ -47,17 +47,21 @@ export const estimate = (seconds: number | undefined): string | undefined =>
 export const percent = (checked: number, total: number): number =>
 	total === 0 ? 0 : Math.floor((checked * 100) / total);
 
-/** What the Checking band shows of a posture answer: its work, the estimate and the licences to read. */
+/** What the Checking band shows of a posture answer: its work, the estimate and the licences to read or to judge. */
 export function checkingBand({ checking, provenance }: Posture) {
 	const { coverage } = provenance;
 	const licences = coverage.licenses;
-	// Licences alone get their own words and progress: every check is done.
-	const onlyLicences =
-		coverage.waiting === 0 && checking.reevaluating === undefined && checking.licensing;
-	const [checked, total] =
-		onlyLicences && licences
-			? [licences.evaluated, licences.evaluated + licences.failed + licences.waiting]
-			: [coverage.scanned, coverage.in_scope];
+	// Licences alone get their own words and progress: every check is done. The policy comes after the last reading.
+	const checksDone = coverage.waiting === 0 && checking.reevaluating === undefined;
+	const licensing = (checksDone && checking.licensing) || undefined;
+	const judging = (checksDone && !licensing && checking.judging) || undefined;
+	const progress = () => {
+		if (licences && licensing)
+			return [licences.evaluated, licences.evaluated + licences.failed + licences.waiting];
+		if (licences && judging) return [licences.evaluated - judging, licences.evaluated];
+		return [coverage.scanned, coverage.in_scope];
+	};
+	const [checked, total] = progress();
 	return {
 		checked,
 		total,
@@ -65,7 +69,8 @@ export function checkingBand({ checking, provenance }: Posture) {
 		percent: percent(checked, total),
 		estimate: estimate(checking.estimate_seconds),
 		rechecking: checking.reevaluating,
-		licensing: onlyLicences || undefined
+		licensing,
+		judging
 	};
 }
 

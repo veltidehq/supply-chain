@@ -150,6 +150,12 @@ async fn a_failure_is_a_gap_with_its_reason_until_a_retry_works(superuser: PgPoo
     );
     let posture = get(&server, "/api/v1/posture", &auditor)?;
     assert!(!posture["gaps"].to_string().contains("license_failed"));
+    // Story 7.3: the reading after a failure is judged as it is stored, so nothing waits for a policy job.
+    assert_eq!(posture["checking"].get("judging"), None, "{posture}");
+    assert_eq!(
+        get(&server, &path, &auditor)?["licenses"]["policy"]["version"],
+        0
+    );
     let list = get(&server, "/api/v1/artifacts", &auditor)?;
     assert_eq!(list["items"][0].get("license_failed"), None, "{list}");
 
@@ -266,8 +272,12 @@ async fn a_new_sbom_waits_for_its_own_answer(superuser: PgPool) -> TestResult {
     let current = evaluation(&mut sql, &artifact).await?;
     let failed = ("failed".to_owned(), fourth, Some(REASON.to_owned()));
     assert_eq!(current, Some(failed));
-    let left = "SELECT count(*) FROM license.package_licenses";
-    assert_eq!(number(&mut sql, left).await?, 0);
+    for left in [
+        "SELECT count(*) FROM license.package_licenses",
+        "SELECT count(*) FROM license.findings",
+    ] {
+        assert_eq!(number(&mut sql, left).await?, 0, "{left}");
+    }
     let detail = get(&server, &path, &analyst)?;
     assert_eq!(detail["licenses"]["state"], "failed");
 

@@ -35,13 +35,6 @@ pub struct Row {
     pub in_sbom: bool,
 }
 
-impl Row {
-    /// No licence (also of a package that Grant left out), or one that is not in the SPDX list.
-    pub fn unknown(&self) -> bool {
-        self.licenses.is_empty() || self.licenses.iter().any(|license| !license.spdx)
-    }
-}
-
 #[derive(Deserialize)]
 struct Document {
     #[serde(default)]

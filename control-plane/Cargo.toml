@@ -59,6 +59,7 @@ serde_json.workspace = true
 serde_path_to_error.workspace = true
 semver.workspace = true
 sha2.workspace = true
+spdx.workspace = true
 sqlx = { workspace = true, features = ["macros"] }
 tar.workspace = true
 thiserror.workspace = true

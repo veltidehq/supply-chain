@@ -71,7 +71,7 @@ const detail = (n: number, step?: string) => ({
 		caveats: []
 	},
 	signature: { state: 'pending' },
-	licenses: { state: 'checked', unknown: 1 }
+	licenses: { state: 'checked', unknown: 1, policy: { version: 1, violations: 0, warnings: 0 } }
 });
 
 const EMPTY_FINDINGS = {
@@ -295,7 +295,9 @@ test('licences that Grant reads while the page is open appear without a reload (
 		route.fulfill({
 			json: {
 				...detail(1),
-				licenses: read ? { state: 'checked', unknown: 0 } : { state: 'waiting' }
+				licenses: read
+					? { state: 'checked', unknown: 0, policy: { version: 1, violations: 0, warnings: 0 } }
+					: { state: 'waiting' }
 			}
 		})
 	);

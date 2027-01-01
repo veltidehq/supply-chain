@@ -10,7 +10,7 @@ use super::store::Row;
 use crate::inventory;
 
 /// The part of a subject before its first colon, and the kind it stands for.
-const KINDS: [(&str, AuditSubjectKind); 13] = [
+const KINDS: [(&str, AuditSubjectKind); 14] = [
     ("artifact", AuditSubjectKind::Software),
     ("finding", AuditSubjectKind::Finding),
     ("connection", AuditSubjectKind::Connection),
@@ -21,6 +21,7 @@ const KINDS: [(&str, AuditSubjectKind); 13] = [
     ("vex_document", AuditSubjectKind::VendorVex),
     ("signature-policy", AuditSubjectKind::SignaturePolicy),
     ("license-source", AuditSubjectKind::LicenseSource),
+    ("license-policy", AuditSubjectKind::LicensePolicy),
     ("export", AuditSubjectKind::Export),
     ("checkpoint", AuditSubjectKind::AuditTrail),
     ("key", AuditSubjectKind::AuditTrail),

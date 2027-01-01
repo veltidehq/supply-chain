@@ -88,6 +88,15 @@ async fn an_uploaded_archive_is_software_like_any_other(superuser: PgPool) -> Te
         (&json!("filesystem"), &json!(2), &json!(2)),
         "{detail}"
     );
+    // Story 7.3: the upload is judged as it is stored, by the default policy.
+    let judged = json!({ "version": 0, "violations": 0, "warnings": 0 });
+    assert_eq!((&licenses["policy"], &other["policy"]), (&judged, &judged));
+    let unknown: Vec<(String, String)> =
+        query_as("SELECT source, rule FROM license.findings ORDER BY source")
+            .fetch_all(&mut sql)
+            .await?;
+    let warned = ("filesystem".to_owned(), "unknown".to_owned());
+    assert_eq!(unknown, [warned.clone(), warned]);
     let entries: Vec<(String, String, Value)> = query_as(
         "SELECT entry_type, actor, payload FROM evidence.ledger WHERE subject = 'artifact:' || $1 ORDER BY seq",
     )
