@@ -64,10 +64,11 @@ async fn a_failure_is_a_gap_with_its_reason_until_a_retry_works(superuser: PgPoo
         server.log()
     );
 
-    // From the end of the attempt, so a slow database adds nothing.
+    // From the stored failure, at the end of the attempt; River's `errors` have its start, which a slow run moves away.
     let wait: f64 = query_scalar(
-        "SELECT extract(epoch FROM scheduled_at - (errors[1]->>'at')::timestamptz)::float8 FROM river.river_job \
-         WHERE kind = 'license.artifact' AND state = 'retryable' AND attempt = 1",
+        "SELECT extract(epoch FROM j.scheduled_at - e.failed_at)::float8 FROM river.river_job j \
+         JOIN license.evaluations e ON e.artifact_id::text = j.args->>'artifact_id' \
+         WHERE j.kind = 'license.artifact' AND j.state = 'retryable' AND j.attempt = 1",
     )
     .fetch_one(&mut sql)
     .await?;

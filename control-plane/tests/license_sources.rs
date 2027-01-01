@@ -218,7 +218,7 @@ async fn the_choice_of_one_connection_reads_only_its_images(superuser: PgPool) -
     let mut sql = store.sql().await?;
     let mut connected = Vec::new();
     for name in ["team/chosen", "team/other"] {
-        let registry = RegistryStub::start(Auth::Anonymous, "", "")?;
+        let registry = RegistryStub::anonymous()?;
         registry.image(name, "1", &Image::alpine(name));
         let saved = body(&registry.url(), "anonymous", "catalog", &[], Value::Null);
         let connection = server.create_connection(&admin, &saved)?;

@@ -185,7 +185,8 @@ pub async fn open_job(sql: &mut PgConnection, artifact: &str) -> TestResult<Opti
     .await?)
 }
 
-/// Polls until the open license job is `state` after `attempt` attempts; false after `EVALUATES_WITHIN`.
+/// Polls until the open license job is `state` after `attempt` attempts or more; false after `EVALUATES_WITHIN`.
+/// NOTE: one Check again can run the job two times: it is due at once, and again after the new SBOM.
 pub async fn job_becomes(
     sql: &mut PgConnection,
     artifact: &str,
@@ -195,7 +196,7 @@ pub async fn job_becomes(
     let started = std::time::Instant::now();
     while started.elapsed() < EVALUATES_WITHIN {
         let found = open_job(&mut *sql, artifact).await?;
-        if found.is_some_and(|found| found == (state.to_owned(), attempt)) {
+        if found.is_some_and(|(found, attempts)| found == state && attempts >= attempt) {
             return Ok(true);
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
